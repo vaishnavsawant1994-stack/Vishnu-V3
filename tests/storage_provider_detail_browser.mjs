@@ -1,0 +1,16 @@
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+const require=createRequire(import.meta.url),{chromium}=require('playwright');
+const [source,css]=await Promise.all([readFile(new URL('../pwa/index.html',import.meta.url),'utf8'),readFile(new URL('../pwa/reference-pages.css',import.meta.url),'utf8')]);
+const start=source.indexOf('function storageProviderDetailMarkup('),end=source.indexOf('\nasync function renderSettings(section)',start);assert.ok(start>=0&&end>start,'canonical storage detail actions should exist');
+const browser=await chromium.launch({headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:390,height:844}});await page.setContent(`<style>${css}</style><button id="providerOpen">Details</button>`);
+ await page.evaluate(code=>{window.escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));window.calls=0;window.failFirst=false;window.api=async path=>{window.calls++;if(window.failFirst&&window.calls===1)throw Error('Storage detail service unavailable');return{provider:{provider_id:'s3',label:'Private bucket',category:'encrypted_backup',cloud:true,configured:true,enabled:true,available:true,effective:true,verified_at:'2026-11-14T08:00:00Z',credential_kind:'oauth',capabilities:['encrypted_backup'],destination:{bucket:'owner-backups',region:'eu-central-1',account_label:'Work <team>'},consent_state:'configured',encryption_statement:'Encrypted by Vishnu',last_sync_at:null,last_error:null,notes:'Owner-controlled',config:{access_key:'DO_NOT_RENDER',secret:'NEVER_RENDER'},credential_ref:'vault:secret'}}};window.eval(code);document.querySelector('#providerOpen').onclick=()=>openStorageProviderDetail('s3',document.querySelector('#providerOpen'))},source.slice(start,end));
+ await page.locator('#providerOpen').click();await page.getByText('Private bucket',{exact:true}).first().waitFor();await page.getByText('owner-backups',{exact:true}).waitFor();await page.getByText('Work <team>',{exact:true}).waitFor();assert.doesNotMatch(await page.locator('dialog').innerText(),/Invalid Date/,'ISO verification timestamps should render as readable dates');
+ assert.equal(await page.locator('dialog').count(),1);assert.equal(await page.getByText('DO_NOT_RENDER',{exact:false}).count(),0);assert.equal(await page.getByText('NEVER_RENDER',{exact:false}).count(),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'provider details must fit narrow phones');
+ await page.locator('[data-storage-close]').click();assert.equal(await page.locator('dialog').count(),0,'close should remove provider dialog');
+ await page.evaluate(()=>{window.calls=0;window.failFirst=true});await page.locator('#providerOpen').click();await page.getByText('Storage detail service unavailable',{exact:true}).waitFor();await page.locator('[data-storage-retry]').click();await page.getByText('Private bucket',{exact:true}).first().waitFor();assert.equal(await page.evaluate(()=>window.calls),2,'failed load retries the canonical detail request');
+ console.log('Storage provider browser checks passed: safe details render, secret fields stay absent, phone layout fits, close and retry work.');
+}finally{await browser.close()}
