@@ -21,6 +21,14 @@ def test_pwa_direct_home_only_skips_setup_after_server_confirms_local_session() 
     assert "s.options.direct_home_dev && result" in source
 
 
+def test_pwa_startup_runs_one_session_check_after_first_run_wrapper_loads() -> None:
+    source = (ROOT / "pwa" / "index.html").read_text(encoding="utf-8")
+    first_run = (ROOT / "pwa" / "first-run.js").read_text(encoding="utf-8")
+    assert "DOMContentLoaded',()=>window.check().finally" in source
+    assert ";check().finally(()=>requestAnimationFrame(resizeCanvas))" not in source
+    assert "window.loadAccessOptions().then(() => window.check())" not in first_run
+
+
 def test_pwa_first_run_saves_safe_defaults_through_existing_setup_authority() -> None:
     source = (ROOT / "pwa" / "first-run-actions.js").read_text(encoding="utf-8")
     assert "setupApi('/first-run/data-policy'" in source

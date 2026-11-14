@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const base = (process.env.PWA_PREVIEW_URL || 'http://127.0.0.1:8771').replace(/\/$/, '');
+const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}) });
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors = [];
+  let delayedProjectLoads = 0, statusLoads = 0;
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/api/status**', async route => { statusLoads += 1; await route.continue(); });
+  await page.route('**/api/projects**', async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/projects') && url.searchParams.get('status') === 'all' && !url.searchParams.has('sort')) {
+      delayedProjectLoads += 1;
+      await new Promise(resolve => setTimeout(resolve, 1200));
+    }
+    await route.continue();
+  });
+  await page.goto(`${base}/web/`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.body.classList.contains('home-landing'), { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('#devicePill')?.textContent === 'Trusted device', { timeout: 20000 });
+
+  await page.locator('[data-app-module="labs-directory"]').first().click();
+  await page.getByRole('button', { name: 'Open Projects' }).waitFor();
+  await page.getByRole('button', { name: 'Open Projects' }).click();
+  await page.waitForFunction(() => document.querySelector('#modulePanel')?.dataset.surface === 'projects');
+  assert.equal(await page.locator('#moduleTitle').textContent(), 'Projects');
+  await page.locator('[data-app-module="labs-directory"]').first().click();
+  await page.getByRole('button', { name: 'Open Visualize' }).waitFor();
+  await page.waitForTimeout(1500);
+  assert.ok(delayedProjectLoads > 0, 'test must hold a real Projects response across navigation');
+  assert.equal(statusLoads, 1, 'Direct Home should bootstrap one trusted-session check');
+  assert.ok((await page.locator('#modulePanel').getAttribute('class')).includes('open'), 'late startup work must not close the current module');
+  assert.equal(await page.getByRole('button', { name: 'Open Visualize' }).isVisible(), true, 'late Projects response must not replace Labs');
+  await page.getByRole('button', { name: 'Open Visualize' }).click();
+  await page.waitForSelector('#visualizeWorkspace:not(.vz-hidden)', { timeout: 15000 });
+  assert.equal(await page.locator('#visualizeWorkspace').getAttribute('aria-label'), 'Vishnu Visualize');
+
+  await page.goto(`${base}/web/`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.body.classList.contains('home-landing'), { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('#devicePill')?.textContent === 'Trusted device', { timeout: 20000 });
+  await page.locator('[data-app-module="labs-directory"]').first().click();
+  await page.getByRole('button', { name: 'Open Agents' }).click();
+  await page.waitForURL(/\/web\/agents\.html$/);
+  await page.getByRole('heading', { name: 'Agents' }).waitFor();
+
+  await page.goto(`${base}/web/`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.body.classList.contains('home-landing'), { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('#devicePill')?.textContent === 'Trusted device', { timeout: 20000 });
+  await page.locator('[data-app-module="labs-directory"]').first().click();
+  await page.getByRole('button', { name: 'Open Products' }).click();
+  await page.waitForURL(/\/web\/our-products\.html$/);
+  await page.getByRole('heading', { name: 'Our Products' }).waitFor();
+
+  await page.goto(`${base}/web/`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.body.classList.contains('home-landing'), { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('#devicePill')?.textContent === 'Trusted device', { timeout: 20000 });
+  await page.locator('[data-app-module="labs-directory"]').first().click();
+  await page.getByRole('button', { name: 'Open Capability Forge' }).click();
+  await page.waitForURL(/\/capabilities\/forge$/);
+  await page.waitForFunction(() => document.title.includes('Capability Forge'));
+
+  await page.goto(`${base}/web/`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.body.classList.contains('home-landing'), { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('#devicePill')?.textContent === 'Trusted device', { timeout: 20000 });
+  await page.locator('[data-app-module="labs-directory"]').first().click();
+  await page.getByRole('button', { name: 'Production readiness' }).click();
+  await page.waitForURL(/\/capabilities\/forge\/production-readiness$/);
+  await page.getByRole('heading', { name: 'Production readiness' }).waitFor();
+
+  await page.goto(`${base}/web/`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.body.classList.contains('home-landing'), { timeout: 20000 });
+  await page.locator('[data-app-module="labs-directory"]').first().click();
+  await page.getByRole('button', { name: 'Open Advanced Settings' }).click();
+  await page.getByRole('heading', { name: 'Advanced' }).waitFor();
+  assert.deepEqual(errors, [], 'Labs navigation should not produce browser errors');
+  console.log('Direct Home Labs browser checks passed: Projects, Agents, Products, Visualize, Forge, readiness and Advanced Settings all open.');
+} finally {
+  await browser.close();
+}

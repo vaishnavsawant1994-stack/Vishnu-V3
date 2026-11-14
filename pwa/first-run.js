@@ -843,5 +843,4 @@
     } catch { /* legacy surface reports its own error */ }
     return result;
   };
-  window.loadAccessOptions().then(() => window.check()).catch(() => {});
 })();
