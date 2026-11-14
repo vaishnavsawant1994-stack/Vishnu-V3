@@ -12,6 +12,12 @@ const conversations=[{id:'existing',title:'Saved owner conversation',preview:'Pr
 let active={conversation:{id:'existing',title:'Saved owner conversation'},events:[]};
 let workUnavailable=false,created=0;
 const project={id:'project-1',name:'Owner workspace',updated_at:new Date().toISOString(),tasks:[],files:[],activity:[]};
+const memory={id:'memory-1',subject:'Project memory',content:'The project review is scheduled for Friday.',type:'fact',source:'owner note',confidence:.9,sensitivity:'normal',created_at:new Date().toISOString(),updated_at:new Date().toISOString(),metadata:{collection_id:'collection-1'}};
+const candidate={id:'candidate-1',candidate:{subject:'Review date',content:'The project review is scheduled for Friday.',type:'fact',source:'conversation'},source:'conversation',source_label:'Saved owner conversation',created_at:new Date().toISOString()};
+let memorySettings={enabled:true,memory_enabled:true,sources:{chats:true,projects:false,files:false},capabilities:{chats:true,projects:true,files:true},excluded_conversation_ids:[],retention:'1_year'};
+let candidates=[candidate],memories=[memory],approvedMemory=false;
+const document={id:'knowledge-1',title:'Project brief',filename:'project-brief.md',media_type:'text/markdown',source:'owner-upload:web',access_class:'owner',created_at:new Date().toISOString(),updated_at:new Date().toISOString(),metadata:{knowledge_kind:'note',collection_id:'collection-1',description:'Canonical project decisions'},chunks:[{position:0,content:'Decisions and review dates.'}]};
+let collections=[{id:'collection-1',title:'Project notes',item_count:1}];
 try {
  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  page.on('pageerror',error=>errors.push(error.message));
@@ -24,6 +30,21 @@ try {
   else if(path==='/preferences')data={};
   else if(path==='/projects')data={projects:[project]};
   else if(path==='/projects/project-1')data={project};
+  else if(path==='/memory')data={memories:[memory]};
+  else if(path==='/memory/candidates/candidate-1/approve'&&method==='POST'){approvedMemory=true;candidates=[];memories=[{...memory,id:'memory-approved',subject:'Review date',content:candidate.candidate.content}];data={approved:true};}
+  else if(path==='/memory/ambient/settings'&&method==='PATCH'){memorySettings={...memorySettings,...request.postDataJSON()};data=memorySettings;}
+  else if(path==='/memory/ambient')data={settings:memorySettings,candidates,memories,activity:[]};
+  else if(path==='/memory/ambient/activity')data={items:[]};
+  else if(path==='/memory/graph')data={nodes:[memory],edges:[]};
+  else if(path==='/memory/tree')data={roots:[memory]};
+  else if(path==='/memory/memory-1')data=memory;
+  else if(path==='/life-graph/timeline')data={items:[{id:'event-1',memory_id:memory.id,subject:memory.subject,content:memory.content,type:memory.type,source:memory.source,occurred_at:memory.created_at}]};
+  else if(path==='/knowledge'&&method==='POST'){data=document;}
+  else if(path==='/knowledge')data={documents:[document]};
+  else if(path==='/knowledge/collections'&&method==='POST'){const input=request.postDataJSON();const collection={id:'collection-new',title:input.title,item_count:0};collections=[...collections,collection];data=collection;}
+  else if(path==='/knowledge/collections')data={collections};
+  else if(path==='/knowledge/sources')data={sources:[{id:'source-1',source_type:'owner_upload',display_name:'Owner uploads',status:'available'}]};
+  else if(path==='/knowledge/knowledge-1')data=document;
   else if(path==='/everyday/active')data={items:[
    {id:'task1',kind:'task',context:'personal-ai:today:task',status:'pending',title:'Review release'},
    {id:'meeting1',kind:'commitment',context:'personal-ai:today:meeting',status:'scheduled',title:'Design review'}
@@ -71,6 +92,46 @@ try {
  await page.getByText('Review owner decision',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Close Attention Center'}).click();
  assert.equal(await page.getByRole('dialog',{name:'Attention Center'}).count(),0,'Attention Center closes and returns to Home');
+
+ await page.evaluate(()=>window.openModule('memory'));
+ await page.getByRole('heading',{name:'Ambient memory'}).waitFor();
+ await page.getByRole('heading',{name:/Memory candidates/}).waitFor();
+ await page.getByText('Review date',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Review',exact:true}).click();
+ await page.getByRole('dialog').getByRole('heading',{name:'Review candidate'}).waitFor();
+ await page.getByRole('dialog').getByRole('button',{name:'Save memory'}).click();
+ await page.getByRole('heading',{name:'Ambient memory'}).waitFor();
+ assert.equal(approvedMemory,true,'candidate approval is sent to the owner API');
+ await page.waitForFunction(()=>document.querySelectorAll('.mx-candidate').length===0);
+ assert.equal(await page.locator('.mx-candidate').count(),0,'approved suggestion leaves the review queue');
+ await page.locator('.mx-saved').getByText('Review date',{exact:true}).waitFor();
+ await page.getByLabel('Memory retention').selectOption('forever');
+ assert.equal(await page.getByLabel('Memory retention').inputValue(),'forever','retention preference is saved and reflected in the privacy controls');
+ await page.getByRole('button',{name:'Tree',exact:true}).click();
+ await page.locator('.mx-map-stage').waitFor();
+ await page.getByRole('button',{name:'Graph',exact:true}).click();
+ await page.locator('.mx-map-stage').waitFor();
+ const graphNode=page.locator('button[data-mx-node="memory-1"]');
+ await graphNode.focus();
+ await graphNode.press('Enter');
+ await page.waitForFunction(()=>[...document.querySelectorAll('.mx-detail blockquote')].some(x=>x.offsetParent!==null&&x.textContent.includes('scheduled for Friday')));
+
+ await page.evaluate(()=>window.openModule('knowledge'));
+ await page.locator('.p3kn-page').waitFor();
+ await page.getByRole('button',{name:'Notes',exact:true}).click();
+ await page.getByRole('button',{name:/Project brief/}).waitFor();
+ await page.locator('[data-kn-open="knowledge-1"]').click();
+ await page.getByRole('heading',{name:'Knowledge Details'}).waitFor();
+ await page.getByRole('button',{name:'Close details'}).click();
+ await page.getByRole('button',{name:'Sources',exact:true}).click();
+ await page.getByText('Owner uploads',{exact:true}).waitFor();
+ const collectionPrompt=page.waitForEvent('dialog');
+ const collectionClick=page.locator('[data-kn-collection]').click();
+ await (await collectionPrompt).accept('Vishnu project notes');
+ await collectionClick;
+ assert.equal(collections.some(item=>item.title==='Vishnu project notes'),true,'collection creation reaches the Knowledge API');
+ await page.evaluate(()=>window.openModule('home'));
+ await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
 
  for(const [width,height,columns] of [[320,568,2],[390,844,2],[768,960,2],[1024,768,3],[1440,900,6],[1920,1080,6]]){
   await page.setViewportSize({width,height});
