@@ -28,7 +28,11 @@
   async function editTitle() { if (!state.item) return; const value = prompt('Source title', title()); if (value == null || !value.trim() || value.trim() === title()) return; try { await api(`/knowledge/${encodeURIComponent(state.id)}`, {method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:value.trim()})}); await load(state.id); window.showToast?.('Source title updated.'); } catch (error) { state.error = error?.message || 'Source title could not be updated.'; render(); } }
   async function deleteSource() { if (!state.item) return; const message='Delete this Knowledge source? This uses Vishnu’s existing source lifecycle.'; const approved=typeof window.requestConfirmation==='function'?await window.requestConfirmation(message):window.confirm(message); if(!approved)return; try { await api(`/knowledge/${encodeURIComponent(state.id)}?confirm=true`,{method:'DELETE'}); window.showToast?.('Knowledge source deleted.'); const url=new URL(location.href);url.searchParams.delete('knowledgeId');history.pushState({},'',url);window.openModule('knowledge'); } catch (error) { state.error = error?.message || 'Source could not be deleted.'; render(); } }
   const priorDetail = window.openKnowledgeDetail;
-  window.openKnowledgeDetail = async id => { await window.openModule('knowledge-source'); await load(id); };
+  window.openKnowledgeDetail = async id => {
+    const item = await api(`/knowledge/${encodeURIComponent(id)}`);
+    if (item?.metadata?.knowledge_kind === 'note' && typeof priorDetail === 'function') return priorDetail(id);
+    await window.openModule('knowledge-source'); await load(id);
+  };
   const priorModule = window.openModule;
   window.openModule = async function(name) { if (name !== 'knowledge-source') return priorModule.call(this,name); const result = await priorModule.call(this,'knowledge'); const id = new URL(location.href).searchParams.get('knowledgeId'); if (id) await load(id); else render(); return result; };
   window.addEventListener('popstate', () => { const id = new URL(location.href).searchParams.get('knowledgeId'); if (id) load(id); });

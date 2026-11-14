@@ -19,6 +19,7 @@ let candidates=[candidate],memories=[memory],approvedMemory=false;
 const document={id:'knowledge-1',title:'Project brief',filename:'project-brief.md',media_type:'text/markdown',source:'owner-upload:web',access_class:'owner',created_at:new Date().toISOString(),updated_at:new Date().toISOString(),metadata:{knowledge_kind:'note',collection_id:'collection-1',description:'Canonical project decisions'},chunks:[{position:0,content:'Decisions and review dates.'}]};
 const sharedDocument={id:'knowledge-shared',title:'Team reference',filename:'team-reference.md',media_type:'text/markdown',source:'owner-upload:web',access_class:'trusted-devices',created_at:new Date().toISOString(),updated_at:new Date().toISOString(),metadata:{knowledge_kind:'source',description:'Available to trusted devices'}};
 const privateDocument={id:'knowledge-private',title:'Private reference',filename:'private-reference.md',media_type:'text/markdown',source:'owner-upload:web',access_class:'private',created_at:new Date().toISOString(),updated_at:new Date().toISOString(),metadata:{knowledge_kind:'source',description:'Private owner data'}};
+let createdNote=null;
 let collections=[{id:'collection-1',title:'Project notes',item_count:1}];
 try {
  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
@@ -41,12 +42,14 @@ try {
   else if(path==='/memory/tree')data={roots:[memory]};
   else if(path==='/memory/memory-1')data=memory;
   else if(path==='/life-graph/timeline')data={items:[{id:'event-1',memory_id:memory.id,subject:memory.subject,content:memory.content,type:memory.type,source:memory.source,occurred_at:memory.created_at}]};
-  else if(path==='/knowledge'&&method==='POST'){data=document;}
-  else if(path==='/knowledge')data={documents:[document,sharedDocument,privateDocument]};
+  else if(path==='/knowledge/notes'&&method==='POST'){createdNote={id:'knowledge-note-new',title:request.postDataJSON().title,content:request.postDataJSON().content,filename:'knowledge-note-new.md',media_type:'text/markdown',source:'owner-note',access_class:'owner',created_at:new Date().toISOString(),updated_at:new Date().toISOString(),metadata:{knowledge_kind:'note'}};data=createdNote;}
+  else if(path==='/knowledge/notes/knowledge-note-new/links')data={outgoing:[],backlinks:[],unresolved:[]};
+  else if(path==='/knowledge')data={documents:[document,sharedDocument,privateDocument,...(createdNote?[createdNote]:[])]};
   else if(path==='/knowledge/collections'&&method==='POST'){const input=request.postDataJSON();const collection={id:'collection-new',title:input.title,item_count:0};collections=[...collections,collection];data=collection;}
   else if(path==='/knowledge/collections')data={collections};
   else if(path==='/knowledge/sources')data={sources:[{id:'source-1',source_type:'owner_upload',display_name:'Owner uploads',status:'available'}]};
   else if(path==='/knowledge/knowledge-1')data=document;
+  else if(path==='/knowledge/knowledge-note-new')data=createdNote;
   else if(path==='/everyday/active')data={items:[
    {id:'task1',kind:'task',context:'personal-ai:today:task',status:'pending',title:'Review release'},
    {id:'meeting1',kind:'commitment',context:'personal-ai:today:meeting',status:'scheduled',title:'Design review'}
@@ -130,6 +133,19 @@ try {
  await page.locator('[data-kn-open="knowledge-1"]').click();
  await page.getByRole('heading',{name:'Knowledge Details'}).waitFor();
  await page.getByRole('button',{name:'Close details'}).click();
+ await page.locator('[data-kn-new]').click();
+ await page.getByRole('heading',{name:'New note'}).waitFor();
+ await page.locator('#kn-title').fill('Fresh local note');
+ await page.locator('#kn-content').fill('A persisted note body for the browser check.');
+ const noteCreateResponse=page.waitForResponse(response=>response.url().includes('/knowledge/notes')&&response.request().method()==='POST');
+ await page.getByRole('button',{name:'Create note'}).click();
+ await noteCreateResponse;
+ assert.equal(createdNote?.content,'A persisted note body for the browser check.','note creation reaches the Knowledge write API');
+ await page.getByRole('heading',{name:'Edit note'}).waitFor();
+ assert.equal(await page.locator('#kn-title').inputValue(),'Fresh local note','saved note reopens with its persisted title');
+ await page.getByRole('button',{name:'Close note editor'}).click();
+ await page.evaluate(()=>window.openModule('knowledge'));
+ await page.locator('.p3kn-page').waitFor();
  await page.getByRole('button',{name:'Sources',exact:true}).click();
  await page.getByText('Owner uploads',{exact:true}).waitFor();
  const collectionPrompt=page.waitForEvent('dialog');
