@@ -81,6 +81,8 @@ try{
   assert.deepEqual(await page.evaluate(()=>window.calls.filter(x=>x[0]==='project').at(-1)),['project','project-one']);
   await page.locator('[data-p203="addEvent"]').click();
   assert.deepEqual(await page.evaluate(()=>window.calls.filter(x=>x[0]==='create').at(-1)),['create','meeting',today]);
+  await page.locator('.p203-top [data-p203="notifications"]').click();
+  assert.deepEqual(await page.evaluate(()=>window.calls.filter(x=>x[0]==='navigate').at(-1)),['navigate','notifications'],'Notifications shortcut opens the existing canonical inbox');
   if(mobile){
    await page.getByRole('navigation',{name:'Today mobile navigation'}).waitFor();
    assert.equal(await page.locator('.p203-mobile-nav [aria-current="page"]').count(),1);

@@ -285,7 +285,7 @@ async function execute(action,id){
  if(action==='calendar')return document.querySelector('.p203-agenda')?.scrollIntoView({block:'start',behavior:'smooth'});
  if(action==='project'){if(typeof get()?.openProject==='function')return get().openProject(id);return closeAndNavigate('projects')}
  if(action==='today')return setDay(localKey(now(),s.zone));
- if(action==='notifications')return notice('Notifications and alerts','A unified unread-notification inbox is not connected here. You can review real owner attention and audited activities.',[['Owner Attention',()=>get()?.attention?.()],['Audited Activity',()=>closeAndNavigate('activities')]]);
+ if(action==='notifications')return closeAndNavigate('notifications');
  if(action==='search')return get()?.search?.();
  if(action==='create')return get()?.create?.('task',s.day);
  const destinations={home:'home',chat:'chat',workspaces:'labs',projects:'projects',agents:'agents',library:'memory',tools:'tools',devices:'devices',settings:'settings',activities:'activities',more:'dashboard'};
