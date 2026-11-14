@@ -33,7 +33,7 @@
     });
     const pinned = rows.filter(row=>row.is_pinned), all = rows.filter(row=>!row.is_pinned);
     const filters = [['all','All'],['pinned','Pinned'],['personal','Personal'],['business','Business'],['development','Development'],['research','Research'],['archived','Archived']];
-    mount(`<main class="ws-page">${pageHeader('Workspaces','Your organized worlds for everything you’re building.','<button class="ws-button ws-primary" data-workspace-new>＋ New Workspace</button>')}
+    mount(`<main class="ws-page">${pageHeader('Workspaces','Your organized worlds for everything you’re building.','<button class="ws-button" type="button" data-workspace-os-open>Open Vishnu OS Workspace library</button><button class="ws-button ws-primary" data-workspace-new>＋ New Workspace</button>')}
       ${state.rows.some(row=>row.is_demo)?'<div class="ws-demo-notice" role="note">Reference demo data is illustrative, clearly labeled, and separate from actual customer or work records.</div>':''}
       <div class="ws-toolbar"><label class="ws-search"><span>⌕</span><input data-workspace-search value="${esc(state.query)}" placeholder="Search workspaces..." aria-label="Search workspaces"></label><label class="ws-sort">Sort <select data-workspace-sort><option value="recent">Recently updated</option><option value="opened">Last opened</option><option value="name">Name</option><option value="attention">Pinned first</option></select></label></div>
       <nav class="ws-filters" aria-label="Filter workspaces">${filters.map(([id,label])=>`<button class="ws-filter ${state.filter===id?'active':''}" data-workspace-filter="${id}">${label}<span>${id==='all'?state.counts.all||0:id==='pinned'?state.counts.pinned||0:id==='archived'?state.counts.archived||0:state.counts.types?.[id]||0}</span></button>`).join('')}</nav>
@@ -136,6 +136,7 @@
     if(target.matches('[data-ws-create]')){openCreate();return}
     if(target.matches('[data-ws-history]')){history[target.dataset.wsHistory==='back'?'back':'forward']();return}
     if(target.matches('[data-ws-nav]')){const nav=target.dataset.wsNav;if(nav==='search'){document.body.classList.remove('workspace-canonical-mode');await window.openModule('search');return}if(nav==='labs'){state.route='library';state.selected=null;await load();return}document.body.classList.remove('workspace-canonical-mode');if(nav==='labs-directory'){await window.vishnuOpenLabsDirectory?.();return}await window.openModule(nav);return}
+    if(target.matches('[data-workspace-os-open]')){const open=window.vishnuOsWorkspaces?.open;if(typeof open!=='function'){window.vishnuChatBridge.showToast('The Vishnu OS Workspace library is unavailable in this runtime.');return}await open();return}
     if(target.matches('[data-workspace-new]')){openCreate();return}
     if(target.matches('[data-workspace-back]')){state.route='library';await load();return}
     if(target.matches('[data-workspace-retry]')){await refresh();return}
