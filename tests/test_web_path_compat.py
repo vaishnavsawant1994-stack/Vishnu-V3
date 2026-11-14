@@ -2,6 +2,7 @@ import asyncio
 from pathlib import Path
 
 from server.web_path_compat import CanonicalWebPathMiddleware
+from server.connector_ui import ConnectorUiMiddleware
 
 
 def run_asgi(app, scope):
@@ -38,6 +39,26 @@ def test_web_alias_serves_existing_pwa_and_rewrites_visible_paths_and_length():
     headers = dict(messages[0]['headers'])
     assert headers[b'content-length'] == str(len(messages[-1]['body'])).encode()
     assert b'etag' not in headers
+
+
+def test_web_alias_receives_connector_controls_after_path_normalization():
+    async def app(scope, receive, send):
+        await send({'type': 'http.response.start', 'status': 200, 'headers': [
+            (b'content-type', b'text/html; charset=utf-8'),
+        ]})
+        await send({'type': 'http.response.body', 'body': b'<html><body>Apps &amp; Tools</body></html>'})
+
+    # Match cloud_app middleware order: canonical /web normalization wraps the
+    # UI injector, so the injector sees /iphone/ while the browser gets /web/.
+    app_stack = CanonicalWebPathMiddleware(ConnectorUiMiddleware(app))
+    messages = run_asgi(app_stack, {
+        'type': 'http', 'method': 'GET', 'path': '/web/', 'raw_path': b'/web/',
+        'query_string': b'', 'headers': [],
+    })
+
+    assert messages[0]['status'] == 200
+    assert b'<script src="/web/connector-ui.js"></script>' in messages[-1]['body']
+    assert b'/iphone/connector-ui.js' not in messages[-1]['body']
 
 
 def test_legacy_browser_url_redirects_to_platform_neutral_url_preserving_query():
