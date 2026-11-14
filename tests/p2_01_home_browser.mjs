@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
-await mkdir('artifacts',{recursive:true});
+const screenshotDir=process.env.P2_HOME_SCREENSHOT_DIR||'artifacts';
+await mkdir(screenshotDir,{recursive:true});
 const browser=await chromium.launch({headless:true});
 const base=process.env.PWA_PREVIEW_URL||'http://127.0.0.1:4173';
 const errors=[];
@@ -79,7 +80,7 @@ try {
   assert.equal(layout.columns,columns,'responsive grid at '+width);
   assert.ok(layout.cards.every(x=>x.left>=0&&x.right<=width+1&&x.height>=44),'visible touch targets at '+width);
   if(width<=900)assert.ok(layout.sphere.bottom<=layout.greeting.top+5,'mobile Core above greeting at '+width);
-  if([320,390,1440].includes(width))await page.screenshot({path:'artifacts/p2-01-home-'+width+'.png',fullPage:true});
+  if([320,390,1440].includes(width))await page.screenshot({path:`${screenshotDir}/p2-01-home-${width}.png`,fullPage:true});
  }
  await page.setViewportSize({width:390,height:844});
  await page.locator('.p2-mobile-work').click();
