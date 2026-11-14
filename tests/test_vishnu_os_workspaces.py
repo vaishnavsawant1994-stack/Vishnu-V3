@@ -93,6 +93,16 @@ def test_studio_view_persists_references_and_rejects_unknown_panel(store):
 
 
 def test_router_needs_trusted_active_authorized_device(monkeypatch, store):
+    class FakeProjectStore:
+        def get(self, project_id):
+            if project_id != 'project-1':
+                return None
+            return {
+                'id': 'project-1', 'name': 'Patient CRM', 'description': 'Verified Project',
+                'status': 'active', 'tasks': [],
+                'files': [{'id': 'file-1', 'title': 'Implementation plan.md', 'kind': 'text/markdown', 'path': 'private/path'}],
+            }
+
     class FakeRegistry:
         active = True
         allowed = True
@@ -107,7 +117,7 @@ def test_router_needs_trusted_active_authorized_device(monkeypatch, store):
     app = FastAPI()
     app.include_router(os_api.workspaces_os_router({
         'device_registry': registry,
-        'project_store': None,
+        'project_store': FakeProjectStore(),
     }, store))
     client = TestClient(app)
 
@@ -131,6 +141,13 @@ def test_router_needs_trusted_active_authorized_device(monkeypatch, store):
     ident = created.json()['workspace']['id']
     assert client.get('/iphone/api/os/workspaces').json()['workspaces'][0]['id'] == ident
     assert client.get(f'/iphone/api/os/workspaces/{ident}/summary').json()['projects'] == []
+    assert client.post(f'/iphone/api/os/workspaces/{ident}/links', json={
+        'kind': 'project', 'resource_id': 'project-1'
+    }).status_code == 200
+    linked_project = client.get(f'/iphone/api/os/workspaces/{ident}/summary').json()['projects'][0]
+    assert linked_project['files'] == [{
+        'id': 'file-1', 'title': 'Implementation plan.md', 'kind': 'text/markdown',
+    }]
     assert client.post(f'/iphone/api/os/workspaces/{ident}/links', json={
         'kind': 'file', 'resource_id': 'unverified-file'
     }).status_code == 409

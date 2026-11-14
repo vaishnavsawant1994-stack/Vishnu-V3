@@ -316,6 +316,15 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
                             'description': project.get('description', ''),
                             'status': project.get('status', 'active'),
                             'task_count': project.get('task_count', len(project.get('tasks', []))),
+                            'files': [
+                                {
+                                    'id': file.get('id'),
+                                    'title': file.get('title') or file.get('name') or 'Project file',
+                                    'kind': file.get('kind') or file.get('media_type') or 'File',
+                                }
+                                for file in project.get('files', [])
+                                if file.get('id')
+                            ],
                         })
         return {'workspace': workspace, 'projects': projects}
 

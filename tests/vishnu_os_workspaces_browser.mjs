@@ -20,8 +20,10 @@ try{
   await page.evaluate(()=>{
    window.osFixture={
     rows:[],views:{},calls:[],
-    project:{id:'project-1',name:'Patient CRM',description:'Verified Project',status:'active',task_count:3}
+    project:{id:'project-1',name:'Patient CRM',description:'Verified Project',status:'active',task_count:3,
+     files:[{id:'file-1',title:'Implementation plan.md',kind:'text/markdown'}]}
    };
+   window.openProject=(id,section)=>{window.osFixture.openedProject={id,section};};
    window.vishnuChatBridge={
     openModule(name){window.osFixture.destination=name;},
     setDraft(value){window.osFixture.draft=value;},
@@ -87,6 +89,12 @@ try{
   await page.locator('#vishnuOs1620 [data-vos="save-view"]').click();
   await page.waitForFunction(()=>window.osFixture.views['space-1']?.length===1);
   if(outputDir)await page.screenshot({path:outputDir+'/screen20-studio-'+viewport.width+'.png',fullPage:false});
+  await page.locator('#vishnuOs1620 [data-vos="files"]').click();
+  await page.locator('#vishnuOs1620').getByText('Implementation plan.md').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="file-project:project-1"]').click();
+  assert.deepEqual(await page.evaluate(()=>window.osFixture.openedProject),{id:'project-1',section:'files'});
+  await page.evaluate(()=>window.vishnuOsWorkspaces.open());
+  await page.locator('#vishnuOs1620 h1').getByText('Workspaces').waitFor();
   await page.evaluate(()=>window.vishnuOsWorkspaces.command());
   await page.locator('#vosCommandTitle').waitFor();
   if(outputDir)await page.screenshot({path:outputDir+'/screen16-command-'+viewport.width+'.png',fullPage:false});

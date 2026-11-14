@@ -41,7 +41,7 @@
   root.className='vos-hidden';
   root.setAttribute('aria-label','Vishnu OS workspace interface');
   document.body.appendChild(root);
-  const shellTitle=()=>state.page==='workspaces'?'Workspaces':state.page==='create'?'Create a Workspace':state.page==='overview'?'Workspace Overview':'Workspace Studio';
+  const shellTitle=()=>state.page==='workspaces'?'Workspaces':state.page==='create'?'Create a Workspace':state.page==='overview'?'Workspace Overview':state.page==='files'?'Workspace Files & Assets':'Workspace Studio';
   const btn=(act,label,cls='',extra='')=>'<button type="button" class="vos-btn '+cls+'" data-vos="'+esc(act)+'" '+extra+'>'+label+'</button>';
   const count=(num)=>Number.isFinite(+num)?Number(num):0;
   const tpl=(id)=>templates.find(t=>t[0]===id)||templates[0];
@@ -141,7 +141,7 @@
   }
   function workspaceTabs(){
     return '<div class="vos-tabs">'+[['overview','Overview'],['studio','Studio'],['projects','Projects'],['work','Work'],['agents','Agents'],['files','Files & Assets'],['knowledge','Knowledge'],['activity','Activity'],['settings','Settings']].map(([id,label])=>
-      btn(['overview','studio'].includes(id)?id:'external:'+id,esc(label),state.page===id?'is-active':'')).join('')+'</div>';
+      btn(['overview','studio','files'].includes(id)?id:'external:'+id,esc(label),state.page===id?'is-active':'')).join('')+'</div>';
   }
   function workspaceHeader(){
     const ws=state.workspace;
@@ -177,6 +177,12 @@
       btn('external:knowledge','Open Knowledge'))+
       section('Activity','<p class="vos-muted">View verified system activity in the Activity section.</p>'+
       btn('external:activities','Open Activity'))+'</div>';
+  }
+  function filesPage(){
+    const projects=state.summary?.projects||[];
+    const files=projects.flatMap(project=>(project.files||[]).map(file=>({project,file})));
+    const rows=files.map(({project,file})=>'<article class="vos-list-row"><strong>'+esc(file.title||file.name||'Project file')+'</strong>'+badge(file.kind||'File')+'<span>'+esc(project.name)+'</span>'+btn('file-project:'+project.id,'Open in Project Files','vos-link')+'</article>').join('');
+    return workspaceHeader()+section('Files & Assets',rows||'<p class="vos-muted">No files are attached to this Workspace’s linked Projects yet. Add or upload files from a linked Project; the canonical Project remains their owner.</p>')+'<p class="vos-muted">Files are shown from the canonical Project store. Vishnu does not copy files into the Workspace.</p>';
   }
   function studioPanel(panel,i){
     const match=(state.summary?.projects||[]).find(p=>p.id===panel.resource_id);
@@ -248,7 +254,7 @@
   function render(){
     if(root.classList.contains('vos-hidden'))return;
     const content=state.page==='workspaces'?workspacesPage():state.page==='create'?createPage():
-      state.page==='overview'?summaryPage():studioPage();
+      state.page==='overview'?summaryPage():state.page==='files'?filesPage():studioPage();
     root.innerHTML=nav()+'<div class="vos-main">'+
       '<div class="vos-mobile-header">'+btn('menu','☰','vos-icon-btn')+'<strong>V I S H N U</strong>'+
       btn('command','⌕','vos-icon-btn')+'</div>'+
@@ -324,6 +330,7 @@
     if(action==='back'||action==='workspace-list'||action==='workspaces'){state.command=false;show('workspaces');return refresh();}
     if(action==='create'){state.command=false;state.template='blank';state.draft={name:'',description:''};state.createRequestId=null;show('create');return;}
     if(action==='overview'||action==='studio'){return openWorkspace(state.workspace.id,action);}
+    if(action==='files'){return openWorkspace(state.workspace.id,'files');}
     if(action==='attention'){
       state.command=false;state.attentionOpen=true;render();return;
     }
@@ -338,6 +345,12 @@
     if(action.startsWith('work-project:')){
       hide();const projectId=action.slice(13);
       if(typeof window.openProject==='function')window.openProject(projectId,'live');
+      else bridge()?.openModule?.('projects');
+      return;
+    }
+    if(action.startsWith('file-project:')){
+      hide();const projectId=action.slice(13);
+      if(typeof window.openProject==='function')await window.openProject(projectId,'files');
       else bridge()?.openModule?.('projects');
       return;
     }
