@@ -18,16 +18,22 @@ function detailDialog(connector){
  dlg.querySelector('[data-revoke]')?.addEventListener('click',async event=>{if(!confirm(`Disconnect ${connector.name||connector.id}?`))return;const button=event.currentTarget;button.disabled=true;error.textContent='';try{await api('/connectors/'+encodeURIComponent(connector.id)+'/revoke',{method:'POST',body:'{}'});dlg.close();dlg.remove();await window.loadTools();showToast('Connection disconnected')}catch(reason){error.textContent=reason?.message||'Could not disconnect this service.';button.disabled=false}});
  dlg.addEventListener('cancel',event=>{event.preventDefault();dlg.close();dlg.remove()},{once:true});dlg.showModal();return dlg;
 }
+window.vishnuOpenConnectorSettings=async function(appId){
+ const data=await api('/connectors'),connectors=Array.isArray(data.connectors)?data.connectors:[],wanted=key(appId);
+ const connector=connectors.find(item=>[item.id,item.name,item.provider].some(value=>key(value)===wanted));
+ if(!connector){showToast('Connection details are unavailable for this integration.');return}
+ return detailDialog(connector);
+};
 window.loadTools=async function(){
  if(typeof original==='function')await original();
  try{
   const data=await api('/connectors'),connectors=Array.isArray(data.connectors)?data.connectors:[];
   document.querySelectorAll('[data-app-configure]').forEach(button=>{
    const wanted=key(button.dataset.appConfigure),connector=connectors.find(item=>[item.id,item.name,item.provider].some(value=>key(value)===wanted));
-   if(!connector){button.onclick=()=>showToast('Connection details are unavailable for this integration.');return}
+   if(!connector){button.onclick=()=>window.vishnuOpenConnectorSettings(button.dataset.appConfigure).catch(()=>showToast('Connection details are unavailable for this integration.'));return}
    const state=String(connector.state||'').toLowerCase(),connected=['healthy','connected'].includes(state),connectable=connector.auth_type==='oauth2_pkce'&&!connected,manageable=['healthy','connected','degraded','rate_limited','authentication_expired','insufficient_scope','revocation_pending'].includes(state);
    button.textContent=connectable?(['not_configured','disconnected','revoked'].includes(state)?'Connect':'Reconnect'):manageable?'Manage':'Details';
-   button.onclick=()=>detailDialog(connector);
+   button.onclick=()=>window.vishnuOpenConnectorSettings(button.dataset.appConfigure).catch(()=>showToast('Unable to open connection settings.'));
   });
  }catch(error){console.warn('Connector actions unavailable',error)}
 };

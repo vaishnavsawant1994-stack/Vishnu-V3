@@ -93,8 +93,23 @@ try {
   await page.locator('[data-app-module="labs-directory"]').first().click();
   await page.getByRole('button', { name: 'Open Advanced Settings' }).click();
   await page.getByRole('heading', { name: 'Advanced' }).waitFor();
+
+  await page.goto(`${base}/web/`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.body.classList.contains('home-landing'), { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('#devicePill')?.textContent === 'Trusted device', { timeout: 20000 });
+  await page.locator('[data-app-module="tools"]').first().click();
+  await page.getByRole('heading', { name: 'Apps & Tools' }).waitFor();
+  const gmail = page.locator('[data-app-configure="gmail"]');
+  await gmail.waitFor();
+  assert.equal(await page.evaluate(() => typeof window.vishnuOpenConnectorSettings), 'function', 'Direct Home should expose the canonical connector manager');
+  await gmail.click();
+  const connectorDialog = page.locator('dialog.rp-add-dialog');
+  await connectorDialog.waitFor();
+  await connectorDialog.getByRole('heading', { name: 'Gmail' }).waitFor();
+  await connectorDialog.getByText(/not configured/i).waitFor();
+  await connectorDialog.getByRole('button', { name: 'Close' }).click();
   assert.deepEqual(errors, [], 'Labs navigation should not produce browser errors');
-  console.log('Direct Home Labs browser checks passed: Projects, Agents, Products, Visualize, Forge, readiness and Advanced Settings all open.');
+  console.log('Direct Home browser checks passed: Labs destinations and Apps & Tools connector settings open from the real Home route.');
 } finally {
   await browser.close();
 }
