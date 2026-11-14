@@ -385,6 +385,7 @@ def test_ui_preferences_are_scoped_to_the_trusted_device_and_persist(tmp_path):
         'appearance_accent': 'blue',
         'appearance_density': 'comfortable',
         'appearance_motion': 'standard',
+        'appearance_high_contrast': False,
         'appearance_text_size': 'default',
         'chat_enter_sends': True,
         'chat_keep_composer_visible': True,
@@ -521,7 +522,7 @@ def test_privacy_preferences_persist_and_validate_for_authenticated_device(tmp_p
     assert saved['privacy_memory_enabled'] is False
     assert saved['privacy_save_conversations'] is True
     assert saved['privacy_share_anonymous_usage_data'] is False
-    updated = client.put('/iphone/api/preferences', json={**saved, 'appearance_theme': 'system', 'appearance_accent': 'teal', 'chat_enter_sends': False, 'chat_message_spacing': 'compact'})
+    updated = client.put('/iphone/api/preferences', json={**saved, 'appearance_theme': 'system', 'appearance_accent': 'teal', 'appearance_high_contrast': True, 'chat_enter_sends': False, 'chat_message_spacing': 'compact'})
     assert updated.status_code == 200
     persisted = client.get('/iphone/api/preferences').json()
     updated_name = client.put('/iphone/api/preferences', json={**persisted, 'profile_display_name': 'Alex'})
@@ -530,6 +531,7 @@ def test_privacy_preferences_persist_and_validate_for_authenticated_device(tmp_p
     assert runtime['preferences'].get('preferred_name') == 'Alex'
     assert persisted['appearance_theme'] == 'system'
     assert persisted['appearance_accent'] == 'teal'
+    assert persisted['appearance_high_contrast'] is True
     assert persisted['chat_enter_sends'] is False
     assert persisted['chat_message_spacing'] == 'compact'
 

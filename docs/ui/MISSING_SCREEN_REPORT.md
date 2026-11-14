@@ -64,7 +64,7 @@ It exposes safe product/version/build identity, the proprietary **All Rights Res
 
 ## SET-005 — Accessibility — PARTIAL
 
-This remains non-missing. Desktop Settings persists Reduce Motion and High Contrast using the existing preferences authority. Web/native accessibility acceptance and coherent PWA parity remain unfinished and therefore the screen is not COMPLETE.
+PWA Settings now has a dedicated Accessibility page. It persists high contrast, reduced motion and text size through the existing trusted-device UI-preferences authority. Desktop controls remain intact. Whole-product keyboard, screen-reader, OS and rendered visual acceptance remain unfinished, so the screen is PARTIAL.
 
 ## Current canonical source-presence result
 

@@ -196,6 +196,7 @@ class UiPreferencesBody(BaseModel):
     appearance_accent: Literal['blue', 'teal', 'violet', 'amber', 'rose'] = 'blue'
     appearance_density: Literal['comfortable', 'compact'] = 'comfortable'
     appearance_motion: Literal['standard', 'reduced'] = 'standard'
+    appearance_high_contrast: bool = False
     appearance_text_size: Literal['small', 'default', 'large'] = 'default'
     chat_enter_sends: bool = True
     chat_keep_composer_visible: bool = True

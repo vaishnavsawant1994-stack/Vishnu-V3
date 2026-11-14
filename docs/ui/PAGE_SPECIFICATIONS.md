@@ -651,7 +651,7 @@ Every required screen inherits these criteria unless explicitly N/A:
 **Navigation:** Settings → Accessibility.  
 **Platforms:** Desktop/PWA; native apps should follow OS accessibility settings and expose app-specific controls only if needed.  
 **States:** system-default, enabled, unsupported.  
-**Status:** MISSING, P1.
+**Status:** PARTIAL, P1. The PWA now exposes and persists contrast, motion and text-size preferences; whole-product acceptance remains open.
 
 ---
 

@@ -2,6 +2,7 @@
 
 **Repository:** `vaishnavsawant1994-stack/vishnu`  
 **Audited baseline:** `main` at `4ec735de327f2bab6dccb774e2a9c28ef4fc44af`  
+**Current implementation status:** 2026-11-15 working-tree review; counts synchronized to `ui_truth.json`.
 **Campaign:** complete UI, screen, navigation, accessibility and visual product blueprint  
 **Production deployment:** none
 
@@ -14,16 +15,16 @@ A **canonical logical screen** is a distinct owner question or durable task, eve
 | Measure | Result |
 |---|---:|
 | Canonical logical screens required | **63** |
-| Canonical screens with some source implementation | **57** |
+| Canonical screens with some source implementation | **63** |
 | COMPLETE under the strict visual/E2E definition | **0** |
-| PARTIAL | **52** |
+| PARTIAL | **58** |
 | EXPERIMENTAL | **5** |
-| MISSING | **6** |
+| MISSING | **0** |
 | Proven ORPHANED canonical screens | **0** |
 | Proven DISCONNECTED canonical screens | **0** |
 | Proven production PLACEHOLDER canonical screens | **0** |
 | Desktop/PWA/Android/iOS platform slots classified | **252** |
-| Source-proven platform implementation instances | **113** |
+| Source-proven platform implementation instances | **122** |
 | Secondary dialog/sheet/drawer/prompt families | **34** |
 | Major visual-state types | **14** |
 | Canonical screens visually verified at this exact SHA | **0** |
@@ -159,7 +160,7 @@ The Swift companion has create/join/restore onboarding, passkey/session/recovery
 | Settings | 5 |
 | **Total** | **63** |
 
-## 6. Six missing canonical screens
+## 6. Six formerly missing concepts now source-present but PARTIAL
 
 ### P1
 
@@ -175,7 +176,7 @@ The Swift companion has create/join/restore onboarding, passkey/session/recovery
 
 ### Accessibility correction
 
-**SET-005 — Accessibility is PARTIAL, not MISSING.** Desktop `SettingsPanel` already exposes and persists **Reduce motion** and **High contrast**. Reduced motion applies to the active pulse immediately; high-contrast changes are stored and documented as fully applying after restart. What remains is a coherent Accessibility subsection, PWA parity where appropriate, OS-managed native behavior documentation, and full accessibility acceptance testing.
+**SET-005 — Accessibility is PARTIAL.** Desktop settings already persisted **Reduce motion** and **High contrast**. PWA Settings now has a dedicated Accessibility page with per-trusted-device high contrast, motion and text-size preferences. Whole-product visual, keyboard, screen-reader and native-platform acceptance remains open.
 
 ## 7. Important source-present but partial areas
 
@@ -187,7 +188,7 @@ The Swift companion has create/join/restore onboarding, passkey/session/recovery
 - **Data & Storage:** Desktop/PWA controls exist; first-run placement selection and provider-detail transparency remain incomplete.
 - **Security / Recovery:** real controls exist but the owner mental model is split across onboarding, Settings, Owner Controls and Devices.
 - **System:** Desktop Owner Control Center is operational but several tabs are raw JSON/text projections, so it is not the finished owner UX.
-- **Accessibility:** Desktop owner controls exist and persist; cross-platform product organization and full a11y qualification remain partial.
+- **Accessibility:** Desktop and PWA owner controls exist and persist; full cross-platform a11y qualification remains partial.
 
 ## 8. Backend without adequate owner UI
 
@@ -262,7 +263,7 @@ Infrastructure that should remain internal includes migration engines, key/encry
 2. Implement **ONB-008 Setup Review & Completion** as the final first-run summary/commit step.
 3. Implement **DAT-002 Connected Storage Provider Detail** only against the canonical provider/storage-fabric authority, including health, consent and movement evidence.
 4. Resolve the PWA **Live work / Workflows** duplicate-module navigation ambiguity after executable interaction verification.
-5. Consolidate **SET-005 Accessibility** into a discoverable settings subsection while retaining the existing working Desktop preferences rather than rebuilding them.
+5. Qualify the new PWA **SET-005 Accessibility** controls with full keyboard, screen-reader, visual-contrast and platform acceptance; retain the existing Desktop preferences.
 
 ### P2/P3
 
@@ -291,7 +292,7 @@ Infrastructure that should remain internal includes migration engines, key/encry
 
 Vishnu should have **63 canonical logical screens/surfaces** under the evidence-derived counting rule.
 
-Vishnu currently has **57 canonical concepts with meaningful source implementation**. **52 are PARTIAL**, **5 are deliberately EXPERIMENTAL**, and **6 are genuinely MISSING**. No canonical screen is claimed COMPLETE yet because exact-SHA visual/E2E/a11y acceptance has not been executed. No canonical screen was conclusively proven orphaned, disconnected or production-placeholder during this source audit.
+Vishnu currently has **63 canonical concepts with meaningful source implementation**. **58 are PARTIAL**, **5 are deliberately EXPERIMENTAL**, and **0 are MISSING**. No canonical screen is claimed COMPLETE yet because exact-SHA visual/E2E/a11y acceptance has not been executed. No canonical screen was conclusively proven orphaned, disconnected or production-placeholder during this source audit.
 
 The product direction is not to create dozens of extra administrative pages. It is to preserve one simple mental model:
 
