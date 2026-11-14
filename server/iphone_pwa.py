@@ -931,6 +931,7 @@ def iphone_pwa_router(runtime, settings, *, include_legacy_runtime_routes: bool 
         'project-autonomy-controls.js': 'application/javascript',
         'projects-work-runtime.js': 'application/javascript',
         'adaptive-composer.js': 'application/javascript',
+        'data-plane-cache.js': 'application/javascript',
     }.items():
         def serve_shared_ui_asset(asset_name=asset_name, media_type=media_type):
             return Response(

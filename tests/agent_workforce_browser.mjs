@@ -50,13 +50,23 @@ async function mockApi(page){
     if(body===undefined)return r.fulfill({status:404,contentType:'application/json',body:JSON.stringify({detail:`No mock for ${method} ${path}`})});return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
   });
 }
+async function openAgentsFromHome(page){
+  await page.goto(`${base}/web/`,{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.body.classList.contains('home-landing'),{timeout:20000});
+  await page.waitForFunction(()=>document.querySelector('#devicePill')?.textContent==='Trusted device',{timeout:20000});
+  const visibleLabs=page.locator('[data-app-module="labs-directory"]:visible').first();
+  if(await visibleLabs.count())await visibleLabs.click();
+  else{await page.locator('.p2-mobile-more').click();await page.locator('.app-drawer').waitFor({state:'visible'});await page.locator('.app-drawer [data-app-module="labs-directory"]').click()}
+  await page.getByRole('button',{name:'Open Agents'}).click();
+  await page.waitForURL(/\/web\/agents\.html$/);
+}
 const near=(v,t,tol,label)=>assert.ok(Math.abs(v-t)<=tol,`${label}: ${v} not within ${tol} of ${t}`);
 async function box(page,s){const b=await page.locator(s).boundingBox();assert.ok(b,`missing ${s}`);return b}
 async function noOverflow(page,label){const d=await page.evaluate(()=>({s:document.documentElement.scrollWidth,c:document.documentElement.clientWidth}));assert.ok(d.s<=d.c+2,`${label}: ${d.s}>${d.c}`)}
 
 const browser=await chromium.launch({headless:true});
 try{
-  const desktop=await browser.newPage({viewport:{width:1536,height:1024}});await mockApi(desktop);await desktop.goto(`${base}/iphone/agents.html`,{waitUntil:'networkidle'});await desktop.getByRole('heading',{name:'Agents'}).waitFor();
+  const desktop=await browser.newPage({viewport:{width:1536,height:1024}});await mockApi(desktop);await openAgentsFromHome(desktop);await desktop.getByRole('heading',{name:'Agents'}).waitFor();
   const codingCard=desktop.locator('.aw-agent-card[data-agent-id="agent-coding"]');await codingCard.waitFor();await desktop.evaluate(()=>scrollTo(0,0));await shot(desktop,'agents-desktop.png');
   assert.equal(await desktop.locator('[data-kpi="total_agents"]').first().textContent(),String(templates.length));assert.equal(await desktop.locator('[data-kpi="success_rate"]').textContent(),'94.7%');
   const sidebar=await box(desktop,'.aw-sidebar'),topbar=await box(desktop,'.aw-topbar');near(sidebar.width,196,2,'sidebar width');near(topbar.height,50,2,'topbar height');
@@ -65,9 +75,12 @@ try{
   await desktop.locator('[data-detail-action="chat"]').click();await desktop.getByRole('button',{name:'＋ New Chat'}).click();await desktop.locator('#agentChatInput').fill('Check the failing tests');await desktop.locator('#agentChatForm button[type="submit"]').click();await desktop.getByText('Tool execution remains governed by Vishnu.').waitFor();await desktop.locator('#agentChatInput').fill('Implement the verified fix as canonical Project Work');await desktop.locator('[data-create-work]').click();await desktop.getByText('Canonical Project Work created for this request.').waitFor();
   assert.ok(await desktop.locator('.aw-side-stack').isVisible());assert.ok(await desktop.locator('.aw-dashboard-lower').isVisible());await desktop.locator('#agentDetail').scrollIntoViewIfNeeded();await shot(desktop,'agents-chat-desktop.png');
   await desktop.locator('[data-detail-tab="versions"]').click();await desktop.getByText('Version history, performance and deployment.').waitFor();await noOverflow(desktop,'desktop');await shot(desktop,'agents-versions-desktop.png');
+  await desktop.locator('[data-detail-tab="skills"]').click();await desktop.getByRole('heading',{name:/Capabilities/}).waitFor();await desktop.locator('.aw-chip').filter({hasText:'development'}).waitFor();await desktop.getByText('Capabilities guide worker/model matching. They never grant execution permission.').waitFor();
+  await desktop.locator('[data-detail-tab="tools"]').click();await desktop.getByRole('heading',{name:'Tools & Capabilities'}).waitFor();assert.deepEqual(await desktop.locator('#detailBody .aw-chip').allTextContents(),['github','git','terminal','files','development','git','testing','code_review']);await desktop.getByText('Requested tools are not permission. Consequential actions still pass Vishnu policy, approval, effect receipt and Evidence gates.').waitFor();
 
-  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await mockApi(mobile);await mobile.goto(`${base}/iphone/agents.html`,{waitUntil:'networkidle'});await mobile.getByRole('heading',{name:'Agents'}).waitFor();await mobile.evaluate(()=>scrollTo(0,0));await shot(mobile,'agents-mobile.png');
+  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await mockApi(mobile);await openAgentsFromHome(mobile);await mobile.getByRole('heading',{name:'Agents'}).waitFor();await mobile.evaluate(()=>scrollTo(0,0));await shot(mobile,'agents-mobile.png');
   await mobile.locator('#menuButton').click();assert.equal(await mobile.evaluate(()=>document.body.classList.contains('sidebar-open')),true);await mobile.keyboard.press('Escape');assert.equal(await mobile.locator('.aw-agent-list').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
   const mobileCoding=mobile.locator('.aw-agent-card[data-agent-id="agent-coding"]');await mobileCoding.click();await mobile.locator('[data-detail-tab="instances"]').click();await mobile.getByText('Runtime instances').waitFor();await noOverflow(mobile,'mobile');await mobile.locator('#agentDetail').scrollIntoViewIfNeeded();await shot(mobile,'agents-instances-mobile.png');
+  await mobile.locator('[data-detail-tab="skills"]').click();await mobile.getByRole('heading',{name:/Capabilities/}).waitFor();await mobile.locator('.aw-chip').filter({hasText:'development'}).waitFor();await noOverflow(mobile,'mobile skills');
 } finally {await browser.close()}
 console.log('Agent Workforce reference-parity browser qualification passed');

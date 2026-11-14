@@ -296,6 +296,7 @@ def test_phase_two_screen_assets_load_without_exposing_owner_apis(tmp_path):
         ('/iphone/project-autonomy-controls.js', 'Project autonomy controls'),
         ('/iphone/projects-work-runtime.js', 'Canonical Projects WorkPlan + Live Work adapter'),
         ('/iphone/adaptive-composer.js', 'Vishnu Adaptive Universal Composer'),
+        ('/iphone/data-plane-cache.js', 'vishnu-data-plane-cache-v1'),
         ('/iphone/p202-personal-chat.js', 'p202'),
         ('/iphone/p202b-work-conversation.js', 'p202b'),
         ('/iphone/p202c-project-conversation.js', 'p202c'),
