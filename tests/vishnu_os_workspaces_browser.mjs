@@ -33,6 +33,7 @@ try{
      if(path==='/work/summary')return {work_orders:[],authority:'read_only_projection'};
      if(path==='/work/attention')return {items:[],counts:{total:0},authority:'read_only_projection'};
      if(path==='/projects')return {projects:[f.project]};
+     if(path==='/agents/projects/project-1/team')return {project_id:'project-1',members:[{project_id:'project-1',instance_id:'instance-1',role:'coding',is_manager:false,state:'working',current_work_order_id:'work-1'}]};
      if(!path.startsWith('/os/workspaces'))throw Error('Unexpected API '+path);
      const suffix=path.slice('/os/workspaces'.length);
      const expanded=w=>({...w,linked_counts:{project:w.links.length,work:0,agent:0,file:0,knowledge:0,product:0,artifact:0,conversation:0}});
@@ -92,6 +93,9 @@ try{
   await page.locator('#vishnuOs1620 [data-vos="save-view"]').click();
   await page.waitForFunction(()=>window.osFixture.views['space-1']?.length===1);
   if(outputDir)await page.screenshot({path:outputDir+'/screen20-studio-'+viewport.width+'.png',fullPage:false});
+  await page.locator('#vishnuOs1620 [data-vos="agents"]').click();
+  await page.locator('#vishnuOs1620').getByText('coding', {exact:true}).waitFor();
+  await page.locator('#vishnuOs1620').getByText('work-1').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="files"]').click();
   await page.locator('#vishnuOs1620').getByText('Implementation plan.md').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="file-project:project-1"]').click();
