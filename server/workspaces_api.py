@@ -82,6 +82,17 @@ def workspaces_router(runtime, store: WorkspaceStore):
                       for kind in ('personal','business','development','research')},
         }}
 
+    @router.get('/projects')
+    def list_linkable_projects(pa_device: str | None = Cookie(default=None),
+                               pa_token: str | None = Cookie(default=None)):
+        authenticate(pa_device, pa_token)
+        projects = runtime.get('base_project_store')
+        if projects is None:
+            return {'projects': []}
+        rows = projects.list(query='', status='all', sort='recent')
+        return {'projects': [{key: item.get(key) for key in ('id', 'name', 'description', 'goal', 'status')}
+                             for item in rows]}
+
     @router.post('', status_code=201)
     def create_workspace(body: WorkspaceCreateBody,
                          pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):

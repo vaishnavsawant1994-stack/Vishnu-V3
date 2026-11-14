@@ -130,6 +130,23 @@ def test_workspace_can_link_a_real_canonical_project_without_copying_it():
         gc.collect()
 
 
+def test_workspace_project_picker_lists_only_safe_fields_from_the_canonical_store():
+    with TemporaryDirectory() as directory:
+        projects = ProjectStore(Path(directory) / 'projects.sqlite3')
+        project = projects.create(name='Research workspace project', goal='Collect sources')
+        client = make_client(Path(directory) / 'workspaces.sqlite3', projects)
+        result = client.get('/iphone/api/workspaces/projects')
+        assert result.status_code == 200, result.text
+        assert result.json()['projects'] == [{
+            'id': project['id'], 'name': 'Research workspace project',
+            'description': project['description'], 'goal': 'Collect sources',
+            'status': project['status'],
+        }]
+        anonymous = TestClient(client.app)
+        assert anonymous.get('/iphone/api/workspaces/projects').status_code == 401
+        gc.collect()
+
+
 def test_workspace_api_rejects_linking_unknown_project():
     with TemporaryDirectory() as directory:
         projects=ProjectStore(Path(directory)/'projects.sqlite3')
