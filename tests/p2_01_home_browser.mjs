@@ -65,6 +65,12 @@ try {
  assert.equal(await page.locator('#homeSphereStage #neuralCanvas').count(),1,'canonical canvas, not duplicated');
  assert.ok((await page.locator('.p2-time').innerText()).length>0,'locale-aware clock populated');
  assert.equal(await page.locator('#homeRecentSection').isVisible(),true,'real conversation activity panel visible');
+ await page.waitForFunction(()=>window.__vishnuWorkAttentionCenter?.installed===true);
+ await page.locator('.p2-row-approvals').click();
+ await page.getByRole('dialog',{name:'Attention Center'}).waitFor();
+ await page.getByText('Review owner decision',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Close Attention Center'}).click();
+ assert.equal(await page.getByRole('dialog',{name:'Attention Center'}).count(),0,'Attention Center closes and returns to Home');
 
  for(const [width,height,columns] of [[320,568,2],[390,844,2],[768,960,2],[1024,768,3],[1440,900,6],[1920,1080,6]]){
   await page.setViewportSize({width,height});
