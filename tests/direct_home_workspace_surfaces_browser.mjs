@@ -10,8 +10,6 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  const workspaceResponse = page.waitForResponse(response => response.url().includes('/api/os/workspaces') && response.request().method() === 'GET');
-
   await page.goto(`${base}/web/`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.querySelector('#devicePill')?.textContent === 'Trusted device', { timeout: 20000 });
   await page.locator('[data-p2-mobile="more"]').click();
@@ -26,6 +24,7 @@ try {
 
   const openOs = page.getByRole('button', { name: 'Open Vishnu OS Workspace library' });
   await openOs.waitFor();
+  const workspaceResponse = page.waitForResponse(response => response.url().includes('/api/os/workspaces') && response.request().method() === 'GET');
   await openOs.click();
   const response = await workspaceResponse;
   assert.equal(response.status(), 200, 'the OS Workspace library is backed by the live local API');
