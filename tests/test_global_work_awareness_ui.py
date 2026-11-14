@@ -141,7 +141,8 @@ def test_labs_directory_has_a_distinct_route_from_saved_workspaces():
     assert 'data-app-module="labs"><span>▦</span>Workspaces' in index
     assert 'data-app-module="labs-directory"><span>⚗</span>Labs' in index
     assert 'window.vishnuOpenLabsDirectory=async()=>{' in index
-    assert "loadLabs();const heading=$('moduleBody').querySelector('.section-page h1')" in index
+    assert "else if(name==='labs-directory')loadLabs()" in index
+    assert "await window.openModule('labs-directory');document.body.classList.add('focused-module')" in index
     assert "[data-app-module=\"labs-directory\"]" in index
     assert "['labs-directory','Labs','⚗']" in workspaces
     assert "if(nav==='labs-directory'){await window.vishnuOpenLabsDirectory?.();return}" in workspaces

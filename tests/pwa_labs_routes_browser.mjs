@@ -41,6 +41,8 @@ try {
   const sessionChecks = statusStacks.filter(stack => stack.includes('at check (http'));
   assert.equal(sessionChecks.length, 1, `Direct Home should bootstrap one trusted-session check (matched ${statusRequests.join(', ')}; stacks ${JSON.stringify(statusStacks)})`);
 
+  await page.evaluate(() => window.openModule('labs-directory'));
+  await page.getByRole('button', { name: 'Open Projects' }).waitFor();
   await page.locator('[data-app-module="labs-directory"]').first().click();
   await page.getByRole('button', { name: 'Open Projects' }).waitFor();
   await page.getByRole('button', { name: 'Open Projects' }).click();
