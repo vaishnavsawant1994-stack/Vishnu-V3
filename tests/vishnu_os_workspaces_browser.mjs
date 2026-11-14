@@ -81,6 +81,9 @@ try{
   assert.equal(created.description,'Sources and revisions');
   if(outputDir)await page.screenshot({path:outputDir+'/screen19-overview-'+viewport.width+'.png',fullPage:false});
   await page.locator('#vishnuOs1620 [data-vos="link-project"]').click();
+  await page.locator('#vosLinkProjectTitle').waitFor();
+  assert.equal(await page.evaluate(()=>window.osFixture.rows[0].links.length),0,'Opening the chooser must not link a Project');
+  await page.locator('#vishnuOs1620 [data-vos="link-project-id:project-1"]').click();
   await page.locator('#vishnuOs1620').getByText('Patient CRM').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="studio"]').first().click();
   await page.locator('#vishnuOs1620').getByText('Open panels (0)').waitFor();

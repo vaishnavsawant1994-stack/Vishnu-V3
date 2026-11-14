@@ -34,7 +34,7 @@
     workspace:null, summary:null, views:[], view:null, template:'blank',
     query:'', filter:'all', draft:{name:'',description:''}, createRequestId:null, loading:false, error:'', command:false,
     commandText:'', commandFilter:'all', focusPanel:null,
-    layoutMode:'grid', createBusy:false, workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:''
+    layoutMode:'grid', createBusy:false, workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', projectChoices:null
   };
   const root=document.createElement('div');
   root.id='vishnuOs1620';
@@ -251,6 +251,11 @@
         '<p class="vos-muted">There are no pending attention items.</p>')+
       '</div></div>';
   }
+  function projectChooser(){
+    if(!state.projectChoices)return '';
+    const rows=state.projectChoices.map(project=>'<button type="button" class="vos-list-row" data-vos="link-project-id:'+esc(project.id)+'"><strong>'+esc(project.name||'Untitled Project')+'</strong><span>'+esc(project.description||project.goal||project.status||'Canonical Project')+'</span><span>→</span></button>').join('');
+    return '<div class="vos-command-backdrop" data-vos="close-link-project"><div class="vos-command-panel" role="dialog" aria-modal="true" aria-labelledby="vosLinkProjectTitle"><div class="vos-command-title"><h2 id="vosLinkProjectTitle">Link an existing Project</h2>'+btn('close-link-project','×','vos-icon-btn')+'<p>Choose which canonical Project belongs in this Workspace. Its data stays in the Project.</p></div>'+(rows||'<p class="vos-muted">There are no Projects available to link.</p>')+'</div></div>';
+  }
   function render(){
     if(root.classList.contains('vos-hidden'))return;
     const content=state.page==='workspaces'?workspacesPage():state.page==='create'?createPage():
@@ -258,7 +263,7 @@
     root.innerHTML=nav()+'<div class="vos-main">'+
       '<div class="vos-mobile-header">'+btn('menu','☰','vos-icon-btn')+'<strong>V I S H N U</strong>'+
       btn('command','⌕','vos-icon-btn')+'</div>'+
-      header()+'<main class="vos-page">'+loading()+error()+content+'</main></div>'+mobileNav()+commandPalette()+attentionDialog();
+      header()+'<main class="vos-page">'+loading()+error()+content+'</main></div>'+mobileNav()+commandPalette()+attentionDialog()+projectChooser();
     const focused=root.querySelector('[data-vos-input="command"]');
     if(state.command&&focused)focused.focus();
   }
@@ -335,6 +340,7 @@
       state.command=false;state.attentionOpen=true;render();return;
     }
     if(action==='close-attention'){state.attentionOpen=false;render();return;}
+    if(action==='close-link-project'){state.projectChoices=null;render();return;}
     if(action.startsWith('attention-item:')){
       const selected=state.attentionItems[Number(action.slice(15))];
       state.attentionOpen=false;hide();
@@ -399,9 +405,18 @@
       try{
         const result=await bridge().api('/projects');
         const rows=result.projects||result.items||[];
-        const candidate=rows.find(p=>!(state.workspace.links||[]).some(l=>l.kind==='project'&&l.resource_id===p.id));
-        if(!candidate){state.error='No unlinked Projects found. Create one in the Projects section first.';render();return;}
-        await api('/'+state.workspace.id+'/links',{method:'POST',body:JSON.stringify({kind:'project',resource_id:candidate.id})});
+        state.projectChoices=rows.filter(project=>!(state.workspace.links||[]).some(link=>link.kind==='project'&&link.resource_id===project.id));
+        if(!state.projectChoices.length)state.error='No unlinked Projects found. Create one in the Projects section first.';
+        render();
+      }catch(error){state.error=error.message||'Could not link Project';render();}
+      return;
+    }
+    if(action.startsWith('link-project-id:')){
+      const projectId=action.slice(16);
+      if(!state.projectChoices?.some(project=>project.id===projectId))return;
+      state.projectChoices=null;
+      try{
+        await api('/'+encodeURIComponent(state.workspace.id)+'/links',{method:'POST',body:JSON.stringify({kind:'project',resource_id:projectId})});
         await openWorkspace(state.workspace.id,state.page);
       }catch(error){state.error=error.message||'Could not link Project';render();}
       return;
@@ -497,7 +512,7 @@
     }
     if(event.key==='Escape'&&!root.classList.contains('vos-hidden')){
       event.preventDefault();event.stopImmediatePropagation();
-      if(state.command){closeCommand();}else if(state.attentionOpen){state.attentionOpen=false;render();}else hide();
+      if(state.command){closeCommand();}else if(state.attentionOpen){state.attentionOpen=false;render();}else if(state.projectChoices){state.projectChoices=null;render();}else hide();
     }
   },true);
   window.vishnuOsWorkspaces={open:()=>{show('workspaces');return refresh(true);},openWorkspace,
