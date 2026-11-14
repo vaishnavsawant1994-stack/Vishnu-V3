@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
 
-from core.sqlite import connect_sqlite, run_script_migration
+from core.sqlite import connect_sqlite, run_script_migration, sqlite_connection
 
 
 CAPABILITY_TYPES = (
@@ -68,7 +68,7 @@ class CapabilityCatalog:
         return connect_sqlite(self.path, timeout_seconds=15)
 
     def _init(self):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             run_script_migration(con, component="products.capability_catalog", script=
                 """
                 CREATE TABLE IF NOT EXISTS product_capabilities(
@@ -157,7 +157,7 @@ class CapabilityCatalog:
         if qualification_state not in QUALIFICATION_STATES:
             raise ValueError("Unsupported qualification state")
         stamp = _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             existing = con.execute(
                 "SELECT id,commercial_state,reusable,exportable FROM product_capabilities WHERE source_kind=? AND source_ref=? AND client_scope=?",
                 (source_kind, source_ref, client_scope),
@@ -199,7 +199,7 @@ class CapabilityCatalog:
         return self.get(capability_id)
 
     def get(self, capability_id: str):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             row = con.execute("SELECT * FROM product_capabilities WHERE id=?", (capability_id,)).fetchone()
         return self._row(row)
 
@@ -236,7 +236,7 @@ class CapabilityCatalog:
             clauses.append("exportable=1")
         where = " WHERE " + " AND ".join(clauses) if clauses else ""
         values.append(max(1, min(int(limit), 1000)))
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             rows = con.execute(
                 f"SELECT * FROM product_capabilities{where} ORDER BY updated_at DESC,name COLLATE NOCASE LIMIT ?",
                 values,
@@ -279,7 +279,7 @@ class CapabilityCatalog:
         if not values:
             return existing
         values["updated_at"] = _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             cur = con.execute(
                 "UPDATE product_capabilities SET " + ",".join(f"{key}=?" for key in values) + " WHERE id=?",
                 (*values.values(), capability_id),
@@ -289,7 +289,7 @@ class CapabilityCatalog:
         return self.get(capability_id)
 
     def summary(self):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             total = con.execute("SELECT count(*) c FROM product_capabilities").fetchone()["c"]
             reusable = con.execute("SELECT count(*) c FROM product_capabilities WHERE reusable=1").fetchone()["c"]
             sellable = con.execute(

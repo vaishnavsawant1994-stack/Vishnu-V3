@@ -10,6 +10,8 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+from core.sqlite import sqlite_connection
+
 from .build_lifecycle import NATIVE_SIGNED_TARGETS, ProductBuildLifecycle
 from .builders import build_plan
 from .package_export import distribution_safe_manifest
@@ -85,7 +87,7 @@ class ProductPlatformBuildJobs:
         self.artifact_root.mkdir(parents=True, exist_ok=True)
 
     def _raw_build(self, product_id: str, build_id: str) -> dict | None:
-        with self.store.con() as con:
+        with sqlite_connection(self.store.con()) as con:
             row = con.execute(
                 "SELECT * FROM product_builds WHERE id=? AND product_id=? LIMIT 1",
                 (build_id, product_id),
@@ -330,7 +332,7 @@ class ProductPlatformBuildJobs:
             "received_at": _now(),
             "evidence": evidence.as_dict(),
         }
-        with self.store.con() as con:
+        with sqlite_connection(self.store.con()) as con:
             con.execute(
                 "UPDATE product_builds SET metadata_json=? WHERE id=? AND product_id=?",
                 (json.dumps(metadata, sort_keys=True, separators=(",", ":")), build_id, product_id),

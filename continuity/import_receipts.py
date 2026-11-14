@@ -5,6 +5,8 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
+from core.sqlite import sqlite_connection
+
 from recovery.backup import NON_RESTORABLE_SECURITY_NAMES
 
 
@@ -37,7 +39,7 @@ class ContinuityImportReceiptStore:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path).expanduser().resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS continuity_import_receipts(
@@ -59,7 +61,7 @@ class ContinuityImportReceiptStore:
 
     def claim(self, *, grant_id: str, checkpoint_id: str, bundle_hash: str) -> None:
         stamp = _now()
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT * FROM continuity_import_receipts WHERE grant_id=?",
@@ -90,7 +92,7 @@ class ContinuityImportReceiptStore:
 
     def mark_completed(self, grant_id: str) -> None:
         stamp = _now()
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             cursor = connection.execute(
                 """
                 UPDATE continuity_import_receipts
@@ -103,7 +105,7 @@ class ContinuityImportReceiptStore:
                 raise ContinuityImportRecoveryRequired("continuity import receipt is not in progress")
 
     def mark_recovery_required(self, grant_id: str, *, error_type: str) -> None:
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             connection.execute(
                 """
                 UPDATE continuity_import_receipts
@@ -114,7 +116,7 @@ class ContinuityImportReceiptStore:
             )
 
     def get(self, grant_id: str) -> dict | None:
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             row = connection.execute(
                 "SELECT * FROM continuity_import_receipts WHERE grant_id=?",
                 (str(grant_id),),

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
 
-from core.sqlite import connect_sqlite, run_script_migration
+from core.sqlite import connect_sqlite, run_script_migration, sqlite_connection
 
 from .models import AI_MODES, PLATFORM_TARGETS, PRODUCT_STATUSES, PRODUCT_TYPES, ensure_choice
 
@@ -65,7 +65,7 @@ class ProductStore:
         return connect_sqlite(self.path, timeout_seconds=10)
 
     def _init(self):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             run_script_migration(con, component="products.store", script="""
             CREATE TABLE IF NOT EXISTS products(
                 id TEXT PRIMARY KEY,
@@ -184,12 +184,12 @@ class ProductStore:
             "name": "name COLLATE NOCASE ASC",
             "created": "created_at DESC",
         }.get(sort, "updated_at DESC")
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             rows = con.execute(f"SELECT * FROM products WHERE {' AND '.join(clauses)} ORDER BY {order}", values).fetchall()
         return [self._row(row) for row in rows]
 
     def get(self, product_id: str):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             row = con.execute("SELECT * FROM products WHERE id=?", (product_id,)).fetchone()
         return self._row(row)
 
@@ -204,7 +204,7 @@ class ProductStore:
         for target in targets or []:
             target_values.append(ensure_choice(target, PLATFORM_TARGETS, "platform target"))
         product_id, stamp = str(uuid.uuid4()), _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             con.execute(
                 """INSERT INTO products(id,name,product_type,description,client_name,status,version,source_project_id,ai_mode,created_at,updated_at)
                    VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
@@ -232,7 +232,7 @@ class ProductStore:
         )
 
     def find_by_source_project(self, project_id: str):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             row = con.execute("SELECT * FROM products WHERE source_project_id=? AND status!='archived' LIMIT 1", (project_id,)).fetchone()
         return self._row(row)
 
@@ -255,7 +255,7 @@ class ProductStore:
             return self.get(product_id)
         values["updated_at"] = _now()
         assignment = ",".join(f"{key}=?" for key in values)
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             cur = con.execute(f"UPDATE products SET {assignment} WHERE id=?", (*values.values(), product_id))
             if not cur.rowcount:
                 return None
@@ -263,7 +263,7 @@ class ProductStore:
         return self.get(product_id)
 
     def archive(self, product_id: str) -> bool:
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             cur = con.execute("UPDATE products SET status='archived',updated_at=? WHERE id=?", (_now(), product_id))
             if cur.rowcount:
                 self._activity(con, product_id, "product.archived", "Product archived")
@@ -277,7 +277,7 @@ class ProductStore:
         # A secret_ref may identify an encrypted vault entry; it must never contain the credential itself.
         if clean.get("secret_ref") is not None:
             clean["secret_ref"] = str(clean["secret_ref"])[:300]
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             cur = con.execute("UPDATE products SET ai_mode=?,ai_policy_json=?,updated_at=? WHERE id=?", (mode, _json(clean), _now(), product_id))
             if not cur.rowcount:
                 return None
@@ -293,7 +293,7 @@ class ProductStore:
             normalized.append((target, bool(item.get("enabled", True)), config))
         if not self.get(product_id):
             return None
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             con.execute("DELETE FROM product_targets WHERE product_id=?", (product_id,))
             for target, enabled, config in normalized:
                 con.execute(
@@ -305,7 +305,7 @@ class ProductStore:
         return self.get(product_id)
 
     def targets(self, product_id: str):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             rows = con.execute("SELECT target,enabled,config_json FROM product_targets WHERE product_id=? ORDER BY target", (product_id,)).fetchall()
         return [{"target": row["target"], "enabled": bool(row["enabled"]), "config": _loads(row["config_json"], {})} for row in rows]
 
@@ -315,7 +315,7 @@ class ProductStore:
         config = config or {}
         _reject_embedded_secrets(config, "component.config")
         component_id, stamp = str(uuid.uuid4()), _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             con.execute(
                 "INSERT INTO product_components VALUES(?,?,?,?,?,?,?,?)",
                 (component_id, product_id, str(component_type).strip(), component_ref, str(name).strip(), _json(config), int(sort_order), stamp),
@@ -325,7 +325,7 @@ class ProductStore:
         return self.component(component_id)
 
     def component(self, component_id: str):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             row = con.execute("SELECT * FROM product_components WHERE id=?", (component_id,)).fetchone()
         if not row:
             return None
@@ -334,7 +334,7 @@ class ProductStore:
         return value
 
     def components(self, product_id: str):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             rows = con.execute("SELECT * FROM product_components WHERE product_id=? ORDER BY sort_order,created_at", (product_id,)).fetchall()
         result = []
         for row in rows:
@@ -344,12 +344,12 @@ class ProductStore:
         return result
 
     def component_count(self, product_id: str) -> int:
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             row = con.execute("SELECT count(*) count FROM product_components WHERE product_id=?", (product_id,)).fetchone()
         return int(row["count"] if row else 0)
 
     def remove_component(self, product_id: str, component_id: str) -> bool:
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             cur = con.execute("DELETE FROM product_components WHERE id=? AND product_id=?", (component_id, product_id))
             if cur.rowcount:
                 con.execute("UPDATE products SET updated_at=? WHERE id=?", (_now(), product_id))
@@ -387,7 +387,7 @@ class ProductStore:
         manifest = self.manifest(product_id)
         version_id, stamp = str(uuid.uuid4()), _now()
         try:
-            with self.lock, self.con() as con:
+            with self.lock, sqlite_connection(self.con()) as con:
                 con.execute("INSERT INTO product_versions VALUES(?,?,?,?,?,?)", (version_id, product_id, version, _json(manifest), str(notes or ""), stamp))
                 con.execute("UPDATE products SET version=?,updated_at=? WHERE id=?", (version, stamp, product_id))
                 self._activity(con, product_id, "product.version_created", f"Version {version} frozen")
@@ -407,13 +407,13 @@ class ProductStore:
         version = str(version or product["version"])
         # This record is a governed request, not a claim that a native artifact exists.
         metadata = {"builder_state": "adapter_pending", "artifact_ready": False}
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             con.execute("INSERT INTO product_builds VALUES(?,?,?,?,?,?,?,?,?,?)", (build_id, product_id, version, target, "requested", None, None, _json(metadata), stamp, None))
             self._activity(con, product_id, "product.build_requested", f"Build requested for {target}", {"build_id": build_id, "version": version})
         return {"id": build_id, "product_id": product_id, "version": version, "target": target, "status": "requested", "artifact_name": None, "checksum": None, "metadata": metadata, "created_at": stamp, "completed_at": None}
 
     def builds(self, product_id: str, *, limit=100):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             rows = con.execute("SELECT * FROM product_builds WHERE product_id=? ORDER BY created_at DESC LIMIT ?", (product_id, max(1, min(int(limit), 500)))).fetchall()
         result = []
         for row in rows:
@@ -423,7 +423,7 @@ class ProductStore:
         return result
 
     def summary(self):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             counts = {row["status"]: row["count"] for row in con.execute("SELECT status,count(*) count FROM products WHERE status!='archived' GROUP BY status")}
             total = con.execute("SELECT count(*) count FROM products WHERE status!='archived'").fetchone()["count"]
             clients = con.execute("SELECT count(DISTINCT client_name) count FROM products WHERE status!='archived' AND trim(client_name)!=''").fetchone()["count"]
@@ -437,7 +437,7 @@ class ProductStore:
         }
 
     def activity(self, *, limit=50):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             rows = con.execute(
                 """SELECT a.*,p.name product_name FROM product_activity a
                    LEFT JOIN products p ON p.id=a.product_id ORDER BY a.created_at DESC LIMIT ?""",

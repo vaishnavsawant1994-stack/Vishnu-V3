@@ -7,6 +7,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from core.sqlite import sqlite_connection
+
 from .migrations import migrate_agent_continuity_schema
 from .models import (
     AuthorityLease,
@@ -53,7 +55,7 @@ class ContinuityStore:
     def __init__(self, db_path: str | Path) -> None:
         self.path = Path(db_path).expanduser().resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             migrate_agent_continuity_schema(connection)
 
     def _con(self) -> sqlite3.Connection:
@@ -117,7 +119,7 @@ class ContinuityStore:
             raise ContinuityAuthorityError("continuation authority lease expired")
 
     def current_authority(self) -> dict[str, Any] | None:
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             row = self._authority_row_locked(connection)
         return dict(row) if row is not None else None
 
@@ -136,7 +138,7 @@ class ContinuityStore:
         now_dt = _now_dt()
         now = _iso(now_dt)
         expires = _iso(now_dt + timedelta(seconds=int(ttl_seconds)))
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = self._authority_row_locked(connection)
             if row is None:
@@ -200,7 +202,7 @@ class ContinuityStore:
             )
 
     def assert_active(self, *, host_id: str, epoch: int, token: str) -> AuthorityLease:
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             row = self._authority_row_locked(connection)
         self._assert_row_active(row, host_id=host_id, epoch=epoch, token=token)
         assert row is not None
@@ -224,7 +226,7 @@ class ContinuityStore:
         now_dt = _now_dt()
         now = _iso(now_dt)
         expires = _iso(now_dt + timedelta(seconds=max(30, int(ttl_seconds))))
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = self._authority_row_locked(connection)
             self._assert_row_active(row, host_id=host_id, epoch=epoch, token=token)
@@ -239,7 +241,7 @@ class ContinuityStore:
     def record_checkpoint(self, checkpoint: ContinuityCheckpoint) -> ContinuityCheckpoint:
         payload = checkpoint.to_dict()
         now = _iso(_now_dt())
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             existing = connection.execute(
                 "SELECT checkpoint_hash, payload_json FROM continuity_checkpoints WHERE id=?",
@@ -281,7 +283,7 @@ class ContinuityStore:
         return checkpoint
 
     def get_checkpoint(self, checkpoint_id: str) -> tuple[ContinuityCheckpoint, str] | None:
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             row = connection.execute(
                 "SELECT payload_json, status FROM continuity_checkpoints WHERE id=?",
                 (str(checkpoint_id),),
@@ -292,7 +294,7 @@ class ContinuityStore:
 
     def prepare_transfer_grant(self, grant: TransferGrant) -> TransferGrant:
         now = _iso(_now_dt())
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             checkpoint = connection.execute(
                 "SELECT source_host_id, authority_epoch FROM continuity_checkpoints WHERE id=?",
@@ -353,7 +355,7 @@ class ContinuityStore:
         decommissioned before import; we never overwrite it implicitly.
         """
         now = _iso(_now_dt())
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             existing = self._authority_row_locked(connection)
             if existing is not None:
@@ -399,7 +401,7 @@ class ContinuityStore:
     ) -> None:
         now_dt = _now_dt()
         now = _iso(now_dt)
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             authority = self._authority_row_locked(connection)
             self._assert_row_active(authority, host_id=host_id, epoch=epoch, token=token, now=now_dt)
@@ -467,7 +469,7 @@ class ContinuityStore:
         now_dt = _now_dt()
         now = _iso(now_dt)
         expires = _iso(now_dt + timedelta(seconds=max(30, int(ttl_seconds))))
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             grant = connection.execute(
                 "SELECT * FROM continuity_transfer_grants WHERE id=?",
@@ -539,7 +541,7 @@ class ContinuityStore:
 
     def mark_checkpoint_verified(self, checkpoint_id: str, *, host_id: str, epoch: int) -> None:
         now = _iso(_now_dt())
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT id FROM continuity_checkpoints WHERE id=?",
@@ -562,7 +564,7 @@ class ContinuityStore:
             connection.commit()
 
     def list_events(self, *, limit: int = 200) -> list[dict[str, Any]]:
-        with self._con() as connection:
+        with sqlite_connection(self._con()) as connection:
             rows = connection.execute(
                 """
                 SELECT id, event_type, host_id, checkpoint_id, epoch, payload_json, created_at

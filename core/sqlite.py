@@ -50,6 +50,16 @@ def connect_sqlite(
 
 
 @contextmanager
+def sqlite_connection(con: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    """Commit or roll back a connection scope, then always release its handle."""
+    try:
+        with con:
+            yield con
+    finally:
+        con.close()
+
+
+@contextmanager
 def transaction(con: sqlite3.Connection, *, immediate: bool = False) -> Iterator[sqlite3.Connection]:
     if con.in_transaction:
         raise RuntimeError('Nested SQLite transactions are not supported by this helper')

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from .build_lifecycle import ProductBuildLifecycle
 from .platform_jobs import REMOTE_PLATFORM_TARGETS
-from core.sqlite import run_script_migration
+from core.sqlite import run_script_migration, sqlite_connection
 
 
 RUNNER_LEASE_SECONDS_ENV = "VISHNU_PRODUCT_RUNNER_LEASE_SECONDS"
@@ -78,7 +78,7 @@ class ProductRunnerLeases:
         self._init_schema()
 
     def _init_schema(self) -> None:
-        with self.store.lock, self.store.con() as con:
+        with self.store.lock, sqlite_connection(self.store.con()) as con:
             run_script_migration(con, component="products.runner_leases", script=
                 """
                 CREATE TABLE IF NOT EXISTS product_runner_leases(
@@ -104,7 +104,7 @@ class ProductRunnerLeases:
             )
 
     def _raw_build(self, product_id: str, build_id: str) -> dict | None:
-        with self.store.con() as con:
+        with sqlite_connection(self.store.con()) as con:
             row = con.execute(
                 "SELECT * FROM product_builds WHERE id=? AND product_id=? LIMIT 1",
                 (build_id, product_id),
@@ -122,7 +122,7 @@ class ProductRunnerLeases:
 
     def recover_expired(self) -> list[dict]:
         now = _now()
-        with self.store.con() as con:
+        with sqlite_connection(self.store.con()) as con:
             rows = con.execute(
                 "SELECT * FROM product_runner_leases WHERE state='active' AND expires_at<=? ORDER BY expires_at",
                 (_iso(now),),
@@ -149,7 +149,7 @@ class ProductRunnerLeases:
                 elif build["status"] in {"succeeded", "cancelled"}:
                     next_state = "completed"
                     reason = f"Build already {build['status']}"
-            with self.store.lock, self.store.con() as con:
+            with self.store.lock, sqlite_connection(self.store.con()) as con:
                 con.execute(
                     "UPDATE product_runner_leases SET state=?,released_at=?,last_reason=? WHERE build_id=? AND state='active' AND expires_at<=?",
                     (next_state, _iso(now), reason, lease["build_id"], _iso(now)),
@@ -175,7 +175,7 @@ class ProductRunnerLeases:
         # BEGIN IMMEDIATE serializes the read-then-claim sequence across separate
         # Vishnu processes sharing this SQLite database. The in-process RLock is
         # not sufficient when multiple API workers or runner coordinators exist.
-        with self.store.lock, self.store.con() as con:
+        with self.store.lock, sqlite_connection(self.store.con()) as con:
             con.execute("BEGIN IMMEDIATE")
             row = con.execute(
                 """
@@ -224,7 +224,7 @@ class ProductRunnerLeases:
             if build["status"] != "running":
                 raise RunnerLeaseError(f"Claimed build cannot run from status {build['status']}")
         except Exception:
-            with self.store.lock, self.store.con() as con:
+            with self.store.lock, sqlite_connection(self.store.con()) as con:
                 con.execute(
                     "UPDATE product_runner_leases SET state='released',released_at=?,last_reason='Claim activation failed' WHERE build_id=? AND lease_token_hash=?",
                     (_iso(_now()), candidate["id"], digest),
@@ -246,7 +246,7 @@ class ProductRunnerLeases:
 
     def _active(self, build_id: str, token: str) -> dict:
         digest = _token_hash(token)
-        with self.store.con() as con:
+        with sqlite_connection(self.store.con()) as con:
             row = con.execute(
                 "SELECT * FROM product_runner_leases WHERE build_id=? AND state='active' AND lease_token_hash=? LIMIT 1",
                 (str(build_id), digest),
@@ -273,7 +273,7 @@ class ProductRunnerLeases:
             raise RunnerLeaseError("Runner lease duration must be between 60 and 7200 seconds")
         now = _now()
         expires = now + timedelta(seconds=ttl)
-        with self.store.lock, self.store.con() as con:
+        with self.store.lock, sqlite_connection(self.store.con()) as con:
             con.execute(
                 "UPDATE product_runner_leases SET heartbeat_at=?,expires_at=? WHERE build_id=? AND lease_token_hash=? AND state='active'",
                 (_iso(now), _iso(expires), str(build_id), _token_hash(token)),
@@ -291,7 +291,7 @@ class ProductRunnerLeases:
             if build["status"] not in {"succeeded", "failed", "cancelled"}:
                 raise RunnerLeaseError("Runner lease cannot complete before the build reaches a terminal state")
         now = _now()
-        with self.store.lock, self.store.con() as con:
+        with self.store.lock, sqlite_connection(self.store.con()) as con:
             con.execute(
                 "UPDATE product_runner_leases SET state='completed',released_at=?,last_reason='Build callback completed' WHERE build_id=? AND lease_token_hash=? AND state='active'",
                 (_iso(now), str(build_id), _token_hash(token)),
@@ -311,7 +311,7 @@ class ProductRunnerLeases:
                 if retry:
                     self.lifecycle.update(lease["product_id"], build_id, status="queued")
         now = _now()
-        with self.store.lock, self.store.con() as con:
+        with self.store.lock, sqlite_connection(self.store.con()) as con:
             con.execute(
                 "UPDATE product_runner_leases SET state='released',released_at=?,last_reason=? WHERE build_id=? AND lease_token_hash=? AND state='active'",
                 (_iso(now), str(reason or "Runner released lease")[:2000], str(build_id), _token_hash(token)),
@@ -323,7 +323,7 @@ class ProductRunnerLeases:
 
     def status(self) -> dict:
         recovered = self.recover_expired()
-        with self.store.con() as con:
+        with sqlite_connection(self.store.con()) as con:
             lease_rows = con.execute(
                 "SELECT target,state,count(*) count FROM product_runner_leases GROUP BY target,state"
             ).fetchall()

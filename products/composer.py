@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
 
-from core.sqlite import connect_sqlite, run_script_migration
+from core.sqlite import connect_sqlite, run_script_migration, sqlite_connection
 
 from .capability_catalog import CapabilityCatalog, COMMERCIAL_STATES
 from .models import AI_MODES, PLATFORM_TARGETS, PRODUCT_TYPES
@@ -183,7 +183,7 @@ class ProductComposer:
         return connect_sqlite(self.path, timeout_seconds=15)
 
     def _init(self):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             run_script_migration(con, component="products.composer", script=
                 """
                 CREATE TABLE IF NOT EXISTS product_requests(
@@ -278,7 +278,7 @@ class ProductComposer:
         if state not in COMMERCIAL_STATES:
             raise ValueError("Unsupported commercial state")
         request_id, stamp = str(uuid.uuid4()), _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             con.execute(
                 """INSERT INTO product_requests(
                    id,title,client_name,requirement,status,requested_product_type,requested_ai_mode,
@@ -295,17 +295,17 @@ class ProductComposer:
             where = " WHERE status=?"
             values.append(status)
         values.append(max(1, min(int(limit), 500)))
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             rows = con.execute(f"SELECT * FROM product_requests{where} ORDER BY updated_at DESC LIMIT ?", values).fetchall()
         return [self._request_row(row) for row in rows]
 
     def get_request(self, request_id: str):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             row = con.execute("SELECT * FROM product_requests WHERE id=?", (request_id,)).fetchone()
         return self._request_row(row)
 
     def request_matches(self, request_id: str):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             rows = con.execute("SELECT * FROM product_request_matches WHERE request_id=? ORDER BY score DESC,created_at", (request_id,)).fetchall()
         return [dict(row) for row in rows]
 
@@ -318,7 +318,7 @@ class ProductComposer:
         capabilities = self.catalog.list(client_scope=match_scope,reusable_only=True,exportable_only=True,limit=1000)
         analysis = []
         stamp = _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             con.execute("DELETE FROM product_request_matches WHERE request_id=?", (request_id,))
             for requirement in requirements:
                 scored = sorted(((_score(requirement, cap), cap) for cap in capabilities),key=lambda item:item[0],reverse=True)
@@ -354,7 +354,7 @@ class ProductComposer:
         return self.get_request(request_id)
 
     def _lineage(self, product_id: str, source_kind: str, source_ref: str, relation: str, *, source_version="", metadata=None):
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             con.execute(
                 """INSERT INTO product_lineage(id,product_id,source_kind,source_ref,relation,source_version,metadata_json,created_at)
                    VALUES(?,?,?,?,?,?,?,?)
@@ -368,7 +368,7 @@ class ProductComposer:
             raise ValueError("Unsupported commercial state")
         if not self.product_store.get(product_id):
             return None
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             con.execute(
                 """INSERT INTO product_commercial_classification(product_id,commercial_state,notes,updated_at) VALUES(?,?,?,?)
                    ON CONFLICT(product_id) DO UPDATE SET commercial_state=excluded.commercial_state,notes=excluded.notes,updated_at=excluded.updated_at""",
@@ -377,12 +377,12 @@ class ProductComposer:
         return self.product_classification(product_id)
 
     def product_classification(self, product_id: str):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             row = con.execute("SELECT * FROM product_commercial_classification WHERE product_id=?",(product_id,)).fetchone()
         return dict(row) if row else {"product_id":product_id,"commercial_state":"internal_only","notes":"","updated_at":None}
 
     def lineage(self, product_id: str):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             rows = con.execute("SELECT * FROM product_lineage WHERE product_id=? ORDER BY created_at",(product_id,)).fetchall()
         result=[]
         for row in rows:
@@ -414,7 +414,7 @@ class ProductComposer:
         if project_id is not None: values["project_id"]=project_id
         if product_id is not None: values["product_id"]=product_id
         if status is not None: values["status"]=status
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             con.execute("UPDATE product_requests SET "+",".join(f"{key}=?" for key in values)+" WHERE id=?",(*values.values(),request_id))
 
     def create_product_project(self, request_id: str):
@@ -465,7 +465,7 @@ class ProductComposer:
         )
 
     def summary(self):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             request_total=con.execute("SELECT count(*) c FROM product_requests").fetchone()["c"]
             open_requests=con.execute("SELECT count(*) c FROM product_requests WHERE status NOT IN ('product_project_created','closed')").fetchone()["c"]
             created=con.execute("SELECT count(*) c FROM product_requests WHERE product_id IS NOT NULL").fetchone()["c"]

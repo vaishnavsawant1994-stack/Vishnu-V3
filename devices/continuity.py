@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
 
+from core.sqlite import sqlite_connection
+
 
 def now():
     return datetime.now(timezone.utc).isoformat()
@@ -21,7 +23,7 @@ class ContinuityService:
         self.events = events
         self.second_brain = second_brain
         self.lock = RLock()
-        with self._con() as con:
+        with sqlite_connection(self._con()) as con:
             con.executescript(
                 '''
                 CREATE TABLE IF NOT EXISTS continuity_threads(
@@ -62,7 +64,7 @@ class ContinuityService:
     def create_thread(self, title: str = 'Current context', *, device_id: str | None = None, context: dict | None = None):
         thread_id = str(uuid.uuid4())
         stamp = now()
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             con.execute(
                 'INSERT INTO continuity_threads VALUES(?,?,?,?,?,NULL)',
                 (thread_id, str(title), json.dumps(context or {}, default=str), stamp, stamp),
@@ -106,7 +108,7 @@ class ContinuityService:
             params.extend([term, term])
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ''
         params.append(max(1, min(int(limit), 200)))
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             rows = con.execute(
                 f'''SELECT t.*,
                     (SELECT COUNT(*) FROM continuity_events e WHERE e.thread_id=t.id) AS event_count,
@@ -180,7 +182,7 @@ class ContinuityService:
         where = ('WHERE ' + ' AND '.join(clauses)) if clauses else ''
         bounded = max(1, min(int(limit), 100))
         args.append(bounded + 1)
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             rows = con.execute(
                 f'''SELECT t.*,
                     (SELECT COUNT(*) FROM continuity_events e WHERE e.thread_id=t.id) AS event_count,
@@ -203,7 +205,7 @@ class ContinuityService:
 
     def update_history_metadata(self, thread_id: str, *, title=None, pinned=None, tags=None, summary=None):
         """Update owner-organizational metadata atomically without touching resource ACLs."""
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             row = con.execute(
                 'SELECT title,context_json,closed_at FROM continuity_threads WHERE id=?', (thread_id,)
             ).fetchone()
@@ -249,7 +251,7 @@ class ContinuityService:
             raise ValueError('invalid conversation context')
         if kind in {'project', 'workspace'} and not target_id:
             raise ValueError('destination required')
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             row = con.execute('SELECT context_json,closed_at FROM continuity_threads WHERE id=?',
                               (thread_id,)).fetchone()
             if row is None:
@@ -274,7 +276,7 @@ class ContinuityService:
         return self.thread(thread_id)
 
     def restore_thread(self, thread_id: str) -> bool:
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             row = con.execute(
                 'UPDATE continuity_threads SET closed_at=NULL,updated_at=? WHERE id=? AND closed_at IS NOT NULL',
                 (now(), thread_id),
@@ -285,7 +287,7 @@ class ContinuityService:
 
     def all_thread_ids(self, *, include_closed: bool = True) -> list[str]:
         where = '' if include_closed else 'WHERE closed_at IS NULL'
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             rows = con.execute(f'SELECT id FROM continuity_threads {where} ORDER BY updated_at DESC').fetchall()
         return [str(row['id']) for row in rows]
 
@@ -293,7 +295,7 @@ class ContinuityService:
         clean = ' '.join(str(title or '').split())[:120]
         if not clean:
             raise ValueError('conversation title is required')
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             cur = con.execute(
                 'UPDATE continuity_threads SET title=?,updated_at=? WHERE id=? AND closed_at IS NULL',
                 (clean, now(), thread_id),
@@ -305,7 +307,7 @@ class ContinuityService:
 
     def set_active(self, device_id: str, thread_id: str, *, authority_guard=None):
         stamp = now()
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             # Governed activation is one transaction: validate current authority
             # after BEGIN IMMEDIATE and before any durable continuity mutation.
             con.execute('BEGIN IMMEDIATE')
@@ -357,7 +359,7 @@ class ContinuityService:
         payload_json = json.dumps(payload or {}, default=str, sort_keys=True)
         stamp = now()
         inserted = False
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             cur = con.execute(
                 '''INSERT OR IGNORE INTO continuity_events(
                     event_id,thread_id,device_id,kind,payload_json,created_at
@@ -402,7 +404,7 @@ class ContinuityService:
             raise KeyError('continuity thread not found')
         context = {} if replace else dict(thread['context'])
         context.update(dict(patch or {}))
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             con.execute(
                 'UPDATE continuity_threads SET context_json=?,updated_at=? WHERE id=?',
                 (json.dumps(context, default=str), now(), thread_id),
@@ -411,7 +413,7 @@ class ContinuityService:
         return context
 
     def thread(self, thread_id: str):
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             row = con.execute('SELECT * FROM continuity_threads WHERE id=?', (thread_id,)).fetchone()
         if not row:
             return None
@@ -420,7 +422,7 @@ class ContinuityService:
         return data
 
     def latest_thread(self):
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             row = con.execute(
                 'SELECT id FROM continuity_threads WHERE closed_at IS NULL ORDER BY updated_at DESC LIMIT 1'
             ).fetchone()
@@ -431,7 +433,7 @@ class ContinuityService:
         # state exists. Check before the fallback can manufacture activation.
         if authority_guard is not None:
             authority_guard()
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             row = con.execute('SELECT active_thread_id FROM continuity_device_state WHERE device_id=?', (device_id,)).fetchone()
         if row and row['active_thread_id']:
             thread = self.thread(row['active_thread_id'])
@@ -462,7 +464,7 @@ class ContinuityService:
         return {'thread': thread, 'events': events, 'memory_context': memory_context}
 
     def events_for_thread(self, thread_id: str, *, after_sequence: int = 0, limit: int = 100):
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             rows = con.execute(
                 '''SELECT * FROM continuity_events WHERE thread_id=? AND id>? ORDER BY id ASC LIMIT ?''',
                 (thread_id, int(after_sequence), max(1, min(int(limit), 1000))),
@@ -478,7 +480,7 @@ class ContinuityService:
     def conversation_history(self, thread_id: str, *, limit: int = 16):
         """Return bounded model history from the canonical continuity ledger."""
         bounded = max(1, min(int(limit), 64))
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             rows = con.execute(
                 '''SELECT kind,payload_json FROM continuity_events
                    WHERE thread_id=? AND kind IN ('user_message','assistant_message')
@@ -501,7 +503,7 @@ class ContinuityService:
         thread = self.active_for_device(device_id)
         if not thread:
             return self.resume(device_id, event_limit=limit)
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             state = con.execute(
                 'SELECT active_thread_id,last_event_id FROM continuity_device_state WHERE device_id=?',
                 (device_id,),
@@ -512,7 +514,7 @@ class ContinuityService:
         events = self.events_for_thread(thread['id'], after_sequence=after, limit=limit)
         if events:
             last = int(events[-1]['sequence'])
-            with self.lock, self._con() as con:
+            with self.lock, sqlite_connection(self._con()) as con:
                 con.execute(
                     'UPDATE continuity_device_state SET last_event_id=?,updated_at=? WHERE device_id=?',
                     (last, now(), device_id),
@@ -532,7 +534,7 @@ class ContinuityService:
 
     def archive_thread(self, thread_id: str) -> bool:
         stamp = now()
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             cur = con.execute(
                 'UPDATE continuity_threads SET closed_at=?,updated_at=? WHERE id=? AND closed_at IS NULL',
                 (stamp, stamp, thread_id),
@@ -550,7 +552,7 @@ class ContinuityService:
         return self.archive_thread(thread_id)
 
     def delete_thread(self, thread_id: str) -> bool:
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             if not con.execute('SELECT 1 FROM continuity_threads WHERE id=?', (thread_id,)).fetchone():
                 return False
             con.execute(
@@ -564,7 +566,7 @@ class ContinuityService:
 
     def delete_all_threads(self) -> int:
         """Remove all conversation history atomically for this single-owner store."""
-        with self.lock, self._con() as con:
+        with self.lock, sqlite_connection(self._con()) as con:
             ids = [row['id'] for row in con.execute('SELECT id FROM continuity_threads').fetchall()]
             if not ids:
                 return 0

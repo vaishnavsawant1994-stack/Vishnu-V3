@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
 
-from core.sqlite import connect_sqlite, run_script_migration
+from core.sqlite import connect_sqlite, run_script_migration, sqlite_connection
 
 from .licensing import build_license_document
 
@@ -27,7 +27,7 @@ class ProductLicenseStore:
         return connect_sqlite(self.path, timeout_seconds=10)
 
     def _init(self):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             run_script_migration(con, component="products.license_store", script="""
             CREATE TABLE IF NOT EXISTS product_licenses(
                 license_id TEXT PRIMARY KEY,
@@ -78,7 +78,7 @@ class ProductLicenseStore:
             require_signature=True,
         )
         payload = document["payload"]
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             con.execute(
                 """INSERT INTO product_licenses(
                     license_id,product_id,client_name,license_type,version_constraint,
@@ -97,12 +97,12 @@ class ProductLicenseStore:
         return self.get(payload["license_id"])
 
     def get(self, license_id: str) -> dict | None:
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             row = con.execute("SELECT * FROM product_licenses WHERE license_id=?", (license_id,)).fetchone()
         return self._row(row)
 
     def list_for_product(self, product_id: str, *, limit: int = 100) -> list[dict]:
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             rows = con.execute(
                 "SELECT * FROM product_licenses WHERE product_id=? ORDER BY created_at DESC LIMIT ?",
                 (product_id, max(1, min(int(limit), 500))),
@@ -111,7 +111,7 @@ class ProductLicenseStore:
 
     def revoke(self, product_id: str, license_id: str) -> dict | None:
         stamp = _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             cur = con.execute(
                 "UPDATE product_licenses SET status='revoked',revoked_at=? WHERE product_id=? AND license_id=? AND status!='revoked'",
                 (stamp, product_id, license_id),

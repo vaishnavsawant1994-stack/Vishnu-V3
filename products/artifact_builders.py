@@ -9,6 +9,8 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
 
+from core.sqlite import sqlite_connection
+
 from .build_lifecycle import ProductBuildLifecycle
 from .package_export import distribution_safe_manifest
 from .runtime import ProductRuntimeSpec
@@ -119,7 +121,7 @@ class ProductArtifactBuilder:
         return LOCAL_BUILD_TARGETS
 
     def _raw_build(self, product_id: str, build_id: str) -> dict | None:
-        with self.store.con() as con:
+        with sqlite_connection(self.store.con()) as con:
             row = con.execute(
                 "SELECT * FROM product_builds WHERE id=? AND product_id=? LIMIT 1",
                 (build_id, product_id),

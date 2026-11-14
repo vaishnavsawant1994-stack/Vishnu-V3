@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
 
-from core.sqlite import connect_sqlite, run_script_migration
+from core.sqlite import connect_sqlite, run_script_migration, sqlite_connection
 
 
 BUILD_STATUSES = ("requested", "queued", "running", "succeeded", "failed", "cancelled")
@@ -57,7 +57,7 @@ class ProductBuildLifecycle:
         return connect_sqlite(self.path, timeout_seconds=10)
 
     def _init(self):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             run_script_migration(con, component="products.build_lifecycle", script=
                 """
                 CREATE TABLE IF NOT EXISTS product_build_lifecycle(
@@ -137,7 +137,7 @@ class ProductBuildLifecycle:
     def ensure(self, build: dict):
         if not build or not build.get("id") or not build.get("product_id"):
             raise ValueError("A valid build request is required")
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             self._backfill_product(con, build["product_id"])
             lifecycle = con.execute(
                 "SELECT * FROM product_build_lifecycle WHERE build_id=?", (build["id"],)
@@ -151,7 +151,7 @@ class ProductBuildLifecycle:
             return build
         value = dict(build)
         if lifecycle is None:
-            with self.con() as con:
+            with sqlite_connection(self.con()) as con:
                 row = con.execute(
                     "SELECT * FROM product_build_lifecycle WHERE build_id=?", (value["id"],)
                 ).fetchone()
@@ -212,7 +212,7 @@ class ProductBuildLifecycle:
         if evidence_supplied and not verified_builder:
             raise ValueError("Artifact evidence may only be recorded by a verified builder adapter")
 
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             build = self._build_exists(con, build_id, product_id)
             if not build:
                 return None
@@ -220,7 +220,7 @@ class ProductBuildLifecycle:
             base["metadata"] = _loads(base.pop("metadata_json", "{}"), {})
         self.ensure(base)
 
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             build = self._build_exists(con, build_id, product_id)
             row = con.execute(
                 "SELECT * FROM product_build_lifecycle WHERE build_id=?", (build_id,)

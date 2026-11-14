@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
 
-from core.sqlite import connect_sqlite, run_migrations
+from core.sqlite import connect_sqlite, run_migrations, sqlite_connection
 from projects.migrations import PROJECT_COMPONENT, project_migrations
 
 
@@ -61,7 +61,7 @@ class ProjectStore:
                 clauses.append('p.status=?')
                 values.append(status)
         order = 'p.updated_at DESC' if sort == 'recent' else 'p.name COLLATE NOCASE ASC' if sort == 'name' else 'p.created_at DESC'
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             rows = con.execute('''SELECT p.*,
                     (SELECT count(*) FROM project_tasks t WHERE t.project_id=p.id) task_count,
                     (SELECT count(*) FROM project_tasks t WHERE t.project_id=p.id AND t.status='done') done_count,
@@ -72,7 +72,7 @@ class ProjectStore:
         return [dict(row) for row in rows]
 
     def tasks_for_day(self, day: str, *, limit: int = 500):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             rows = con.execute('''SELECT t.*,p.name AS project_name,p.status AS project_status
                 FROM project_tasks t JOIN projects p ON p.id=t.project_id
                 WHERE t.due_date=? AND p.status NOT IN ('archived','completed')
@@ -81,7 +81,7 @@ class ProjectStore:
         return [dict(row) for row in rows]
 
     def activity_feed(self, *, limit: int = 200):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             rows = con.execute('''SELECT a.*,p.name AS project_name
                 FROM project_activity a JOIN projects p ON p.id=a.project_id
                 ORDER BY a.created_at DESC,a.id DESC LIMIT ?''',
@@ -90,7 +90,7 @@ class ProjectStore:
 
     def create(self, *, name, goal='', description='', target_date=None, project_type='software', success_criteria='', instructions='', context_notes='', tasks=None, milestones=None):
         project_id, stamp = str(uuid.uuid4()), _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             con.execute('''INSERT INTO projects(id,name,goal,description,target_date,project_type,success_criteria,instructions,context_notes,created_at,updated_at)
                         VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
                         (project_id, name.strip(), goal.strip(), description.strip(), target_date, project_type, success_criteria.strip(), instructions.strip(), context_notes.strip(), stamp, stamp))
@@ -112,7 +112,7 @@ class ProjectStore:
 
     def create_walkthrough(self):
         """Create clearly labeled, persisted learning records for the signed-in owner."""
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             existing = con.execute("SELECT id FROM projects WHERE is_walkthrough=1 AND status!='archived' ORDER BY created_at DESC LIMIT 1").fetchone()
         if existing:
             return self.get(existing['id'])
@@ -121,7 +121,7 @@ class ProjectStore:
             goal='Use this sample workspace to learn how project goals, tasks, sources, and focused discussions fit together.',
             description='illustrative walkthrough records created on request. These examples do not represent actual work or Vishnu execution.',
             project_type='software', success_criteria='Understand the saved project workflow and the available project sections.')
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             con.execute('UPDATE projects SET is_walkthrough=1 WHERE id=?', (project['id'],))
         project = self.add_milestone(project['id'], title='Workspace review', outcome='Review project setup, context, and the saved work plan.',
                                      target_date=target, completion_criteria='Review each walkthrough section and understand what is persisted.')
@@ -145,7 +145,7 @@ class ProjectStore:
         return self.get(project['id'])
 
     def get(self, project_id, *, include_archived=False):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             project = self._dict(con.execute('''SELECT p.*,
                     (SELECT count(*) FROM project_tasks t WHERE t.project_id=p.id) task_count,
                     (SELECT count(*) FROM project_tasks t WHERE t.project_id=p.id AND t.status='done') done_count,
@@ -203,7 +203,7 @@ class ProjectStore:
         fields = {key: (value.strip() if isinstance(value, str) else value) for key, value in fields.items() if key in allowed}
         if not fields:
             return self.get(project_id)
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute('SELECT 1 FROM projects WHERE id=?', (project_id,)).fetchone():
                 return None
             con.execute('UPDATE projects SET '+','.join(f'{key}=?' for key in fields)+',updated_at=? WHERE id=?',
@@ -212,7 +212,7 @@ class ProjectStore:
         return self.get(project_id)
 
     def archive(self, project_id):
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             row = con.execute('SELECT id FROM projects WHERE id=? AND status!=\'archived\'', (project_id,)).fetchone()
             if not row:
                 return False
@@ -221,7 +221,7 @@ class ProjectStore:
         return True
 
     def restore(self, project_id):
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             row = con.execute("SELECT id FROM projects WHERE id=? AND status='archived'", (project_id,)).fetchone()
             if not row:
                 return False
@@ -231,7 +231,7 @@ class ProjectStore:
 
     def add_task(self, project_id, *, title, description='', context_notes='', status='planned', priority='medium', owner='vishnu', due_date=None, milestone_id=None, file_ids=None):
         task_id, stamp = str(uuid.uuid4()), _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute('SELECT 1 FROM projects WHERE id=? AND status!=\'archived\'', (project_id,)).fetchone():
                 return None
             if milestone_id and not con.execute('SELECT 1 FROM project_milestones WHERE id=? AND project_id=?', (milestone_id, project_id)).fetchone():
@@ -249,7 +249,7 @@ class ProjectStore:
     def update_task(self, project_id, task_id, fields):
         allowed = {'title', 'description', 'context_notes', 'status', 'priority', 'owner', 'due_date', 'milestone_id', 'file_ids'}
         fields = {key: (value.strip() if isinstance(value, str) else value) for key, value in fields.items() if key in allowed}
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute('SELECT 1 FROM project_tasks WHERE id=? AND project_id=?', (task_id, project_id)).fetchone():
                 return None
             if fields.get('milestone_id') and not con.execute('SELECT 1 FROM project_milestones WHERE id=? AND project_id=?', (fields['milestone_id'], project_id)).fetchone():
@@ -274,7 +274,7 @@ class ProjectStore:
 
     def set_task_execution(self, project_id, task_id, *, workflow_id=None, run_id=None, result=None, status=None):
         fields = {'execution_workflow_id': workflow_id, 'execution_run_id': run_id, 'execution_result': result}
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             row = con.execute('SELECT title FROM project_tasks WHERE id=? AND project_id=?', (task_id, project_id)).fetchone()
             if not row:
                 return None
@@ -298,7 +298,7 @@ class ProjectStore:
 
     def add_approval(self, project_id, *, title, summary, impact_summary='', scope_summary='', task_ids=None, file_ids=None):
         approval_id, stamp = str(uuid.uuid4()), _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute("SELECT 1 FROM projects WHERE id=? AND status!='archived'", (project_id,)).fetchone():
                 return None
             self._validate_project_relations(con, project_id, task_ids or [], file_ids or [])
@@ -320,7 +320,7 @@ class ProjectStore:
 
     def revise_approval(self, project_id, approval_id, *, title, summary, impact_summary='', scope_summary='', task_ids=None, file_ids=None):
         stamp = _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             row = con.execute("SELECT status FROM project_approvals WHERE id=? AND project_id=?", (approval_id, project_id)).fetchone()
             if not row: return None
             if row['status'] != 'changes_requested': raise ValueError('Only proposals with requested changes can be resubmitted')
@@ -337,7 +337,7 @@ class ProjectStore:
         if decision not in {'approved', 'changes_requested'}: raise ValueError('Choose approve or request changes')
         if decision == 'changes_requested' and not comments.strip(): raise ValueError('Add reviewer comments when requesting changes')
         stamp = _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             row = con.execute("SELECT status,title FROM project_approvals WHERE id=? AND project_id=?", (approval_id, project_id)).fetchone()
             if not row: return None
             if row['status'] != 'pending': raise ValueError('This proposal has already been reviewed')
@@ -349,7 +349,7 @@ class ProjectStore:
 
     def add_milestone(self, project_id, *, title, outcome='', target_date=None, completion_criteria='', task_ids=None):
         item_id, stamp = str(uuid.uuid4()), _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute('SELECT 1 FROM projects WHERE id=? AND status!=\'archived\'', (project_id,)).fetchone():
                 return None
             con.execute('INSERT INTO project_milestones(id,project_id,title,outcome,target_date,completion_criteria,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
@@ -366,7 +366,7 @@ class ProjectStore:
     def update_milestone(self, project_id, milestone_id, fields):
         allowed = {'title', 'outcome', 'status', 'target_date', 'completion_criteria', 'task_ids'}
         fields = {key: (value.strip() if isinstance(value, str) else value) for key, value in fields.items() if key in allowed}
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute('SELECT 1 FROM project_milestones WHERE id=? AND project_id=?', (milestone_id, project_id)).fetchone():
                 return None
             if fields:
@@ -389,7 +389,7 @@ class ProjectStore:
 
     def add_file(self, project_id, *, title, url, kind='link', knowledge_id=None):
         file_id, stamp = str(uuid.uuid4()), _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute('SELECT 1 FROM projects WHERE id=? AND status!=\'archived\'', (project_id,)).fetchone():
                 return None
             con.execute('INSERT INTO project_files(id,project_id,title,kind,url,knowledge_id,created_at) VALUES(?,?,?,?,?,?,?)',
@@ -399,7 +399,7 @@ class ProjectStore:
 
     def add_upload(self, project_id, *, title, media_type, content):
         file_id, stamp = str(uuid.uuid4()), _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute('SELECT 1 FROM projects WHERE id=? AND status!=\'archived\'', (project_id,)).fetchone():
                 return None
             con.execute('INSERT INTO project_files(id,project_id,title,kind,url,created_at) VALUES(?,?,?,?,?,?)',
@@ -422,7 +422,7 @@ class ProjectStore:
         if len(content) > 10 * 1024 * 1024 or not content:
             raise ValueError('Google Drive files must be between 1 byte and 10 MB')
         stamp, file_id = _now(), str(uuid.uuid4())
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute("SELECT 1 FROM projects WHERE id=? AND status!='archived'", (project_id,)).fetchone(): return None
             existing = con.execute("SELECT id FROM project_files WHERE project_id=? AND source_provider='google_drive' AND source_file_id=?",
                                    (project_id, str(provider_file_id))).fetchone()
@@ -431,7 +431,7 @@ class ProjectStore:
                 file_id = existing['id']
         if existing:
             return self.update_drive_source(project_id, file_id, title=title, media_type=media_type, content=content, modified_at=modified_at)
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             con.execute("INSERT INTO project_files(id,project_id,title,kind,url,created_at,source_provider,source_file_id,source_modified_at) VALUES(?,?,?,?,?,?,?,?,?)",
                         (file_id, project_id, str(title)[:180], 'upload', '', stamp, 'google_drive', str(provider_file_id), str(modified_at or '')))
             con.execute('INSERT INTO project_file_blobs VALUES(?,?,?,?)', (file_id, media_type, sqlite3.Binary(content), len(content)))
@@ -449,7 +449,7 @@ class ProjectStore:
         if len(content) > 10 * 1024 * 1024 or not content:
             raise ValueError('Google Drive files must be between 1 byte and 10 MB')
         stamp = _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             row = con.execute("SELECT source_file_id FROM project_files WHERE id=? AND project_id=? AND source_provider='google_drive'",
                               (file_id, project_id)).fetchone()
             if not row:
@@ -514,7 +514,7 @@ class ProjectStore:
             return []
         limit = max(1, min(int(limit), 100))
         terms = [part for part in query.split() if part]
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             try:
                 match = ' AND '.join('"' + term.replace('"', '""') + '"*' for term in terms)
                 rows = con.execute('''SELECT f.id,f.title,f.kind,f.url,f.created_at,i.state indexing_state,
@@ -539,7 +539,7 @@ class ProjectStore:
             raise ValueError('Deliverables must be between 1 byte and 1 MB')
         media_type = 'text/markdown; charset=utf-8'
         stamp = _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute("SELECT 1 FROM projects WHERE id=? AND status!='archived'", (project_id,)).fetchone():
                 return None
             if file_id:
@@ -569,14 +569,14 @@ class ProjectStore:
         return self.get(project_id)
 
     def file_versions(self, project_id, file_id):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             valid = con.execute('SELECT 1 FROM project_files WHERE id=? AND project_id=?', (file_id, project_id)).fetchone()
             if not valid:
                 return None
             return [dict(row) for row in con.execute('SELECT version,media_type,size_bytes,created_at,created_by FROM project_file_versions WHERE file_id=? ORDER BY version DESC', (file_id,)).fetchall()]
 
     def file_version_blob(self, project_id, file_id, version):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             row = con.execute('''SELECT f.title,v.version,v.media_type,v.content,v.size_bytes
                 FROM project_files f JOIN project_file_versions v ON v.file_id=f.id
                 WHERE f.id=? AND f.project_id=? AND v.version=?''',
@@ -584,13 +584,13 @@ class ProjectStore:
         return dict(row) if row else None
 
     def file_blob(self, project_id, file_id):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             row = con.execute('''SELECT f.title,b.media_type,b.content,b.size_bytes FROM project_files f
                 JOIN project_file_blobs b ON b.file_id=f.id WHERE f.id=? AND f.project_id=?''', (file_id, project_id)).fetchone()
         return dict(row) if row else None
 
     def file_index(self, project_id, file_id):
-        with self.con() as con:
+        with sqlite_connection(self.con()) as con:
             row = con.execute('''SELECT f.id,f.title,COALESCE(i.state,'not_indexed') state,
                 COALESCE(i.extracted_text,'') extracted_text,COALESCE(i.error,'') error,i.indexed_at
                 FROM project_files f LEFT JOIN project_file_index i ON i.file_id=f.id
@@ -601,7 +601,7 @@ class ProjectStore:
         if 'is_pinned' not in fields:
             return self.get(project_id)
         pinned = int(bool(fields['is_pinned']))
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute('SELECT 1 FROM project_files WHERE id=? AND project_id=?', (file_id, project_id)).fetchone():
                 return None
             con.execute('UPDATE project_files SET is_pinned=? WHERE id=? AND project_id=?', (pinned, file_id, project_id))
@@ -628,7 +628,7 @@ class ProjectStore:
 
     def add_thread(self, project_id, *, title, content, linked_item_type='', linked_item_id=None):
         thread_id, stamp = str(uuid.uuid4()), _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute('SELECT 1 FROM projects WHERE id=? AND status!=\'archived\'', (project_id,)).fetchone():
                 return None
             self._validate_discussion_link(con, project_id, linked_item_type, linked_item_id)
@@ -642,7 +642,7 @@ class ProjectStore:
     def update_thread(self, project_id, thread_id, fields):
         allowed = {'title', 'status', 'linked_item_type', 'linked_item_id', 'pinned_reply_id', 'followed'}
         fields = {key: (value.strip() if isinstance(value, str) else value) for key, value in fields.items() if key in allowed}
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             row = con.execute('SELECT * FROM project_threads WHERE id=? AND project_id=?', (thread_id, project_id)).fetchone()
             if not row:
                 return None
@@ -670,7 +670,7 @@ class ProjectStore:
 
     def add_reply(self, project_id, thread_id, *, author, content):
         stamp = _now()
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute('SELECT 1 FROM project_threads WHERE id=? AND project_id=?', (thread_id, project_id)).fetchone():
                 return None
             con.execute('INSERT INTO project_replies VALUES(?,?,?,?,?)', (str(uuid.uuid4()), thread_id, author, content.strip(), stamp))
@@ -679,7 +679,7 @@ class ProjectStore:
         return self.get(project_id)
 
     def record(self, project_id, *, actor, action, target_type='project', target_id=None, detail=''):
-        with self.lock, self.con() as con:
+        with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute('SELECT 1 FROM projects WHERE id=? AND status!=\'archived\'', (project_id,)).fetchone():
                 return False
             self._activity(con, project_id, action, target_type, target_id, detail, actor=actor)
