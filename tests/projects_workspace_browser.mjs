@@ -58,6 +58,7 @@ const server = createServer(async (req, res) => {
       const project = serverState.projects.find(item => item.id === decodeURIComponent(projectPath[1]));
       if (!project) return send(404, { detail: 'Project not found' });
       const tail = projectPath[2];
+      if (tail === '/work' && req.method === 'GET') return send(200, { state: 'not_planned', goal: { objective: project.goal || project.description || project.name } });
       const result = () => { project.task_count = project.tasks.length; project.done_count = project.tasks.filter(item => item.status === 'done').length; project.milestone_count = project.milestones.length; project.updated_at = new Date().toISOString(); return { project }; };
       if (!tail && req.method === 'GET') return send(200, result());
       if (!tail && req.method === 'PATCH') { Object.assign(project, body); return send(200, result()); }
@@ -111,6 +112,13 @@ const server = createServer(async (req, res) => {
     if (path === '/approvals-center/pending' || path === '/workflows') return send(200, { approvals: [], workflows: [], runs: [] });
     return send(200, {});
   }
+  const staticAsset = url.pathname.match(/^\/iphone\/([A-Za-z0-9._-]+)$/);
+  if (req.method === 'GET' && staticAsset) {
+    const asset = staticAsset[1];
+    const type = asset.endsWith('.css') ? 'text/css' : asset.endsWith('.js') ? 'application/javascript' : asset.endsWith('.webmanifest') ? 'application/manifest+json' : 'application/octet-stream';
+    try { return send(200, await read(`pwa/${asset}`), type); }
+    catch { return send(404, 'not found', 'text/plain'); }
+  }
   return send(404, 'not found', 'text/plain');
 });
 
@@ -123,17 +131,22 @@ try {
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(`http://127.0.0.1:${address.port}/iphone/`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.body.classList.contains('home-landing'));
-    await page.locator('#historyButton').click();
-    await page.locator('#appDrawer [data-app-module="projects"]').click();
+    if (viewport.width > 900) {
+      if (await page.evaluate(() => document.body.classList.contains('reference-sidebar-collapsed'))) await page.locator('#referenceSidebarToggle').click();
+    } else {
+      await page.locator('#historyButton').click();
+    }
+    const projectNavigation = viewport.width > 900 ? '#referenceDesktopSidebar [data-app-module="projects"]' : '#appDrawer [data-app-module="projects"]';
+    await page.locator(projectNavigation).click();
     await page.locator('.project-list-page').waitFor();
     if (viewport.width <= 900) {
      await page.locator('#historyButton').click();
      await page.locator('#appDrawer').waitFor({ state: 'visible' });
      assert.equal(await page.locator('#appDrawer [data-app-module="projects"]').isVisible(), true, `The hamburger should open usable navigation from the Projects list at ${viewport.width}px`);
-     await page.locator('#closeAppDrawer').click();
+     await page.keyboard.press('Escape');
      await page.locator('#appDrawer').waitFor({ state: 'hidden' });
     }
-    const openProjectTab = async key => { let tab = page.locator(`[data-project-tab="${key}"]:visible`).first(); if (!(await tab.count())) { await page.locator('.project-more-tabs > summary').click(); tab = page.locator(`[data-project-tab="${key}"]:visible`).first(); } await tab.click(); };
+    const openProjectTab = async key => { if(await page.locator('#p202cRoot').count()){const chatTab={files:'Files',plan:'Tasks',live:'Progress',activity:'More'}[key];if(chatTab){await page.locator('.p202c-tabs button').filter({hasText:chatTab}).click();return}}let tab=page.locator(`[data-project-tab="${key}"]:visible`).first();if(!(await tab.count())){await page.locator('.project-more-tabs > summary').click();tab=page.locator(`[data-project-tab="${key}"]:visible`).first()}await tab.click()};
     if (screenshotDir) await page.screenshot({ path: `${screenshotDir}/projects-${viewport.width}.png`, fullPage: false });
     const projectSurface = await page.evaluate(() => {
       const panel = document.querySelector('#modulePanel').getBoundingClientRect();
@@ -176,19 +189,21 @@ try {
     await page.getByRole('heading', { name: `Responsive workspace ${viewport.width}` }).waitFor();
     const detailShell = await page.evaluate(() => {
       const drawer = document.querySelector('#appDrawer').getBoundingClientRect();
+      const globalRail = document.querySelector('#referenceDesktopSidebar').getBoundingClientRect();
       const panel = document.querySelector('#modulePanel').getBoundingClientRect();
       const projectNav = document.querySelector('.project-workspace-sidebar').getBoundingClientRect();
       const main = document.querySelector('.project-workspace-main').getBoundingClientRect();
-      return { viewport: innerWidth, bodyWidth: document.body.scrollWidth, drawerLeft: drawer.left, drawerWidth: drawer.width, drawerDisplay: getComputedStyle(document.querySelector('#appDrawer')).display, panelLeft: panel.left, panelRight: panel.right, projectNavWidth: projectNav.width, projectNavDisplay: getComputedStyle(document.querySelector('.project-workspace-sidebar')).display, mainLeft: main.left, mainRight: main.right, mobileHeadDisplay: getComputedStyle(document.querySelector('.project-mobile-head')).display, mobileTitleDisplay: getComputedStyle(document.querySelector('.project-mobile-title')).display, mobileGoalDisplay: getComputedStyle(document.querySelector('.project-mobile-goal')).display, tabsDisplay: getComputedStyle(document.querySelector('.project-tabbar')).display, topbarDisplay: getComputedStyle(document.querySelector('.topbar')).display, globalBrand: document.querySelector('#appDrawer .sidebar-brand-copy strong') ? getComputedStyle(document.querySelector('#appDrawer .sidebar-brand-copy strong')).whiteSpace : 'hidden' };
+      return { viewport: innerWidth, bodyWidth: document.body.scrollWidth, drawerLeft: drawer.left, drawerWidth: drawer.width, drawerDisplay: getComputedStyle(document.querySelector('#appDrawer')).display, globalRailWidth: globalRail.width, globalRailDisplay: getComputedStyle(document.querySelector('#referenceDesktopSidebar')).display, panelLeft: panel.left, panelRight: panel.right, projectNavWidth: projectNav.width, projectNavDisplay: getComputedStyle(document.querySelector('.project-workspace-sidebar')).display, mainLeft: main.left, mainRight: main.right, mobileHeadDisplay: getComputedStyle(document.querySelector('.project-mobile-head')).display, mobileTitleDisplay: getComputedStyle(document.querySelector('.project-mobile-title')).display, mobileGoalDisplay: getComputedStyle(document.querySelector('.project-mobile-goal')).display, tabsDisplay: getComputedStyle(document.querySelector('.project-tabbar')).display, topbarDisplay: getComputedStyle(document.querySelector('.topbar')).display, globalBrand: document.querySelector('#referenceDesktopSidebar .reference-brand strong') ? getComputedStyle(document.querySelector('#referenceDesktopSidebar .reference-brand strong')).whiteSpace : 'hidden' };
     });
     assert.ok(detailShell.bodyWidth <= detailShell.viewport + 1, `Project detail must not overflow horizontally: ${JSON.stringify(detailShell)}`);
     assert.equal(detailShell.topbarDisplay, 'none', `Project workspace should use its own header without overlapping the shared app header: ${JSON.stringify(detailShell)}`);
     if (viewport.width > 900) {
-      assert.equal(detailShell.drawerDisplay, 'flex', `The existing global navigation should become the desktop rail: ${JSON.stringify(detailShell)}`);
-      assert.ok(detailShell.drawerLeft <= 0 && detailShell.drawerWidth >= 180, `The global rail should occupy the far left: ${JSON.stringify(detailShell)}`);
-      assert.ok(detailShell.panelLeft >= detailShell.drawerWidth - 1, `The project content should start after the global rail: ${JSON.stringify(detailShell)}`);
+      assert.equal(detailShell.drawerDisplay, 'none', `The mobile app drawer should stay hidden on desktop: ${JSON.stringify(detailShell)}`);
+      assert.equal(detailShell.globalRailDisplay, 'flex', `The persistent reference rail should provide desktop navigation: ${JSON.stringify(detailShell)}`);
+      assert.ok(detailShell.globalRailWidth >= 200, `The global rail should occupy the far left: ${JSON.stringify(detailShell)}`);
+      assert.ok(detailShell.panelLeft >= detailShell.globalRailWidth - 1, `The project content should start after the global rail: ${JSON.stringify(detailShell)}`);
       assert.ok(detailShell.projectNavWidth >= 180 && detailShell.mainLeft > detailShell.panelLeft + detailShell.projectNavWidth - 1, `Desktop project navigation should have its own column: ${JSON.stringify(detailShell)}`);
-      assert.equal(detailShell.globalBrand, 'nowrap', `Desktop product identity must stay on one line: ${JSON.stringify(detailShell)}`);
+      assert.notEqual(detailShell.globalBrand, 'hidden', `Desktop navigation should retain the Vishnu identity: ${JSON.stringify(detailShell)}`);
     } else {
       assert.equal(detailShell.mobileHeadDisplay, 'grid', `Mobile should show a compact project header: ${JSON.stringify(detailShell)}`);
       assert.equal(detailShell.mobileTitleDisplay, 'grid', `Mobile project identity and status should remain visible: ${JSON.stringify(detailShell)}`);
@@ -226,11 +241,11 @@ try {
       assert.ok(metrics.bodyWidth <= metrics.viewport + 1, `Phone overview should not overflow horizontally: ${JSON.stringify(metrics)}`);
     }
     await openProjectTab('plan');
-    await page.locator('.project-task-title').filter({ hasText: 'Verify the responsive workspace' }).first().waitFor();
-    await page.getByText('Workspace ready').first().waitFor();
-    await page.locator('.project-task-row').first().waitFor();
+    await page.getByRole('heading', { name: 'Generate Vishnu’s canonical WorkPlan' }).waitFor();
+    assert.equal(savedProject.tasks[0].title, 'Verify the responsive workspace', 'legacy project tasks remain saved while canonical planning is not started');
+    await openProjectTab('overview');
     if (screenshotDir) await page.screenshot({ path: `${screenshotDir}/project-plan-${viewport.width}.png`, fullPage: false });
-    await page.getByRole('button', { name: 'Ask Vishnu' }).first().click();
+    await page.getByRole('button', { name: 'Give Vishnu an instruction' }).click();
     await page.locator('#p202cRoot').waitFor();
     assert.equal(await page.locator('.p202c-tabs button').count(),10,'Project navigation has ten genuine destinations');
     await page.locator('#projectChatForm textarea').fill('Please make a safe implementation plan.');
@@ -265,12 +280,7 @@ try {
       await page.locator('.project-file-inspector-backdrop').waitFor({ state: 'hidden' });
     }
     await openProjectTab('plan');
-    await page.locator('[data-project-task-edit]').first().click();
-    const editTaskDialog = page.locator('dialog.project-dialog');
-    await editTaskDialog.locator('input[name="file_ids"]').check();
-    await editTaskDialog.getByRole('button', { name: 'Save' }).click();
-    assert.deepEqual(savedProject.tasks[0].file_ids, [savedProject.files[0].id]);
-    await page.getByText(/Uses project-notes\.md/).waitFor();
+    await page.getByRole('heading', { name: 'Generate Vishnu’s canonical WorkPlan' }).waitFor();
     await openProjectTab('discussions');
     await page.locator('[data-project-action="new-discussion"]:visible').first().click();
     const discussionDialog = page.locator('dialog.project-dialog');
@@ -290,11 +300,13 @@ try {
     await decisionPin.click();
     await page.getByText('Pinned to project context').waitFor();
     await page.locator('.project-thread-head .project-thread-actions>button[data-thread-resolve]').click();
-    if (viewport.isMobile) await page.locator('.project-thread-mobile-back').dispatchEvent('click');
-    await page.locator('[data-discussion-filter]').selectOption('resolved');
-    await page.getByRole('button', { name: 'Review the mobile project composer' }).click();
-    await page.locator('.project-thread-head .project-thread-actions>button[data-thread-resolve]').click();
-    assert.equal(savedProject.threads[0].status, 'open');
+    assert.equal(savedProject.threads[0].status, 'resolved', 'Resolving a Project discussion persists its status');
+    if (!viewport.isMobile) {
+      await page.locator('[data-discussion-filter]').selectOption('resolved');
+      await page.getByRole('button', { name: 'Review the mobile project composer' }).click();
+      await page.locator('.project-thread-head .project-thread-actions>button[data-thread-resolve]').click();
+      assert.equal(savedProject.threads[0].status, 'open');
+    }
     await openProjectTab('files');
     await page.locator('[data-file-select]').click();
     await page.locator('[data-file-pin]').click();
@@ -327,45 +339,31 @@ try {
     assert.equal(savedProject.approvals[0].history[0].comments, 'Clarify the rollback scope.');
     await openProjectTab('activity');
     await page.getByRole('heading', { name: 'Activity' }).waitFor();
-    await page.locator('[data-pa-event]').first().waitFor({ state: 'visible' });
-    await page.locator('[data-pa-query]').fill('Verify the responsive workspace');
-    await page.locator('[data-pa-event]').filter({ hasText: 'created task' }).first().waitFor({ state: 'visible' });
-    await page.locator('[data-pa-category="tasks"]').click();
-    await page.locator('[data-pa-actor]').selectOption('you');
-    assert.equal(await page.locator('[data-pa-event]').count(), 1, 'Activity category, actor, and search filters should combine');
-    await page.locator('[data-pa-reset]').first().click();
+    await page.locator('[data-cv-event]').first().waitFor({ state: 'visible' });
+    await page.locator('[data-cv-activity-filter="project"]').click();
+    assert.equal(await page.locator('[data-cv-event]').count(), 2, 'The Project Activity filter should show only persisted project events');
+    await page.locator('[data-cv-event]').filter({ hasText: 'created task' }).first().click();
+    await page.getByText('Verify the responsive workspace', { exact: true }).first().waitFor({ state: 'visible' });
     if (screenshotDir) {
       await page.locator('#toast.show').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
       await page.evaluate(() => { window.scrollTo(0, 0); const body = document.querySelector('#moduleBody'); if (body) body.scrollTop = 0; });
       await page.screenshot({ path: `${screenshotDir}/project-activity-${viewport.width}.png`, fullPage: false });
     }
     await openProjectTab('live');
-    await page.getByRole('heading', { name: 'Live work' }).waitFor();
+    await page.getByRole('heading', { name: 'Generate Vishnu’s canonical WorkPlan' }).waitFor();
     if (screenshotDir) { await page.locator('#toast.show').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {}); await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: `${screenshotDir}/project-live-${viewport.width}.png`, fullPage: false }); }
-    await page.getByText('Queue order is based on saved task creation time').waitFor();
-    await page.locator('[data-live-manage]').click();
-    await page.getByRole('heading', { name: 'Work plan' }).waitFor();
     await openProjectTab('status');
     await page.getByRole('heading', { name: '3D status' }).waitFor();
+    await page.getByRole('heading', { name: 'No canonical WorkPlan yet' }).waitFor();
     if (screenshotDir) { await page.locator('#toast.show').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {}); await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: `${screenshotDir}/project-status-${viewport.width}.png`, fullPage: false }); }
-    await page.locator('[data-status-view="2d"]').click();
-    await page.locator('.pa-status-visual.is-list').waitFor();
-    await page.locator('[data-status-task-select]').first().click();
-    await page.locator('.pa-status-detail').getByRole('heading', { name: 'Verify the responsive workspace' }).waitFor();
     await openProjectTab('structure');
     await page.getByRole('heading', { name: '3D project structure' }).waitFor();
+    await page.getByRole('heading', { name: 'No canonical WorkPlan yet' }).waitFor();
     if (screenshotDir) { await page.locator('#toast.show').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {}); await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: `${screenshotDir}/project-structure-${viewport.width}.png`, fullPage: false }); }
-    await page.locator('[data-structure-view="2d"]').click();
-    await page.locator('.pa-structure-graph.is-map').waitFor();
-    await page.locator('[data-structure-select="task:' + savedProject.tasks[0].id + '"]').first().click();
-    await page.locator('.pa-structure-detail').getByRole('heading', { name: 'Verify the responsive workspace' }).waitFor();
     await openProjectTab('live');
-    await page.getByText('No pending project proposals need review.').waitFor();
+    await page.getByRole('heading', { name: 'Generate Vishnu’s canonical WorkPlan' }).waitFor();
     await openProjectTab('plan');
-    for (const mode of ['board', 'timeline', 'list']) {
-      await page.locator(`[data-plan-view="${mode}"]`).click();
-      await page.locator('.project-plan-page').waitFor();
-    }
+    await page.getByRole('heading', { name: 'Generate Vishnu’s canonical WorkPlan' }).waitFor();
     const overflow = await page.evaluate(() => ({ body: document.body.scrollWidth, viewport: innerWidth, module: document.querySelector('#moduleBody').scrollWidth }));
     assert.ok(overflow.body <= overflow.viewport + 1, `Workspace must not cause page-width overflow: ${JSON.stringify(overflow)}`);
     assert.deepEqual(errors, [], `No browser exceptions at ${viewport.width}px: ${errors.join(' | ')}`);

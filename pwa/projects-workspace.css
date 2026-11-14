@@ -87,7 +87,7 @@ body:has(#modulePanel.module-panel.open[data-surface="projects"]) #modulePanel.m
 /* Remove the shared modal treatment when Projects is the active page. */
 body:has(#modulePanel.module-panel.open[data-surface="projects"]) #modulePanel.module-panel.open[data-surface="projects"]{border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 @media(max-width:900px){
-  body:has(#modulePanel.module-panel.open[data-surface="projects"]) .topbar{display:grid!important;position:relative;z-index:40}
+  body:has(#modulePanel.module-panel.open[data-surface="projects"]) .topbar{display:grid!important;position:relative;left:0!important;right:0!important;z-index:40}
   body:has(#modulePanel.module-panel.open[data-surface="projects"]) .project-list-page{display:flex;flex-direction:column}
   body:has(#modulePanel.module-panel.open[data-surface="projects"]) .project-empty{flex:1 0 auto}
   body:has(#modulePanel.module-panel.open[data-surface="projects"]) .project-list-page>.project-heading h1{font-size:1.5rem}
@@ -95,11 +95,16 @@ body:has(#modulePanel.module-panel.open[data-surface="projects"]) #modulePanel.m
   body:has(#modulePanel.module-panel.open[data-surface="projects"]) .project-wizard-heading h1{font-size:clamp(1.65rem,6vw,2rem)}
 }
 @media(max-width:900px){body:has(#modulePanel.module-panel.open[data-surface="projects"]).focused-module .topbar{display:grid!important;visibility:visible!important;opacity:1!important}}
+@media(min-width:761px) and (max-width:900px){
+  body:has(#modulePanel.module-panel.open[data-surface="projects"]) .project-list-page,
+  body:has(#modulePanel.module-panel.open[data-surface="projects"]) .project-wizard-page{padding-top:76px!important}
+}
 @media(max-width:900px){
   body:has(#modulePanel.module-panel.open[data-surface="projects"]) .topbar{grid-template-columns:48px minmax(0,1fr) 48px;align-items:center}
   body:has(#modulePanel.module-panel.open[data-surface="projects"]) .topbar .v-chat-identity,body:has(#modulePanel.module-panel.open[data-surface="projects"]) .topbar .header-core{display:none!important}
   body:has(#modulePanel.module-panel.open[data-surface="projects"]) .topbar .v-home-title{position:static;grid-column:2;grid-row:1;display:block!important;transform:none;justify-self:center;pointer-events:none;font-size:.9rem;font-weight:600;letter-spacing:0}
   body:has(#modulePanel.module-panel.open[data-surface="projects"]) .topbar .topbar-actions{grid-column:3;grid-row:1;justify-self:end}
+  body:has(#modulePanel.module-panel.open[data-surface="projects"] .project-wizard-page) .reference-mobile-nav{display:none!important}
 }
 
 .project-demo-notice{margin:-8px 0 0;padding:9px 12px;border:1px solid rgba(65,145,255,.24);border-radius:11px;background:rgba(20,75,145,.15);color:#a9caff;font-size:.78rem;line-height:1.4}
@@ -240,7 +245,7 @@ body:has(#modulePanel.module-panel.open[data-surface="projects"]) #modulePanel.m
   body:has(#modulePanel.module-panel.open[data-surface="projects"]) .project-sidebar-identity,
   body:has(#modulePanel.module-panel.open[data-surface="projects"]) .project-nav-group,
   body:has(#modulePanel.module-panel.open[data-surface="projects"]) .project-sidebar-footer{display:none!important}
-  body:has(#modulePanel.module-panel.open[data-surface="projects"]) .project-workspace-main{display:block;min-height:100%;padding:0 16px max(24px,env(safe-area-inset-bottom))}
+  body:has(#modulePanel.module-panel.open[data-surface="projects"]) .project-workspace-main{display:block;min-height:100%;padding:0 16px calc(110px + env(safe-area-inset-bottom))}
   body:has(#modulePanel.module-panel.open[data-surface="projects"]) .project-workspace-main>.project-demo-notice{margin:9px 0 0}
   body:has(#modulePanel.module-panel.open[data-surface="projects"]) .project-workspace-main>.project-breadcrumb,
   body:has(#modulePanel.module-panel.open[data-surface="projects"]) .project-detail-head{display:none!important}
