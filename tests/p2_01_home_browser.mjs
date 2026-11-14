@@ -36,6 +36,9 @@ try {
   else if(path==='/preferences')data={};
   else if(path==='/projects')data={projects:[project]};
   else if(path==='/projects/project-1')data={project};
+  else if(path==='/apps-tools/tools')data={tools:[{tool_id:'web_search',name:'Web search',description:'Search public information',availability:'AVAILABLE'},{tool_id:'image.generate',name:'Image creation',description:'Generate an image',availability:'NOT_CONFIGURED'}]};
+  else if(path==='/connectors/github/oauth/start'&&method==='POST')return route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({detail:'Provider authorization is unavailable in this local test.'})});
+  else if(path==='/connectors')data={connectors:[{id:'github',name:'GitHub',provider:'GitHub',state:'disconnected',configured:true,auth_type:'oauth2_pkce',capabilities:['Read repository and pull request metadata'],granted_scopes:['repo:read']}]};
   else if(path==='/memory')data={memories:[memory]};
   else if(path==='/memory/candidates/candidate-1/approve'&&method==='POST'){approvedMemory=true;candidates=[];memories=[{...memory,id:'memory-approved',subject:'Review date',content:candidate.candidate.content}];data={approved:true};}
   else if(path==='/memory/ambient/settings'&&method==='PATCH'){memorySettings={...memorySettings,...request.postDataJSON()};data=memorySettings;}
@@ -223,6 +226,17 @@ try {
  workUnavailable=false;
  await page.evaluate(()=>document.getElementById('voicePanel').classList.add('hidden'));
  assert.equal(await page.locator('#voicePanel').isVisible(),false,'locked Home remains hidden');
+ await page.evaluate(()=>window.openModule('tools'));
+ await page.locator('#moduleBody .rp-page[data-rp-page="tools"]').waitFor();
+ assert.equal(await page.locator('[data-rp-tool-use="image-creation"]').first().isDisabled(),true,'unconfigured tools stay unavailable');
+ await page.locator('[data-rp-manage-service="github"]').click();
+ await page.getByRole('dialog').getByRole('heading',{name:'GitHub'}).waitFor();
+ await page.getByRole('dialog').getByRole('button',{name:'Connect'}).click();
+ await page.getByRole('alert').getByText('Provider authorization is unavailable in this local test.').waitFor();
+ await page.getByRole('dialog').getByRole('button',{name:'Close'}).click();
+ await page.locator('[data-rp-tool-use="web-research"]').first().click();
+ await page.waitForFunction(()=>document.getElementById('message')?.value.startsWith('Use Web research for my next request.'));
+ assert.equal(created,1,'available tool opens a new canonical conversation');
  assert.deepEqual(errors,[],'no uncaught client exceptions');
  console.log('P2-01 Home responsive, read-only projection, composer, error and locked-state checks passed.');
 } finally {await browser.close();}
