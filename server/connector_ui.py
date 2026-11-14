@@ -6,27 +6,30 @@ from starlette.middleware.base import BaseHTTPMiddleware
 JS=r'''(()=>{
 // Preserve the escaped page label expected by the connector safety check: Apps &amp; Tools.
 const original=window.loadTools;
-function badge(v){return `<span>${escapeHtml(String(v||'unknown').replaceAll('_',' '))}</span>`}
-function connectorCard(c){const ops=c.operations||[], approvals=[...new Set(ops.map(o=>o.approval))].join(', '), risks=[...new Set(ops.map(o=>o.risk))].join(', '), scopes=c.granted_scopes||[];const canConnect=c.auth_type==='oauth2_pkce'&&c.state!=='healthy';const ro=c.read_only?'read only':'writes individually governed';const missing=c.missing_scopes||[];const canRevoke=['healthy','degraded','rate_limited','authentication_expired','insufficient_scope','revocation_pending'].includes(c.state);const writeOps=ops.filter(o=>['write','consequential','destructive'].includes(o.effect));const writeSummary=writeOps.length?writeOps.map(o=>`${o.name}: ${o.write_enabled?'enabled':'blocked'} · ${o.approval}${o.requires_reauth?' · reauth':''}${o.rollback?' · rollback':' · no auto rollback'}`).join(' | '):'No write capabilities';return `<article class="data-card"><strong>${escapeHtml(c.name||c.id)}</strong><p>${escapeHtml(c.last_error||String(c.state||'not configured').replaceAll('_',' '))}</p><div class="data-meta">${badge(c.state)}${badge(c.provider)}${badge(ro)}${badge(risks||'read only')}${badge('approval '+(approvals||'policy'))}${badge(scopes.length?scopes.length+' scopes':'no scopes')}${badge(missing.length?missing.length+' missing scopes':'scopes ready')}${badge(c.revocation_status&&c.revocation_status!=='none'?'revocation '+c.revocation_status:'')}</div><div class="data-meta"><span>${escapeHtml((c.capabilities||[]).slice(0,12).join(' · ')||'No enabled capabilities')}</span><span>${escapeHtml(writeSummary)}</span>${c.content_limits?`<span>limits ${escapeHtml(JSON.stringify(c.content_limits))}</span>`:''}${c.last_success_at?`<span>last healthy ${escapeHtml(new Date(c.last_success_at*1000).toLocaleString())}</span>`:''}</div><div class="data-actions">${canConnect?`<button data-connector-connect="${escapeHtml(c.id)}">${c.state==='not_configured'?'Configure':'Reconnect'}</button>`:''}${canRevoke?`<button class="danger" data-connector-revoke="${escapeHtml(c.id)}">Revoke</button>`:''}</div></article>`}
+const key=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function detailDialog(connector){
+ const state=String(connector.state||'not configured').replaceAll('_',' '),scopes=Array.isArray(connector.granted_scopes)?connector.granted_scopes:[],missing=Array.isArray(connector.missing_scopes)?connector.missing_scopes:[],operations=Array.isArray(connector.operations)?connector.operations:[];
+ const connectable=connector.auth_type==='oauth2_pkce'&&!['healthy','connected'].includes(String(connector.state).toLowerCase());
+ const revocable=['healthy','connected','degraded','rate_limited','authentication_expired','insufficient_scope','revocation_pending'].includes(String(connector.state).toLowerCase());
+ const dlg=document.createElement('dialog');dlg.className='rp-add-dialog';
+ dlg.innerHTML=`<form method="dialog"><h2>${escapeHtml(connector.name||connector.id)}</h2><p>${escapeHtml(state)}${connector.read_only?' · Read only':''}</p><section class="rp-tool-section"><strong>Granted permissions</strong><p>${scopes.length?scopes.map(escapeHtml).join('<br>'):'No granted scopes are recorded.'}</p></section>${missing.length?`<section class="rp-tool-section"><strong>Missing permissions</strong><p>${missing.map(escapeHtml).join('<br>')}</p></section>`:''}<section class="rp-tool-section"><strong>Available operations</strong><p>${operations.length?operations.map(operation=>`${escapeHtml(operation.name||'Operation')} · ${escapeHtml(operation.effect||'read')} · ${escapeHtml(operation.approval||'policy controlled')}`).join('<br>'):'No provider operations are configured.'}</p></section><p class="rp-form-error" role="alert"></p><footer><button class="rp-button quiet" type="button" data-close>Close</button>${connectable?`<button class="rp-button primary" type="button" data-connect>${['not_configured','disconnected','revoked'].includes(String(connector.state).toLowerCase())?'Connect':'Reconnect'}</button>`:''}${revocable?'<button class="rp-button" type="button" data-revoke>Disconnect</button>':''}</footer></form>`;
+ document.body.append(dlg);const error=dlg.querySelector('.rp-form-error');dlg.querySelector('[data-close]').onclick=()=>{dlg.close();dlg.remove()};
+ dlg.querySelector('[data-connect]')?.addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;error.textContent='';try{const result=await api('/connectors/'+encodeURIComponent(connector.id)+'/oauth/start',{method:'POST',body:'{}'});if(!result.url)throw Error('Provider did not return an authorization URL.');location.assign(result.url)}catch(reason){error.textContent=reason?.message||'Could not start the connection.';button.disabled=false}});
+ dlg.querySelector('[data-revoke]')?.addEventListener('click',async event=>{if(!confirm(`Disconnect ${connector.name||connector.id}?`))return;const button=event.currentTarget;button.disabled=true;error.textContent='';try{await api('/connectors/'+encodeURIComponent(connector.id)+'/revoke',{method:'POST',body:'{}'});dlg.close();dlg.remove();await window.loadTools();showToast('Connection disconnected')}catch(reason){error.textContent=reason?.message||'Could not disconnect this service.';button.disabled=false}});
+ dlg.addEventListener('cancel',event=>{event.preventDefault();dlg.close();dlg.remove()},{once:true});dlg.showModal();return dlg;
+}
 window.loadTools=async function(){
-  if(typeof original==='function') await original();
-  try {
-    const data=await api('/connectors'), connectors=data.connectors||[];
-    document.querySelectorAll('[data-app-configure]').forEach(button=>{
-      const key=String(button.dataset.appConfigure||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-      const connector=connectors.find(item=>[item.id,item.name,item.provider].some(value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'')===key));
-      if(!connector)return;
-      const ready=connector.auth_type==='oauth2_pkce'&&!['healthy','connected'].includes(connector.state);
-      if(ready)button.textContent='Connect';
-      button.onclick=async()=>{
-        if(connector.state==='healthy'){showToast((connector.name||'Integration')+' is connected.');return}
-        if(connector.auth_type!=='oauth2_pkce'){showToast((connector.name||'Integration')+' is not configured for this installation.');return}
-        button.disabled=true;
-        try{const result=await api('/connectors/'+encodeURIComponent(connector.id)+'/oauth/start',{method:'POST',body:'{}'});if(result.url)window.location.href=result.url;else showToast('Connection flow is ready.')}
-        catch(error){showToast(error.message);button.disabled=false}
-      };
-    });
-  } catch(error) { console.warn('Connector actions unavailable',error); }
+ if(typeof original==='function')await original();
+ try{
+  const data=await api('/connectors'),connectors=Array.isArray(data.connectors)?data.connectors:[];
+  document.querySelectorAll('[data-app-configure]').forEach(button=>{
+   const wanted=key(button.dataset.appConfigure),connector=connectors.find(item=>[item.id,item.name,item.provider].some(value=>key(value)===wanted));
+   if(!connector){button.onclick=()=>showToast('Connection details are unavailable for this integration.');return}
+   const state=String(connector.state||'').toLowerCase(),connected=['healthy','connected'].includes(state),connectable=connector.auth_type==='oauth2_pkce'&&!connected,manageable=['healthy','connected','degraded','rate_limited','authentication_expired','insufficient_scope','revocation_pending'].includes(state);
+   button.textContent=connectable?(['not_configured','disconnected','revoked'].includes(state)?'Connect':'Reconnect'):manageable?'Manage':'Details';
+   button.onclick=()=>detailDialog(connector);
+  });
+ }catch(error){console.warn('Connector actions unavailable',error)}
 };
 })();'''
 
