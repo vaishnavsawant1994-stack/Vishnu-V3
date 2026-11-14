@@ -5207,7 +5207,7 @@ function updateConversationSync(){if(conversationSyncTimer){clearInterval(conver
 $('messageStream').addEventListener('scroll',()=>{const stream=$('messageStream');conversationPinnedToBottom=stream.scrollHeight-stream.clientHeight-stream.scrollTop<32},{passive:true});window.addEventListener('resize',resizeCanvas);if('ResizeObserver'in window)new ResizeObserver(resizeCanvas).observe(canvas.parentElement);document.addEventListener('visibilitychange',updateConversationSync);window.addEventListener('pagehide',()=>{if(conversationSyncTimer){clearInterval(conversationSyncTimer);conversationSyncTimer=null}});resizeCanvas();if(synth){synth.getVoices();synth.onvoiceschanged=()=>synth.getVoices()}if('serviceWorker'in navigator)navigator.serviceWorker.register('/iphone/sw.js').catch(()=>{});document.addEventListener('DOMContentLoaded',()=>window.check().finally(()=>requestAnimationFrame(resizeCanvas)),{once:true});updateConversationSync();
 window.vishnuChatBridge={
  get current(){return{id:currentConversationId,title:currentConversationTitle,events:conversationEvents.slice(),thread:(appStatus&&appStatus.conversation&&(appStatus.conversation.thread||appStatus.conversation.conversation))||conversationCache.find(row=>row.id===currentConversationId)||null}},
- api,createConversation,openConversation,openTodayScreen,openTodayExistingCreate,openModule,showToast,requestConfirmation,
+ api,createConversation,openConversation,openTodayScreen:(...args)=>window.openTodayScreen(...args),openTodayExistingCreate,openModule:(...args)=>window.openModule(...args),showToast,requestConfirmation,
  get currentConversationId(){return currentConversationId},get turnInFlight(){return turnInFlight},
  refreshConversations:()=>refreshConversationList(''),refresh:()=>syncConversation(true),
  setDraft(value){$('message').value=String(value||'');resizeComposerEditor();$('message').focus()},
@@ -5215,7 +5215,7 @@ window.vishnuChatBridge={
 };
 window.vishnuTodayP203Bridge={
  api, name:()=>window.ownerDisplayName?.()||'Owner',
- toast:message=>showToast(message),navigate:module=>module==='agents'?location.assign('/iphone/agents.html'):openModule(module),
+ toast:message=>showToast(message),navigate:module=>module==='agents'?location.assign('/iphone/agents.html'):window.openModule(module),
  close:()=>closeTodayScreen(),
  goChat:()=>{enterConversationView();$('message')?.focus()},
  runPrompt:async prompt=>{closeTodayScreen();await sendTurn(prompt)},

@@ -187,5 +187,5 @@
   document.addEventListener('dragstart',event=>{const panel=event.target.closest('.ws-studio-panel');if(panel)panel.setAttribute('aria-grabbed','true')});
   document.addEventListener('dragend',event=>event.target.closest('.ws-studio-panel')?.removeAttribute('aria-grabbed'));
   const previousOpenModule=window.openModule;
-  if(typeof previousOpenModule==='function')window.openModule=async function(name,...args){const result=await previousOpenModule.call(this,name,...args);if(name==='labs'&&window.vishnuRenderWorkspaces)await window.vishnuRenderWorkspaces();return result};
+  if(typeof previousOpenModule==='function')window.openModule=async function(name,...args){if(name!=='labs')document.body.classList.remove('workspace-canonical-mode');const result=await previousOpenModule.call(this,name,...args);if(name==='labs'&&window.vishnuRenderWorkspaces)await window.vishnuRenderWorkspaces();return result};
 })();

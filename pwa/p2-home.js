@@ -37,7 +37,7 @@
     today: () => bridge()?.openTodayScreen?.('all'),
     work: () => module('work'),
     spaces: () => module('labs'),
-    files: () => module('knowledge'),
+    files: () => module('file-preview'),
     create: () => { bridge()?.setDraft?.('Create '); },
     home: () => module('home'),
     search: () => typeof window.openModule === 'function' ? window.openModule('search') : module('search'),
