@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Cookie, FastAPI, HTTPException, Request, Response
 from fastapi.testclient import TestClient
 
 from security.pwa_sessions import PwaSessionStore
 from security.request_context import current_trusted_request
+from devices.registry import DeviceRegistry
+from server.local_direct_home import direct_home_allowed
 from server.pwa_session_middleware import PwaSessionMiddleware
 
 
@@ -114,3 +116,96 @@ def test_device_revocation_invalidates_existing_browser_session(tmp_path):
     assert response.status_code == 401
     assert response.json()['detail']['code'] == 'device_revoked'
     assert sessions.get(session_id) is None
+
+
+class IncompleteSetup:
+    ready = False
+
+
+def _direct_home_client(tmp_path, *, enabled=True, bind_host='127.0.0.1', allow_insecure=True):
+    sessions = PwaSessionStore(tmp_path / 'direct-pwa-sessions.sqlite3', ttl_seconds=600)
+    devices = DeviceRegistry(tmp_path / 'direct-devices.sqlite3')
+    device, token = devices.enroll('Local Direct Home (development only)', 'local-direct-home-dev')
+    devices.set_permissions(device['id'], devices.OWNER_SCOPES)
+    app = FastAPI()
+    app.add_middleware(
+        PwaSessionMiddleware,
+        sessions=sessions,
+        device_registry=devices,
+        cookie_max_age=600,
+        first_run_setup=IncompleteSetup(),
+        cookie_secure=False,
+        direct_home_device=(device['id'], token),
+        direct_home_enabled=enabled,
+        direct_home_bind_host=bind_host,
+        direct_home_allow_insecure=allow_insecure,
+    )
+
+    @app.get('/iphone/')
+    def home():
+        return {'page': 'home'}
+
+    @app.get('/iphone/api/protected')
+    def protected():
+        context = current_trusted_request()
+        return {'device_id': context.device_id, 'session_id': context.session_id}
+
+    @app.get('/iphone/api/device-protected')
+    def device_protected(
+        pa_device: str | None = Cookie(default=None),
+        pa_token: str | None = Cookie(default=None),
+    ):
+        if not pa_device or not pa_token or not devices.authenticate(pa_device, pa_token):
+            raise HTTPException(401, 'trusted device required')
+        return {'device_id': pa_device}
+
+    return TestClient(app, base_url='http://127.0.0.1', client=('127.0.0.1', 50000)), sessions, devices, device, token
+
+
+def test_opt_in_loopback_direct_home_bootstraps_a_revocable_device_session(tmp_path):
+    client, sessions, devices, device, token = _direct_home_client(tmp_path)
+
+    home = client.get('/iphone/')
+    assert home.status_code == 200
+    assert client.cookies.get('pa_device') == device['id']
+    assert client.cookies.get('pa_token') == token
+    assert client.cookies.get('pa_session')
+
+    protected = client.get('/iphone/api/protected')
+    assert protected.status_code == 200
+    assert protected.json()['device_id'] == device['id']
+    assert sessions.get(protected.json()['session_id']) is not None
+    assert devices.authenticate(device['id'], token)
+    assert client.get('/iphone/api/device-protected').json() == {'device_id': device['id']}
+
+
+def test_direct_home_is_locked_out_when_opt_in_or_loopback_bind_is_missing(tmp_path):
+    disabled, *_ = _direct_home_client(tmp_path / 'disabled', enabled=False)
+    exposed_bind, *_ = _direct_home_client(tmp_path / 'public-bind', bind_host='0.0.0.0')
+    secure_flag_missing, *_ = _direct_home_client(tmp_path / 'https-only', allow_insecure=False)
+
+    assert disabled.get('/iphone/').status_code == 200
+    assert disabled.get('/iphone/api/protected').status_code == 401
+    assert exposed_bind.get('/iphone/').status_code == 200
+    assert exposed_bind.get('/iphone/api/protected').status_code == 401
+    assert secure_flag_missing.get('/iphone/').status_code == 200
+    assert secure_flag_missing.get('/iphone/api/protected').status_code == 401
+
+
+def test_direct_home_gate_requires_loopback_peer_and_rejects_forwarded_headers():
+    from starlette.requests import Request
+
+    def request(client, headers=()):
+        scope = {
+            'type': 'http', 'method': 'GET', 'path': '/iphone/',
+            'headers': [(key.lower().encode(), value.encode()) for key, value in headers],
+            'client': (client, 50000), 'server': ('127.0.0.1', 8771),
+            'scheme': 'http', 'query_string': b'',
+        }
+        return Request(scope)
+
+    kwargs = {'enabled': True, 'bind_host': '127.0.0.1', 'allow_insecure': True}
+    assert direct_home_allowed(request('127.0.0.1'), **kwargs)
+    assert not direct_home_allowed(request('192.0.2.5'), **kwargs)
+    assert not direct_home_allowed(request('127.0.0.1', [('x-forwarded-for', '127.0.0.1')]), **kwargs)
+    assert not direct_home_allowed(request('127.0.0.1'), **{**kwargs, 'enabled': False})

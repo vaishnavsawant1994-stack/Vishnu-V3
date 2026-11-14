@@ -818,7 +818,8 @@
         }
       }
       const pendingJoin = (() => { try { return JSON.parse(sessionStorage.getItem('vishnuPendingJoin') || 'null'); } catch { return null; } })();
-      if (s.options.restore_setup_in_progress) { show(); renderRestoreSecurity(); }
+      if (s.options.direct_home_dev && result) hide();
+      else if (s.options.restore_setup_in_progress) { show(); renderRestoreSecurity(); }
       else if (s.options.restore_restart_required) { show(); renderRestoreRestartRequired(); }
       else if (s.options.setup_in_progress && s.options.creation_available) renderPendingSetup();
       else if (pendingJoin && !result) { show(); renderJoinPending(pendingJoin); }

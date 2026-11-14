@@ -167,7 +167,16 @@ class FirstRunCoordinator:
                 return True
         if devices is not None:
             try:
-                if devices.list():
+                # The explicitly local Direct Home shortcut creates a
+                # revocable development-only device. It is not evidence that
+                # this installation has completed owner setup or is a legacy
+                # production install.
+                install_devices = [
+                    item for item in devices.list()
+                    if item.get('platform') != 'local-direct-home-dev'
+                    and not item.get('revoked')
+                ]
+                if install_devices:
                     return True
             except Exception:
                 pass

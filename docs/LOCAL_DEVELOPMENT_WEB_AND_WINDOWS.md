@@ -4,6 +4,17 @@ Use this workflow to run Vishnu in Chrome and its Windows desktop window against
 
 From the VS Code PowerShell terminal, use `npm.cmd run dev` to start the web runtime and `npm.cmd run desktop` to start the Windows desktop app. (`npm.ps1` may be blocked by the machine's PowerShell policy; `npm.cmd` avoids changing that policy.) Both use the same default isolated development folder. To select another folder, pass the same `-DataDirectory` argument to both npm scripts, for example `npm.cmd run dev -- -DataDirectory 'E:\Vishnu 2.0\dev-data'` and `npm.cmd run desktop -- -DataDirectory 'E:\Vishnu 2.0\dev-data'`. Start the web runtime first if you want Chrome and desktop open at the same time; the desktop reuses that local server.
 
+## Optional Direct Home mode
+
+To skip welcome, owner setup, sign-in, passkey, device approval, and recovery screens for local UI development, explicitly enable the shortcut in the same PowerShell window before starting the web or desktop launcher:
+
+```powershell
+$env:VISHNU_DIRECT_HOME_DEV = '1'
+npm.cmd run dev
+```
+
+This shortcut is accepted only when the runtime is bound to loopback, insecure HTTP is enabled by the local launcher, and the connecting client is loopback with no forwarded-proxy headers. It creates a temporary local development device/session so Home APIs work; that device and its sessions are revoked on the next startup when the flag is off or the loopback safeguards do not pass. It does not create or alter an owner account, password, passkey, recovery code, or production configuration. Close the launcher and run `$env:VISHNU_DIRECT_HOME_DEV = '0'` before starting again to return to the normal first-run/sign-in flow. Never set this flag for a hosted runtime.
+
 ## Start the web app
 
 Open a PowerShell terminal in `E:\Vishnu 2.0` and run:

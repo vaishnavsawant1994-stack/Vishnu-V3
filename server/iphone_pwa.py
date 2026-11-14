@@ -42,6 +42,7 @@ from security.owner_access import FirstRunClaimBusy
 from onboarding.owner_avatar import read_owner_avatar, store_owner_avatar
 from security.request_context import current_trusted_request
 from server.pwa_home_shell import load_home_page
+from server.local_direct_home import direct_home_allowed
 
 
 class OwnerEnrollBody(BaseModel):
@@ -326,6 +327,14 @@ def iphone_pwa_router(runtime, settings, *, include_legacy_runtime_routes: bool 
         except ValueError:
             client_is_loopback = str(client_host).casefold() == 'localhost'
         return bind_is_loopback and client_is_loopback
+
+    def local_direct_home_allowed(request: Request) -> bool:
+        return direct_home_allowed(
+            request,
+            enabled=bool(getattr(settings, 'direct_home_dev', False)),
+            bind_host=str(getattr(settings, 'control_server_host', '') or ''),
+            allow_insecure=bool(getattr(settings, 'iphone_pwa_allow_insecure', False)),
+        )
 
     def validate_setup_bootstrap(presented: str, request: Request):
         if local_development_bootstrap_allowed(request):
@@ -1033,6 +1042,7 @@ def iphone_pwa_router(runtime, settings, *, include_legacy_runtime_routes: bool 
             # defaults and finalization idempotently in the background.
             setup_resume_step = 4
         return {
+            'direct_home_dev': local_direct_home_allowed(request),
             'creation_available': creation_available,
             'restore_available': restore_available,
             'local_setup_available': bool(local_setup_available),

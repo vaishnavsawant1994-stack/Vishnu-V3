@@ -667,6 +667,7 @@ def test_access_options_and_passkey_registration_require_owner_trust(tmp_path):
     client, _ = make_client(tmp_path)
     options = client.get('/iphone/api/access/options').json()
     assert options == {
+        'direct_home_dev': False,
         'creation_available': False,
         'restore_available': False,
         'local_setup_available': False,

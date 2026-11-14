@@ -16,6 +16,11 @@ def test_pwa_first_run_uses_short_three_stage_create_flow() -> None:
     assert "Math.min(4, n)" in source
 
 
+def test_pwa_direct_home_only_skips_setup_after_server_confirms_local_session() -> None:
+    source = (ROOT / "pwa" / "first-run.js").read_text(encoding="utf-8")
+    assert "s.options.direct_home_dev && result" in source
+
+
 def test_pwa_first_run_saves_safe_defaults_through_existing_setup_authority() -> None:
     source = (ROOT / "pwa" / "first-run-actions.js").read_text(encoding="utf-8")
     assert "setupApi('/first-run/data-policy'" in source

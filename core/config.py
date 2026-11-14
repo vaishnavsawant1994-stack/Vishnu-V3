@@ -248,6 +248,9 @@ class Settings:
         or os.getenv('PERSONAL_AI_OWNER_BOOTSTRAP_SECRET', '').strip()
     )
     iphone_pwa_allow_insecure: bool = env_bool('PERSONAL_AI_IPHONE_ALLOW_INSECURE', False, strict=True)
+    # Explicit local-only shortcut for the isolated web-development launcher.
+    # The request path still verifies the configured bind and loopback peer.
+    direct_home_dev: bool = env_bool('VISHNU_DIRECT_HOME_DEV', False, strict=True)
     iphone_device_cookie_days: int = env_int('PERSONAL_AI_DEVICE_COOKIE_DAYS', 365, strict=True, minimum=1)
     google_signin_client_id: str = os.getenv('GOOGLE_SIGNIN_CLIENT_ID', os.getenv('GOOGLE_CLIENT_ID', '')).strip()
     owner_google_email: str = os.getenv('PERSONAL_AI_OWNER_GOOGLE_EMAIL', '').strip().casefold()

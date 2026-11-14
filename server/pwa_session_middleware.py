@@ -11,6 +11,7 @@ from security.request_context import (
     reset_trusted_request,
     set_trusted_request,
 )
+from server.local_direct_home import direct_home_allowed
 
 
 PUBLIC_PATHS = {
@@ -144,13 +145,19 @@ class PwaSessionMiddleware(BaseHTTPMiddleware):
     """Require a revocable server-side session in addition to the device bearer."""
 
     def __init__(self, app, *, sessions, device_registry, cookie_max_age: int,
-                 first_run_setup=None, cookie_secure: bool = True):
+                 first_run_setup=None, cookie_secure: bool = True,
+                 direct_home_device=None, direct_home_enabled: bool = False,
+                 direct_home_bind_host: str = '', direct_home_allow_insecure: bool = False):
         super().__init__(app)
         self.sessions = sessions
         self.device_registry = device_registry
         self.cookie_max_age = max(300, int(cookie_max_age))
         self.first_run_setup = first_run_setup
         self.cookie_secure = bool(cookie_secure)
+        self.direct_home_device = direct_home_device
+        self.direct_home_enabled = bool(direct_home_enabled)
+        self.direct_home_bind_host = str(direct_home_bind_host or '')
+        self.direct_home_allow_insecure = bool(direct_home_allow_insecure)
 
     def _set_session_cookie(self, response, token: str):
         response.delete_cookie('pa_session', path='/iphone')
@@ -180,6 +187,17 @@ class PwaSessionMiddleware(BaseHTTPMiddleware):
         session = None
         session_token = request.cookies.get('pa_session')
         device_id = request.cookies.get('pa_device')
+        direct_home = bool(
+            self.direct_home_device
+            and direct_home_allowed(
+                request,
+                enabled=self.direct_home_enabled,
+                bind_host=self.direct_home_bind_host,
+                allow_insecure=self.direct_home_allow_insecure,
+            )
+        )
+        direct_session_token = None
+        direct_device_id, direct_device_token = self.direct_home_device or (None, None)
         authorization = request.headers.get('authorization', '')
         bearer = authorization[7:].strip() if authorization.lower().startswith('bearer ') else ''
         native_route = (
@@ -195,17 +213,23 @@ class PwaSessionMiddleware(BaseHTTPMiddleware):
             if session is None:
                 session = self.sessions.authenticate(session_token, device_id)
             if session is None:
-                response = JSONResponse(
-                    status_code=401,
-                    content={
-                        'detail': {
-                            'code': 'session_expired',
-                            'message': 'This browser session is missing, expired, or revoked. Sign in again.',
-                        }
-                    },
-                )
-                self._clear_session_cookie(response)
-                return response
+                if direct_home and self.device_registry.is_active(direct_device_id):
+                    direct_session_token, session = self.sessions.issue(
+                        direct_device_id, reauthenticated=True,
+                    )
+                    device_id = direct_device_id
+                else:
+                    response = JSONResponse(
+                        status_code=401,
+                        content={
+                            'detail': {
+                                'code': 'session_expired',
+                                'message': 'This browser session is missing, expired, or revoked. Sign in again.',
+                            }
+                        },
+                    )
+                    self._clear_session_cookie(response)
+                    return response
             if not self.device_registry.is_active(session.device_id):
                 self.sessions.revoke(session.id)
                 response = JSONResponse(
@@ -229,7 +253,11 @@ class PwaSessionMiddleware(BaseHTTPMiddleware):
                 )
             )
 
-        if self.first_run_setup is not None and not self.first_run_setup.ready:
+        direct_home_session = bool(
+            direct_home and session is not None and session.device_id == direct_device_id
+        )
+        if (self.first_run_setup is not None and not self.first_run_setup.ready
+                and not direct_home_session):
             allowed_during_setup = {
                 '/iphone/api/access/options',
                 '/iphone/api/access/reauth/password',
@@ -278,6 +306,35 @@ class PwaSessionMiddleware(BaseHTTPMiddleware):
             if new_device_id and self.device_registry.is_active(new_device_id):
                 new_token, _ = self.sessions.issue(new_device_id, reauthenticated=True)
                 self._set_session_cookie(response, new_token)
+
+        # Bootstrap only the local browser's regular device/session cookies.
+        # All existing device and session validation remains in force after
+        # this response; the synthetic device is revoked on the next startup
+        # where Direct Home is not safely enabled.
+        if (direct_home and self.device_registry.is_active(direct_device_id)
+                and (direct_session_token is not None or path in {'/iphone', '/iphone/'})):
+            if direct_session_token is None and path in {'/iphone', '/iphone/'}:
+                current = self.sessions.authenticate(session_token, device_id)
+                if current is None or current.device_id != direct_device_id:
+                    direct_session_token, _ = self.sessions.issue(
+                        direct_device_id, reauthenticated=True,
+                    )
+            if direct_session_token:
+                response.set_cookie(
+                    'pa_session', direct_session_token, httponly=True,
+                    secure=self.cookie_secure, samesite='strict', path='/',
+                    max_age=self.cookie_max_age,
+                )
+            response.set_cookie(
+                'pa_device', direct_device_id, httponly=True,
+                secure=self.cookie_secure, samesite='strict', path='/',
+                max_age=self.cookie_max_age,
+            )
+            response.set_cookie(
+                'pa_token', direct_device_token, httponly=True,
+                secure=self.cookie_secure, samesite='strict', path='/',
+                max_age=self.cookie_max_age,
+            )
 
         if path == '/iphone/api/logout':
             if session is not None:

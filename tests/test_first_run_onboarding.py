@@ -169,6 +169,20 @@ def test_fresh_install_requires_setup_and_completes_without_storing_secrets(tmp_
         assert code not in persisted
 
 
+def test_local_direct_home_device_does_not_trigger_legacy_owner_migration(tmp_path):
+    rt = runtime(tmp_path, devices=[{
+        'id': 'local-dev-device',
+        'name': 'Local Direct Home (development only)',
+        'platform': 'local-direct-home-dev',
+        'revoked': False,
+    }])
+    coordinator = FirstRunCoordinator(tmp_path, runtime=rt)
+
+    assert coordinator.should_run() is True
+    assert rt['owner_access'].identity() is None
+    assert rt['preferences'].get('onboarding_complete') is False
+
+
 def test_setup_cannot_complete_before_recovery_codes_are_confirmed(tmp_path):
     rt = runtime(tmp_path)
     coordinator = FirstRunCoordinator(tmp_path, runtime=rt)

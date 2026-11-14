@@ -56,6 +56,7 @@ from server.multimodal_world_api import multimodal_world_router
 from server.continuity_sync_api import continuity_sync_router
 from server.pwa_security import pwa_security_router
 from server.pwa_session_middleware import PwaSessionMiddleware
+from server.local_direct_home import is_loopback_host
 from server.web_path_compat import CanonicalWebPathMiddleware
 from server.native_capability_auth import native_capability_auth_router
 from server.logical_request_middleware import LogicalRequestMiddleware
@@ -124,8 +125,22 @@ def _native_client_redirects():
 runtime=build_runtime();runtime['storage_status']=storage_status
 runtime['setup_surface']='web-runtime'
 runtime['first_run_setup']=FirstRunCoordinator(settings.data_dir,runtime=runtime)
-runtime['first_run_setup'].should_run()
 runtime['pwa_sessions']=PwaSessionStore(settings.data_dir/'pwa-sessions.sqlite3',native_client_redirects=_native_client_redirects())
+device_registry=runtime['device_registry']
+pwa_sessions=runtime['pwa_sessions']
+# Tear down last run's synthetic Direct Home trust before evaluating legacy
+# setup migration. This makes the shortcut disappear completely when disabled.
+for device in device_registry.list():
+    if device.get('platform') == 'local-direct-home-dev':
+        pwa_sessions.revoke_device(device['id'])
+        device_registry.revoke(device['id'])
+runtime['first_run_setup'].should_run()
+direct_home_device=None
+if (settings.direct_home_dev and settings.iphone_pwa_allow_insecure
+        and is_loopback_host(settings.control_server_host)):
+    device, token=device_registry.enroll('Local Direct Home (development only)', 'local-direct-home-dev')
+    device_registry.set_permissions(device['id'], device_registry.OWNER_SCOPES)
+    direct_home_device=(device['id'], token)
 def _json_env(name, default):
     raw=os.getenv(name, '')
     if not raw:
@@ -238,7 +253,18 @@ async def lifespan(app):
 
 app=create_app(runtime['executor'],settings,device_registry=runtime['device_registry'],device_gateway=runtime['device_gateway'],second_brain=runtime['second_brain'],automations=runtime['automations'],runtime=runtime)
 app.add_middleware(LogicalRequestMiddleware)
-app.add_middleware(PwaSessionMiddleware,sessions=runtime['pwa_sessions'],device_registry=runtime['device_registry'],cookie_max_age=60*60*24*max(1,min(int(getattr(settings,'iphone_device_cookie_days',365)),3650)),first_run_setup=runtime['first_run_setup'],cookie_secure=not settings.iphone_pwa_allow_insecure)
+app.add_middleware(
+    PwaSessionMiddleware,
+    sessions=runtime['pwa_sessions'],
+    device_registry=runtime['device_registry'],
+    cookie_max_age=60*60*24*max(1,min(int(getattr(settings,'iphone_device_cookie_days',365)),3650)),
+    first_run_setup=runtime['first_run_setup'],
+    cookie_secure=not settings.iphone_pwa_allow_insecure,
+    direct_home_device=direct_home_device,
+    direct_home_enabled=settings.direct_home_dev,
+    direct_home_bind_host=settings.control_server_host,
+    direct_home_allow_insecure=settings.iphone_pwa_allow_insecure,
+)
 app.add_middleware(WorkflowBudgetUiMiddleware);app.add_middleware(ConnectorUiMiddleware);app.add_middleware(VisualizeUiMiddleware);app.add_middleware(OwnerIntelligenceUiMiddleware);app.add_middleware(OwnerEngineeringUiMiddleware);app.add_middleware(OwnerReleaseUiMiddleware);app.add_middleware(PortableIntelligenceUiMiddleware);app.add_middleware(SelfImprovementUiMiddleware);app.add_middleware(CapabilityForgeUiMiddleware)
 # Normalize /web paths before session/auth middleware evaluates them. This is
 # also compatible with clients that cached the former /iphone/api 308 redirect.
