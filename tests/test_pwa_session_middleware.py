@@ -8,6 +8,7 @@ from security.request_context import current_trusted_request
 from devices.registry import DeviceRegistry
 from server.local_direct_home import direct_home_allowed
 from server.pwa_session_middleware import PwaSessionMiddleware
+from server.web_path_compat import CanonicalWebPathMiddleware
 
 
 class Devices:
@@ -177,6 +178,86 @@ def test_opt_in_loopback_direct_home_bootstraps_a_revocable_device_session(tmp_p
     assert sessions.get(protected.json()['session_id']) is not None
     assert devices.authenticate(device['id'], token)
     assert client.get('/iphone/api/device-protected').json() == {'device_id': device['id']}
+
+
+def test_web_alias_bootstraps_direct_home_before_the_first_protected_request(tmp_path):
+    sessions = PwaSessionStore(tmp_path / 'web-direct-pwa-sessions.sqlite3', ttl_seconds=600)
+    devices = DeviceRegistry(tmp_path / 'web-direct-devices.sqlite3')
+    device, token = devices.enroll('Local Direct Home (development only)', 'local-direct-home-dev')
+    devices.set_permissions(device['id'], devices.OWNER_SCOPES)
+    app = FastAPI()
+    # Exercise the ordering where the session middleware sees /web before the
+    # canonical path middleware rewrites it for FastAPI routing.
+    app.add_middleware(
+        CanonicalWebPathMiddleware,
+    )
+    app.add_middleware(
+        PwaSessionMiddleware,
+        sessions=sessions,
+        device_registry=devices,
+        cookie_max_age=600,
+        first_run_setup=IncompleteSetup(),
+        cookie_secure=False,
+        direct_home_device=(device['id'], token),
+        direct_home_enabled=True,
+        direct_home_bind_host='127.0.0.1',
+        direct_home_allow_insecure=True,
+    )
+
+    @app.get('/iphone/')
+    def home():
+        return {'page': 'home'}
+
+    @app.get('/iphone/api/protected')
+    def protected():
+        context = current_trusted_request()
+        return {'device_id': context.device_id, 'session_id': context.session_id}
+
+    client = TestClient(app, base_url='http://127.0.0.1', client=('127.0.0.1', 50000))
+    home = client.get('/web/')
+    assert home.status_code == 200
+    assert client.cookies.get('pa_device') == device['id']
+    assert client.cookies.get('pa_token') == token
+    assert client.cookies.get('pa_session')
+
+    protected = client.get('/web/api/protected')
+    assert protected.status_code == 200
+    assert protected.json()['device_id'] == device['id']
+    assert sessions.get(protected.json()['session_id']) is not None
+
+
+def test_web_alias_keeps_direct_home_locked_when_the_opt_in_is_disabled(tmp_path):
+    sessions = PwaSessionStore(tmp_path / 'web-locked-pwa-sessions.sqlite3', ttl_seconds=600)
+    devices = DeviceRegistry(tmp_path / 'web-locked-devices.sqlite3')
+    device, token = devices.enroll('Local Direct Home (development only)', 'local-direct-home-dev')
+    devices.set_permissions(device['id'], devices.OWNER_SCOPES)
+    app = FastAPI()
+    app.add_middleware(CanonicalWebPathMiddleware)
+    app.add_middleware(
+        PwaSessionMiddleware,
+        sessions=sessions,
+        device_registry=devices,
+        cookie_max_age=600,
+        first_run_setup=IncompleteSetup(),
+        cookie_secure=False,
+        direct_home_device=(device['id'], token),
+        direct_home_enabled=False,
+        direct_home_bind_host='127.0.0.1',
+        direct_home_allow_insecure=True,
+    )
+
+    @app.get('/iphone/')
+    def home():
+        return {'page': 'home'}
+
+    @app.get('/iphone/api/protected')
+    def protected():
+        return {'ok': True}
+
+    client = TestClient(app, base_url='http://127.0.0.1', client=('127.0.0.1', 50000))
+    assert client.get('/web/').status_code == 200
+    assert client.cookies.get('pa_session') is None
+    assert client.get('/web/api/protected').status_code == 401
 
 
 def test_direct_home_is_locked_out_when_opt_in_or_loopback_bind_is_missing(tmp_path):

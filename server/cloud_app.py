@@ -253,6 +253,12 @@ async def lifespan(app):
 
 app=create_app(runtime['executor'],settings,device_registry=runtime['device_registry'],device_gateway=runtime['device_gateway'],second_brain=runtime['second_brain'],automations=runtime['automations'],runtime=runtime)
 app.add_middleware(LogicalRequestMiddleware)
+app.add_middleware(WorkflowBudgetUiMiddleware);app.add_middleware(ConnectorUiMiddleware);app.add_middleware(VisualizeUiMiddleware);app.add_middleware(OwnerIntelligenceUiMiddleware);app.add_middleware(OwnerEngineeringUiMiddleware);app.add_middleware(OwnerReleaseUiMiddleware);app.add_middleware(PortableIntelligenceUiMiddleware);app.add_middleware(SelfImprovementUiMiddleware);app.add_middleware(CapabilityForgeUiMiddleware)
+# Normalize /web paths for routing, including clients that cached the former
+# /iphone/api redirect. The session gate wraps this middleware so its cookies
+# are applied to the final canonical response and its request context is
+# available to every UI middleware.
+app.add_middleware(CanonicalWebPathMiddleware)
 app.add_middleware(
     PwaSessionMiddleware,
     sessions=runtime['pwa_sessions'],
@@ -265,10 +271,6 @@ app.add_middleware(
     direct_home_bind_host=settings.control_server_host,
     direct_home_allow_insecure=settings.iphone_pwa_allow_insecure,
 )
-app.add_middleware(WorkflowBudgetUiMiddleware);app.add_middleware(ConnectorUiMiddleware);app.add_middleware(VisualizeUiMiddleware);app.add_middleware(OwnerIntelligenceUiMiddleware);app.add_middleware(OwnerEngineeringUiMiddleware);app.add_middleware(OwnerReleaseUiMiddleware);app.add_middleware(PortableIntelligenceUiMiddleware);app.add_middleware(SelfImprovementUiMiddleware);app.add_middleware(CapabilityForgeUiMiddleware)
-# Normalize /web paths before session/auth middleware evaluates them. This is
-# also compatible with clients that cached the former /iphone/api 308 redirect.
-app.add_middleware(CanonicalWebPathMiddleware)
 pwa_runtime=dict(runtime);pwa_runtime['executor']=SessionBoundExecutor(runtime['executor'],continuity=runtime['continuity'],surface='iphone-pwa');pwa_runtime['continuity']=CanonicalConversationProjection(runtime['continuity'])
 app.include_router(approval_router(runtime,pwa_runtime['executor']))
 app.include_router(workspaces_router(runtime,workspace_store))

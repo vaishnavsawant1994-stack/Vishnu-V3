@@ -180,6 +180,15 @@ class PwaSessionMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
+        # Resolve the canonical web alias here as well as in
+        # CanonicalWebPathMiddleware. Some supported ASGI middleware orders
+        # place the session gate outside that path rewriter; in that order a
+        # fresh /web/ launch would skip local session bootstrap, and its first
+        # protected API request would be rejected before cookies were issued.
+        if path == '/web':
+            path = '/iphone/'
+        elif path.startswith('/web/'):
+            path = '/iphone' + path[len('/web'):]
         if not path.startswith('/iphone'):
             return await call_next(request)
 
