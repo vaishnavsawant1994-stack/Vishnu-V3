@@ -13,6 +13,9 @@ $dataRoot = [System.IO.Path]::GetFullPath($DataDirectory)
 $null = New-Item -ItemType Directory -Force -Path $dataRoot
 
 $env:PERSONAL_AI_DATA_DIR = $dataRoot
+# Keep local retrieval embeddings on the installed Ollama model unless the
+# developer explicitly selected another embedding model in their environment.
+if (-not $env:EMBEDDING_MODEL) { $env:EMBEDDING_MODEL = 'nomic-embed-text' }
 $env:CONTROL_SERVER_HOST = '127.0.0.1'
 $env:CONTROL_SERVER_PORT = [string]$Port
 $env:PERSONAL_AI_IPHONE_ALLOW_INSECURE = '1'

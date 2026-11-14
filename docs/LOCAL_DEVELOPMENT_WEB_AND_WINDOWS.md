@@ -4,6 +4,8 @@ Use this workflow to run Vishnu in Chrome and its Windows desktop window against
 
 From the VS Code PowerShell terminal, use `npm.cmd run dev` to start the web runtime and `npm.cmd run desktop` to start the Windows desktop app. (`npm.ps1` may be blocked by the machine's PowerShell policy; `npm.cmd` avoids changing that policy.) Both use the same default isolated development folder. To select another folder, pass the same `-DataDirectory` argument to both npm scripts, for example `npm.cmd run dev -- -DataDirectory 'E:\Vishnu 2.0\dev-data'` and `npm.cmd run desktop -- -DataDirectory 'E:\Vishnu 2.0\dev-data'`. Start the web runtime first if you want Chrome and desktop open at the same time; the desktop reuses that local server.
 
+Both local launchers use Ollama's `nomic-embed-text` for memory retrieval embeddings when `EMBEDDING_MODEL` is unset. An explicit `EMBEDDING_MODEL` environment value is preserved. This is separate from the chat model setting and keeps local retrieval from accidentally requesting a cloud-only embedding model.
+
 ## Optional Direct Home mode
 
 To skip welcome, owner setup, sign-in, passkey, device approval, and recovery screens for local UI development, explicitly enable the shortcut in the same PowerShell window before starting the web or desktop launcher:
