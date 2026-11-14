@@ -11,14 +11,15 @@ try{
  await page.addStyleTag({content:styles});
  await page.addScriptTag({content:`
   const workspace={id:'ws-1',name:'Main Vishnu',description:'Local product work',workspace_type:'development',status:'active'};
-  const projects=[{project:{id:'project-1',name:'Vishnu Core',description:'Core product',status:'active',files:[{id:'file-1',name:'architecture.md',media_type:'text/markdown'}]}},{project:{id:'project-2',name:'Vishnu Labs',goal:'Experiments',status:'paused',files:[]}}];
-  window.calls=[];
+ const projects=[{project:{id:'project-1',name:'Vishnu Core',description:'Core product',status:'active',tasks:[{id:'task-1',title:'Ship local build',status:'in_progress',due_date:'2026-12-01'}],files:[{id:'file-1',title:'architecture.md',kind:'document',media_type:'text/markdown'}]}},{project:{id:'project-2',name:'Vishnu Labs',goal:'Experiments',status:'paused',tasks:[],files:[]}}];
+  window.calls=[];window.savedViews=[];
   window.openModule=async name=>window.calls.push(['module',name]);
   window.openProject=async (id,tab)=>window.calls.push(['project',id,tab]);
   window.vishnuChatBridge={showToast:message=>window.calls.push(['toast',message]),api:async(path,options={})=>{
    if(path.startsWith('/workspaces?'))return {workspaces:[workspace],counts:{all:1,active:1,pinned:0,archived:0,types:{development:1}}};
    if(path==='/workspaces/ws-1/open')return {workspace,projects};
-   if(path==='/workspaces/ws-1/studio/views')return {views:[]};
+   if(path==='/workspaces/ws-1/studio/views'&&options.method==='PUT'){const view=JSON.parse(options.body);window.savedViews=[...window.savedViews.filter(item=>item.name!==view.name),{...view,id:'view-'+view.name}];return {view}};
+   if(path==='/workspaces/ws-1/studio/views')return {views:window.savedViews};
    if(path==='/activities?category=project&limit=200')return {activities:[{id:'a1',action:'Project updated',created_at:'now',payload:{project_id:'project-1',project_name:'Vishnu Core'}},{id:'a2',action:'Other project',created_at:'now',payload:{project_id:'unlinked',project_name:'Other'}}]};
    if(path==='/projects/project-1')return {project:projects[0].project};
    if(path==='/projects/project-2')return {project:projects[1].project};
@@ -29,6 +30,19 @@ try{
  await page.locator('[data-workspace-open="ws-1"]').click();
  await page.getByRole('heading',{name:'Main Vishnu'}).waitFor();
  assert.equal(await page.locator('[data-workspace-ask] input').isEnabled(),true,'Overview question input is enabled');
+ await page.getByText('Ship local build').waitFor();
+ await page.getByText('architecture.md').waitFor();
+ await page.locator('.ws-tabs [data-workspace-studio]').click();
+ page.once('dialog',dialog=>dialog.accept('Roadmap'));
+ await page.locator('[data-studio-new-view]').click();
+ await page.locator('[data-studio-layout]').selectOption('Roadmap');
+ await page.locator('[data-studio-add]').click();
+ await page.locator('[data-studio-save]').click();
+ await page.waitForFunction(()=>window.calls.some(call=>call[0]==='toast'&&call[1]==='Studio view “Roadmap” saved to this Workspace.'));
+ assert.equal(await page.evaluate(()=>window.savedViews[0]?.name),'Roadmap','named Studio view persists through canonical API');
+ await page.locator('[data-workspace-overview]').click();
+ await page.locator('[data-workspace-open-plan="project-1"]').click();
+ assert.deepEqual(await page.evaluate(()=>window.calls.slice(-2)),[['module','projects'],['project','project-1','plan']]);
  await page.locator('[data-workspace-3d]').click();
  assert.equal(await page.locator('.ws-spatial-project').count(),2,'spatial view renders actual linked Projects');
  await page.locator('[data-spatial-rotate]').click();
