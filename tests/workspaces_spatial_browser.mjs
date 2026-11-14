@@ -4,12 +4,15 @@ import { chromium } from 'playwright';
 
 const script=await readFile(new URL('../pwa/workspaces-ui.js',import.meta.url),'utf8');
 const styles=await readFile(new URL('../pwa/workspaces-ui.css',import.meta.url),'utf8');
+const hostHtml=await readFile(new URL('../pwa/index.html',import.meta.url),'utf8');
+const hostStyles=[...hostHtml.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(match=>match[1]);
 const chatScript=await readFile(new URL('../pwa/p202d-workspace-conversation.js',import.meta.url),'utf8');
 const chatStyles=await readFile(new URL('../pwa/p202d-workspace-conversation.css',import.meta.url),'utf8');
 const browser=await chromium.launch({headless:true});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}});
- await page.setContent('<!doctype html><html><head></head><body><h1 id="moduleTitle"></h1><p id="moduleText"></p><div id="moduleBody"></div></body></html>');
+ await page.setContent('<!doctype html><html><head></head><body class="focused-module"><section id="modulePanel" class="module-panel open" data-surface="labs"><div class="module-head"></div><div id="moduleBody" class="module-body"></div></section><h1 id="moduleTitle"></h1><p id="moduleText"></p></body></html>');
+ for(const css of hostStyles)await page.addStyleTag({content:css});
  await page.addStyleTag({content:styles});
  await page.addScriptTag({content:`
   const workspace={id:'ws-1',name:'Main Vishnu',description:'Local product work',workspace_type:'development',status:'active'};
@@ -37,6 +40,19 @@ try{
  await page.addStyleTag({content:chatStyles});
  await page.addScriptTag({content:script});
  await page.evaluate(()=>window.vishnuRenderWorkspaces());
+ const panel=page.locator('#modulePanel');
+ assert.equal(await panel.evaluate(el=>getComputedStyle(el).transform),'none','canonical Workspace surface clears the focused-module centering transform');
+ assert.equal((await panel.boundingBox()).x,0,'canonical Workspace panel starts at the viewport edge');
+ await page.locator('[data-workspace-new]').click();
+ const createName=page.locator('[data-workspace-form] [name="name"]');
+ await createName.waitFor({state:'visible'});
+ const nameBounds=await createName.boundingBox();
+ assert.ok(nameBounds.x>=0&&nameBounds.x+nameBounds.width<=1440,'Workspace name field remains inside the desktop viewport');
+ await page.setViewportSize({width:390,height:844});
+ const mobileNameBounds=await createName.boundingBox();
+ assert.ok(mobileNameBounds.x>=0&&mobileNameBounds.x+mobileNameBounds.width<=390,'Workspace name field remains inside the mobile viewport');
+ await page.setViewportSize({width:1440,height:1000});
+ await page.locator('.ws-sidebar [data-ws-nav="labs"]').click();
  await page.locator('[data-workspace-open="ws-1"]').click();
  await page.getByRole('heading',{name:'Main Vishnu'}).waitFor();
  assert.equal(await page.locator('[data-workspace-ask] input').isEnabled(),true,'Overview question input is enabled');

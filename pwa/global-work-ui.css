@@ -1,0 +1,15 @@
+.global-work-page{max-width:1180px;margin:0 auto;padding:clamp(20px,4vw,42px)}
+.global-work-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:24px}
+.global-work-header h1{margin:0;font-size:clamp(24px,3vw,34px)}
+.global-work-header p,.global-work-order p,.global-work-authority{color:var(--text-muted,#9aabba);line-height:1.55}
+.global-work-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.global-work-stat{display:grid;gap:5px;padding:15px;border:1px solid var(--border,#244054);border-radius:12px;background:var(--surface,#07131e)}
+.global-work-stat strong{font-size:24px}.global-work-stat span{color:var(--text-muted,#9aabba);font-size:12px}
+.global-work-living{padding:12px 15px;border-left:3px solid var(--accent,#32b8f4);background:rgba(32,184,255,.07);line-height:1.5}
+.global-work-list{display:grid;gap:10px;margin-top:18px}
+.global-work-order{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px;border:1px solid var(--border,#244054);border-radius:12px;background:var(--surface,#07131e)}
+.global-work-order-copy{min-width:0}.global-work-order h2{margin:8px 0 4px;font-size:16px}.global-work-order p{margin:0 0 8px;overflow-wrap:anywhere}.global-work-order small{color:var(--text-muted,#9aabba)}
+.global-work-status{display:inline-flex;padding:4px 8px;border:1px solid rgba(103,160,194,.35);border-radius:999px;color:#c7d9e8;font-size:11px}
+.global-work-status.active{color:#8be0ff;border-color:rgba(50,184,244,.48)}.global-work-status.attention{color:#ffd18a;border-color:rgba(255,184,77,.48)}.global-work-status.complete{color:#9de6bd;border-color:rgba(88,210,142,.4)}
+.global-work-authority{margin-top:20px;font-size:12px}
+@media(max-width:700px){.global-work-page{padding:20px 14px}.global-work-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.global-work-order{align-items:stretch;flex-direction:column}.global-work-order .ui-button{min-height:44px}.global-work-header .ui-button{min-height:44px}}

@@ -818,6 +818,14 @@ def iphone_pwa_router(runtime, settings, *, include_legacy_runtime_routes: bool 
     def workspaces_ui_styles():
         return Response((web_dir / 'workspaces-ui.css').read_text(encoding='utf-8'), media_type='text/css', headers={'Cache-Control': 'no-cache'})
 
+    @router.get('/global-work-ui.js', include_in_schema=False)
+    def global_work_ui_script():
+        return Response((web_dir / 'global-work-ui.js').read_text(encoding='utf-8'), media_type='application/javascript', headers={'Cache-Control': 'no-cache'})
+
+    @router.get('/global-work-ui.css', include_in_schema=False)
+    def global_work_ui_styles():
+        return Response((web_dir / 'global-work-ui.css').read_text(encoding='utf-8'), media_type='text/css', headers={'Cache-Control': 'no-cache'})
+
     @router.get('/p202d-workspace-conversation.js', include_in_schema=False)
     def p202d_workspace_script():
         return Response((web_dir / 'p202d-workspace-conversation.js').read_text(encoding='utf-8'),

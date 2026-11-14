@@ -112,3 +112,23 @@ def test_global_work_awareness_has_valid_javascript_syntax():
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_live_work_route_is_distinct_from_workflows_and_uses_read_only_overview():
+    index = _read(ROOT / "pwa" / "index.html")
+    runtime = _read(ROOT / "pwa" / "global-work-ui.js")
+    sw = _read(SERVICE_WORKER)
+
+    assert '<span>Live work</span></button>' in index
+    live_button = next(line for line in index.splitlines() if '<span>Live work</span></button>' in line)
+    assert 'data-app-module="work"' in live_button
+    assert '<span>Workflows</span></button>' in index
+    assert 'data-app-module="workflows"' in next(line for line in index.splitlines() if '<span>Workflows</span></button>' in line)
+    assert "work:['Live work'" in index
+    assert "else if(name==='work')await window.vishnuGlobalWork?.load()" in index
+    assert "'Work':'work'" in index and "Work:'work'" in index
+    assert "api('/work/summary')" in runtime
+    assert "openProject(projectId, 'live')" in runtime
+    assert "method:'POST'" not in runtime
+    assert "'/iphone/global-work-ui.js'" in sw
+    assert "'/iphone/global-work-ui.css'" in sw

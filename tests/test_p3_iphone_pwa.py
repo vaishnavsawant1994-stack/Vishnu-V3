@@ -245,6 +245,8 @@ def test_first_run_browser_adapter_is_served_by_the_existing_pwa(tmp_path):
         ('/iphone/p2-home.js', '__vishnuP201'),
         ('/iphone/p2-home.css', 'p2-home-ready'),
         ('/iphone/global-search.js', 'globalSearch'),
+        ('/iphone/global-work-ui.js', 'vishnuGlobalWork'),
+        ('/iphone/global-work-ui.css', 'global-work-page'),
         ('/iphone/global-search.css', 'global-search'),
         ('/iphone/command-center.js', 'vishnuOpenCommandCenter'),
         ('/iphone/command-center.css', 'cc-page-mode'),
