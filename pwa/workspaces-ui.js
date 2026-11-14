@@ -163,7 +163,7 @@
     if(target.matches('[data-studio-projects]')||target.matches('[data-studio-work]')){state.route='overview';render();root.querySelector('.ws-projects-block')?.scrollIntoView({behavior:'smooth',block:'start'});return}
     if(target.matches('[data-studio-more]')){state.route='settings';renderSettings();return}
     if(target.matches('[data-workspace-refresh-agents]')){await openAgents();return}
-    if(target.matches('[data-ws-open-agents]')){document.body.classList.remove('workspace-canonical-mode');await window.openModule('agents');return}
+    if(target.matches('[data-ws-open-agents]')){document.body.classList.remove('workspace-canonical-mode');if(typeof window.vishnuHistoryBridge?.navigate==='function')await window.vishnuHistoryBridge.navigate('agents');else location.assign('/iphone/agents.html');return}
     if(target.matches('[data-studio-add]')){const canvas=root.querySelector('[data-studio-canvas]');canvas.insertAdjacentHTML('beforeend',`<article class="ws-studio-panel" draggable="true"><header>◇ Workspace overview<button data-studio-remove="${canvas.querySelectorAll('.ws-studio-panel').length}" aria-label="Remove panel">×</button></header><p>Workspace profile and actual linked-resource status.</p></article>`);return}
     if(target.matches('[data-studio-new-view]')){const name=String(window.prompt('Name this Workspace Studio view')||'').trim();if(!name)return;if(name.length>80){window.vishnuChatBridge.showToast('Studio view names must be 80 characters or fewer.');return}state.viewName=name;if(!state.views.some(view=>view.name===name))state.views.push({name,layout:{version:1,panels:[]}});renderStudio();return}
     if(target.matches('[data-studio-remove]')){target.closest('.ws-studio-panel')?.remove();return}

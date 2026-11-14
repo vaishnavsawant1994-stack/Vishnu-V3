@@ -453,7 +453,14 @@
       return;
     }
     if(action.startsWith('external:')){
-      hide();bridge()?.openModule?.(action.slice(9)==='work'?'projects':action.slice(9));return;
+      const destination=action.slice(9)==='work'?'projects':action.slice(9);
+      hide();
+      if(destination==='agents'){
+        if(typeof window.vishnuHistoryBridge?.navigate==='function')await window.vishnuHistoryBridge.navigate('agents');
+        else location.assign('/iphone/agents.html');
+        return;
+      }
+      bridge()?.openModule?.(destination);return;
     }
     if(action.startsWith('open:')){state.command=false;return openWorkspace(action.slice(5));}
     if(action.startsWith('project:')){

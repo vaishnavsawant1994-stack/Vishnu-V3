@@ -24,6 +24,7 @@ try{
      files:[{id:'file-1',title:'Implementation plan.md',kind:'text/markdown'}]}
    };
    window.openProject=(id,section)=>{window.osFixture.openedProject={id,section};};
+   window.vishnuHistoryBridge={navigate(name){window.osFixture.destination=name;}};
    window.vishnuChatBridge={
     openModule(name){window.osFixture.destination=name;},
     setDraft(value){window.osFixture.draft=value;},
@@ -96,6 +97,10 @@ try{
   await page.locator('#vishnuOs1620 [data-vos="agents"]').click();
   await page.locator('#vishnuOs1620').getByText('coding', {exact:true}).waitFor();
   await page.locator('#vishnuOs1620').getByText('work-1').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="external:agents"]').click();
+  assert.equal(await page.evaluate(()=>window.osFixture.destination),'agents');
+  await page.evaluate(()=>window.vishnuOsWorkspaces.openWorkspace('space-1','overview'));
+  await page.locator('#vishnuOs1620').getByText('Patient CRM').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="files"]').click();
   await page.locator('#vishnuOs1620').getByText('Implementation plan.md').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="file-project:project-1"]').click();
