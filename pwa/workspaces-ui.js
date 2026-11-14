@@ -29,7 +29,9 @@
   function renderLibrary() {
     const rows = state.rows.filter(row => {
       const q = state.query.trim().toLowerCase();
-      return (!q || `${row.name} ${row.description}`.toLowerCase().includes(q)) && (state.filter==='all' || state.filter==='pinned' && row.is_pinned || row.workspace_type===state.filter);
+      const statusMatches = state.filter==='archived' ? row.status==='archived' : row.status!=='archived';
+      const typeMatches = state.filter==='all' || state.filter==='archived' || (state.filter==='pinned' && row.is_pinned) || row.workspace_type===state.filter;
+      return statusMatches && typeMatches && (!q || `${row.name} ${row.description}`.toLowerCase().includes(q));
     });
     const pinned = rows.filter(row=>row.is_pinned), all = rows.filter(row=>!row.is_pinned);
     const filters = [['all','All'],['pinned','Pinned'],['personal','Personal'],['business','Business'],['development','Development'],['research','Research'],['archived','Archived']];
