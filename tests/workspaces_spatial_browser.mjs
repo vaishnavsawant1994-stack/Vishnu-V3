@@ -4,6 +4,8 @@ import { chromium } from 'playwright';
 
 const script=await readFile(new URL('../pwa/workspaces-ui.js',import.meta.url),'utf8');
 const styles=await readFile(new URL('../pwa/workspaces-ui.css',import.meta.url),'utf8');
+const chatScript=await readFile(new URL('../pwa/p202d-workspace-conversation.js',import.meta.url),'utf8');
+const chatStyles=await readFile(new URL('../pwa/p202d-workspace-conversation.css',import.meta.url),'utf8');
 const browser=await chromium.launch({headless:true});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}});
@@ -12,7 +14,8 @@ try{
  await page.addScriptTag({content:`
   const workspace={id:'ws-1',name:'Main Vishnu',description:'Local product work',workspace_type:'development',status:'active'};
  const projects=[{project:{id:'project-1',name:'Vishnu Core',description:'Core product',status:'active',tasks:[{id:'task-1',title:'Ship local build',status:'in_progress',due_date:'2026-12-01'}],files:[{id:'file-1',title:'architecture.md',kind:'document',media_type:'text/markdown'}]}},{project:{id:'project-2',name:'Vishnu Labs',goal:'Experiments',status:'paused',tasks:[],files:[]}}];
-  window.calls=[];window.savedViews=[];
+  window.calls=[];window.savedViews=[];window.conversations=[];window.sentTurns=[];
+  let requestNumber=0;Object.defineProperty(window.crypto,'randomUUID',{value:()=>'browser-test-'+(++requestNumber)});
   window.openModule=async name=>window.calls.push(['module',name]);
   window.openProject=async (id,tab)=>window.calls.push(['project',id,tab]);
   window.vishnuChatBridge={showToast:message=>window.calls.push(['toast',message]),api:async(path,options={})=>{
@@ -20,11 +23,18 @@ try{
    if(path==='/workspaces/ws-1/open')return {workspace,projects};
    if(path==='/workspaces/ws-1/studio/views'&&options.method==='PUT'){const view=JSON.parse(options.body);window.savedViews=[...window.savedViews.filter(item=>item.name!==view.name),{...view,id:'view-'+view.name}];return {view}};
    if(path==='/workspaces/ws-1/studio/views')return {views:window.savedViews};
+   if(path==='/workspaces/ws-1/summary')return {workspace,projects:projects.map(({project})=>({id:project.id,name:project.name,status:project.status,task_count:project.tasks.length,done_count:0})),counts:{projects:2,active_tasks:1,files:1}};
+   if(path.startsWith('/workspaces/ws-1/conversations?'))return {workspace_id:workspace.id,conversations:window.conversations};
+   if(path==='/workspaces/ws-1/conversations'&&options.method==='POST'){const conversation={id:'chat-1',title:'Workspace chat',context:{workspace_id:workspace.id,conversation_kind:'workspace'}};window.conversations=[conversation];return {conversation}};
+   if(path==='/workspaces/ws-1/conversations/chat-1')return {conversation:window.conversations[0],events:window.chatEvents||[]};
+   if(path==='/voice/turn'&&options.method==='POST'){const turn=JSON.parse(options.body);window.sentTurns.push(turn);window.chatEvents=[{kind:'user_message',payload:{text:'Owner request: '+turn.transcript},created_at:'2026-11-14T00:00:00Z'},{kind:'assistant_message',payload:{text:'Verified Workspace response'},created_at:'2026-11-14T00:00:01Z'}];return {status:'completed',conversation_id:turn.conversation_id,reply:'Verified Workspace response'}};
    if(path==='/activities?category=project&limit=200')return {activities:[{id:'a1',action:'Project updated',created_at:'now',payload:{project_id:'project-1',project_name:'Vishnu Core'}},{id:'a2',action:'Other project',created_at:'now',payload:{project_id:'unlinked',project_name:'Other'}}]};
    if(path==='/projects/project-1')return {project:projects[0].project};
    if(path==='/projects/project-2')return {project:projects[1].project};
    throw Error('Unexpected API request '+path);
   }};`});
+ await page.addScriptTag({content:chatScript});
+ await page.addStyleTag({content:chatStyles});
  await page.addScriptTag({content:script});
  await page.evaluate(()=>window.vishnuRenderWorkspaces());
  await page.locator('[data-workspace-open="ws-1"]').click();
@@ -32,6 +42,14 @@ try{
  assert.equal(await page.locator('[data-workspace-ask] input').isEnabled(),true,'Overview question input is enabled');
  await page.getByText('Ship local build').waitFor();
  await page.getByText('architecture.md').waitFor();
+ await page.locator('[data-workspace-ask] input').fill('Summarize the linked Project status');
+ await page.locator('[data-workspace-ask] button[type="submit"]').click();
+ await page.getByText('Verified Workspace response').waitFor({timeout:3000}).catch(async error=>{console.error(await page.locator('#moduleBody').innerText(),await page.evaluate(()=>({calls:window.calls,turns:window.sentTurns})));throw error});
+ assert.equal(await page.evaluate(()=>window.sentTurns.length),1,'Overview question reaches the Workspace conversation transport');
+ assert.equal(await page.evaluate(()=>window.sentTurns[0].workspace_id),'ws-1','Workspace chat preserves verified scope');
+ assert.equal(await page.evaluate(()=>window.sentTurns[0].transcript),'Summarize the linked Project status');
+ await page.locator('.ws-sidebar [data-ws-nav="labs"]').click();
+ await page.locator('[data-workspace-open="ws-1"]').click();
  await page.locator('.ws-tabs [data-workspace-studio]').click();
  page.once('dialog',dialog=>dialog.accept('Roadmap'));
  await page.locator('[data-studio-new-view]').click();
