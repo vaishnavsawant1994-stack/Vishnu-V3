@@ -29,7 +29,7 @@ try{
    if(path==='/workspaces/ws-1/conversations/chat-1')return {conversation:window.conversations[0],events:window.chatEvents||[]};
    if(path==='/voice/turn'&&options.method==='POST'){const turn=JSON.parse(options.body);window.sentTurns.push(turn);window.chatEvents=[{kind:'user_message',payload:{text:'Owner request: '+turn.transcript},created_at:'2026-11-14T00:00:00Z'},{kind:'assistant_message',payload:{text:'Verified Workspace response'},created_at:'2026-11-14T00:00:01Z'}];return {status:'completed',conversation_id:turn.conversation_id,reply:'Verified Workspace response'}};
    if(path==='/activities?category=project&limit=200')return {activities:[{id:'a1',action:'Project updated',created_at:'now',payload:{project_id:'project-1',project_name:'Vishnu Core'}},{id:'a2',action:'Other project',created_at:'now',payload:{project_id:'unlinked',project_name:'Other'}}]};
-   if(path==='/projects/project-1')return {project:projects[0].project};
+   if(path==='/projects/project-1')return {project:{...projects[0].project,files:window.hideWorkspaceFiles?[]:projects[0].project.files}};
    if(path==='/projects/project-2')return {project:projects[1].project};
    throw Error('Unexpected API request '+path);
   }};`});
@@ -69,6 +69,13 @@ try{
  assert.deepEqual(await page.evaluate(()=>window.calls.slice(-2)),[['module','projects'],['project','project-1','overview']]);
  await page.locator('[data-workspace-assets]').click();
  await page.getByText('architecture.md').waitFor({timeout:3000}).catch(async error=>{console.error(await page.locator('#moduleBody').innerText(),await page.evaluate(()=>window.calls));throw error});
+ await page.locator('[data-workspace-open-files="project-1"]').click();
+ assert.deepEqual(await page.evaluate(()=>window.calls.slice(-2)),[['module','projects'],['project','project-1','files']]);
+ await page.locator('.ws-tabs [data-workspace-overview]').click();
+ await page.evaluate(()=>window.hideWorkspaceFiles=true);
+ await page.locator('[data-workspace-assets]').click();
+ await page.getByRole('button',{name:'Manage Vishnu Core files'}).waitFor();
+ await page.getByRole('button',{name:'Manage Vishnu Labs files'}).waitFor();
  await page.locator('[data-workspace-open-files="project-1"]').click();
  assert.deepEqual(await page.evaluate(()=>window.calls.slice(-2)),[['module','projects'],['project','project-1','files']]);
  await page.locator('[data-workspace-activity]').click();
