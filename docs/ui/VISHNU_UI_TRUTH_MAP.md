@@ -122,7 +122,7 @@ The PWA is the broadest owner product:
 - Account: Owner controls, Settings, Trusted devices, System status
 - Injected advanced/product entries: Agents and Our Products
 
-A P1 navigation ambiguity remains: **Live work** and **Workflows** currently resolve through the same `workflows` module key and need executable interaction verification before either label is removed or rewired.
+**Live work** and **Workflows** have distinct navigation keys and loaders in the current PWA: `work` opens canonical WorkOrders, while `workflows` opens governed reusable workflow definitions and runs. A browser regression check now clicks both visible entries and confirms their separate rendered routes.
 
 ### Android
 
@@ -262,8 +262,7 @@ Infrastructure that should remain internal includes migration engines, key/encry
 1. Implement **ONB-005 Data Placement Policy** using the existing canonical data-policy authority; do not invent a parallel preference store.
 2. Implement **ONB-008 Setup Review & Completion** as the final first-run summary/commit step.
 3. Implement **DAT-002 Connected Storage Provider Detail** only against the canonical provider/storage-fabric authority, including health, consent and movement evidence.
-4. Resolve the PWA **Live work / Workflows** duplicate-module navigation ambiguity after executable interaction verification.
-5. Qualify the new PWA **SET-005 Accessibility** controls with full keyboard, screen-reader, visual-contrast and platform acceptance; retain the existing Desktop preferences.
+4. Qualify the new PWA **SET-005 Accessibility** controls with full keyboard, screen-reader, visual-contrast and platform acceptance; retain the existing Desktop preferences.
 
 ### P2/P3
 

@@ -26,9 +26,9 @@ Rule: do not delete any candidate until imports/instantiation, routes/deep links
 
 The high-value screens inspected have real runtime/API owners. No canonical screen was proven to be a visual shell with no product authority.
 
-## Disconnection candidate: PWA Live work / Workflows
+## PWA Live work / Workflows — distinct routes verified
 
-Two visible navigation labels currently map to the same `workflows` module identifier. This can cause either a duplicate destination or incorrect user mental model. It is classified as **navigation ambiguity**, not DISCONNECTED, until a browser interaction test records each click's rendered view and API requests.
+The current PWA maps **Live work** to the `work` module and canonical WorkOrder loader, and **Workflows** to the `workflows` module and workflow-definition/run loader. `tests/pwa_navigation_routes.mjs` exercises the actual sidebar buttons and `openModule` function in a browser and verifies their distinct rendered destinations. This prior disconnection candidate is resolved in the current source.
 
 ## Required verification to close this report
 
