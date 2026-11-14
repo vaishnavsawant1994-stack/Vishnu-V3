@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 const sourceUrl=new URL('./visualize_workspace_browser.mjs',import.meta.url);
 const generatedUrl=new URL('./.visualize_workspace_browser.generated.mjs',import.meta.url);
-let source=await readFile(sourceUrl,'utf8');
+let source=(await readFile(sourceUrl,'utf8')).replace(/\r\n/g,'\n');
 
 const injectBefore=`  await page.addStyleTag({path:'pwa/visualize-workspace.css'});\n  await page.addScriptTag({path:'pwa/visualize-workspace.js'});`;
 const injectAfter=`  await page.addStyleTag({path:'pwa/visualize-workspace.css'});\n  await page.addStyleTag({path:'pwa/visualize-sources.css'});\n  await page.addStyleTag({path:'pwa/visualize-advanced.css'});\n  await page.addScriptTag({path:'pwa/visualize-workspace.js'});\n  await page.addScriptTag({path:'pwa/visualize-sources.js'});\n  await page.addScriptTag({path:'pwa/visualize-advanced.js'});`;
