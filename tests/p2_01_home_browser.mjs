@@ -12,6 +12,9 @@ const conversations=[{id:'existing',title:'Saved owner conversation',preview:'Pr
 let active={conversation:{id:'existing',title:'Saved owner conversation'},events:[]};
 let workUnavailable=false,created=0;
 const project={id:'project-1',name:'Owner workspace',updated_at:new Date().toISOString(),tasks:[],files:[],activity:[]};
+const workflow={id:'workflow-1',title:'Daily review',description:'Summarize today’s owner tasks.',enabled:true,paused:false,trigger:{type:'manual',scope:'Today'},steps:[{kind:'prompt',prompt:'Summarize today’s owner tasks.'}],policy:{approval_threshold:'read_only'}};
+const pausedWorkflow={id:'workflow-paused',title:'Paused review',description:'Paused workflow fixture.',enabled:false,paused:true,trigger:{type:'manual'},steps:[{kind:'prompt',prompt:'Do not run while paused.'}]};
+let workflowRuns=[],workflowRunRequest=null;
 const memory={id:'memory-1',subject:'Project memory',content:'The project review is scheduled for Friday.',type:'fact',source:'owner note',confidence:.9,sensitivity:'normal',created_at:new Date().toISOString(),updated_at:new Date().toISOString(),metadata:{collection_id:'collection-1'}};
 const candidate={id:'candidate-1',candidate:{subject:'Review date',content:'The project review is scheduled for Friday.',type:'fact',source:'conversation'},source:'conversation',source_label:'Saved owner conversation',created_at:new Date().toISOString()};
 let memorySettings={enabled:true,memory_enabled:true,sources:{chats:true,projects:false,files:false},capabilities:{chats:true,projects:true,files:true},excluded_conversation_ids:[],retention:'1_year'};
@@ -61,6 +64,8 @@ try {
   else if(path==='/work/attention')data={authority:'read_only_projection',counts:{total:1,approval:1},items:[
    {id:'attention1',kind:'approval_required',title:'Review owner decision',authority:'approval_manager'}
   ]};
+  else if(path==='/workflows/workflow-1/run'&&method==='POST'){workflowRunRequest=request.postDataJSON();workflowRuns=[{id:'workflow-run-1',workflow_id:workflow.id,workflow_title:workflow.title,status:'queued',updated_at:new Date().toISOString()}];data={workflow_id:workflow.id,run_id:'workflow-run-1',status:'queued'};}
+  else if(path==='/workflows')data={workflows:[workflow,pausedWorkflow],runs:workflowRuns};
   else if(path==='/conversations'&&method==='POST'){created++;active={conversation:{id:'new-'+created,title:'New conversation'},events:[]};data=active;}
   else if(path==='/conversations')data={conversations};
   else if(path.startsWith('/conversations/'))data=active;
@@ -153,6 +158,18 @@ try {
  await (await collectionPrompt).accept('Vishnu project notes');
  await collectionClick;
  assert.equal(collections.some(item=>item.title==='Vishnu project notes'),true,'collection creation reaches the Knowledge API');
+ await page.evaluate(()=>window.openModule('home'));
+ await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
+
+ await page.evaluate(()=>window.openModule('workflows'));
+ await page.locator('#moduleBody .rp-page[data-rp-page="workflows"]').waitFor();
+ await page.getByRole('button',{name:'Run now',exact:true}).click();
+ await page.getByText(/Queued/).waitFor();
+ assert.equal(workflowRunRequest?.context?.surface,'ios-pwa','Run now submits the live workflow context');
+ assert.ok(workflowRunRequest?.idempotency_key?.length>=16,'Run now supplies the API’s required idempotency key');
+ await page.getByRole('button',{name:'Paused',exact:true}).click();
+ await page.locator('[data-rp-workflow="workflow-paused"]').click();
+ assert.equal(await page.getByRole('button',{name:'Run now',exact:true}).isDisabled(),true,'paused workflows cannot be launched from the UI');
  await page.evaluate(()=>window.openModule('home'));
  await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
 
