@@ -162,17 +162,19 @@ The Swift companion has create/join/restore onboarding, passkey/session/recovery
 
 ## 6. Six formerly missing concepts now source-present but PARTIAL
 
+All six concepts below now have a source implementation. Their previous "missing" descriptions are preserved in the audit history, but they are no longer current gaps. See [`MISSING_SCREEN_REPORT.md`](MISSING_SCREEN_REPORT.md) for implementation evidence and remaining acceptance criteria.
+
 ### P1
 
-1. **ONB-005 — Data Placement Policy** — first-run does not clearly ask the owner to choose among `device_only`, `progress_only`, `sync_everywhere`, and `on_demand`, even though those policies exist in the product architecture.
-2. **ONB-008 — Setup Review & Completion** — first-run lacks a coherent final review of identity, first trusted device, selected data policy, recovery and active AI provider/model before entering Home.
-3. **DAT-002 — Connected Storage Provider Detail** — storage/provider capability and health exist behind the product, but there is no complete owner surface proving destination, health, consent, transfer state and safe failure behavior.
+1. **ONB-005 — Data Placement Policy** — PWA and Desktop first-run expose the four canonical policies and persist them through the Data Plane. Native parity and interruption/restart qualification remain open.
+2. **ONB-008 — Setup Review & Completion** — PWA and Desktop first-run review owner, device, security/recovery, data placement, privacy and AI choices before completion. Native parity and rendered behavior/accessibility qualification remain open.
+3. **DAT-002 — Connected Storage Provider Detail** — the owner-gated PWA detail is backed by the canonical Data Plane and omits credentials. Health/consent/transfers and movement remain separately governed; complete lifecycle and platform qualification remain open.
 
 ### P2/P3
 
-4. **SEN-002 — Sensorium Status & Providers** — Sensorium privacy/permissions exist, but a normal owner lacks one coherent advanced provider/status/evidence view that does not expose ADB/simctl internals.
-5. **SYS-003 — Updates & Release** — release/update infrastructure exists without one normal owner surface for current version, update availability, release notes, verification, install/restart state and failure recovery.
-6. **SYS-004 — About / Version / Notices** — version, proprietary-license posture and third-party notices need a discoverable owner page.
+4. **SEN-002 — Sensorium Status & Providers** — an advanced PWA status/evidence projection exists. Live availability and physical-device qualification are explicitly unverified; no low-level execution controls are exposed.
+5. **SYS-003 — Updates & Release** — a PWA owner surface reports installed version and governed release availability. A signed in-app updater is not connected, so installation remains platform managed.
+6. **SYS-004 — About / Version / Notices** — PWA owner surfaces expose product/build identity, notices and links. Cross-platform placement and visual/accessibility acceptance remain open.
 
 ### Accessibility correction
 
@@ -192,7 +194,7 @@ The Swift companion has create/join/restore onboarding, passkey/session/recovery
 
 ## 8. Backend without adequate owner UI
 
-See [`BACKEND_WITHOUT_UI.md`](BACKEND_WITHOUT_UI.md). Highest-value gaps are first-run data placement, storage-provider detail/health/movement, consolidated session/sign-in management, self-update/release UI, advanced Sensorium provider status, recovery/lost-device guidance and cross-platform accessibility organization.
+See [`BACKEND_WITHOUT_UI.md`](BACKEND_WITHOUT_UI.md). Remaining owner-facing work centers on qualifying current PWA/Desktop implementations, closing native parity where intended, completing the governed storage lifecycle, consolidating session/recovery guidance, and adding controls only where a real safe authority exists.
 
 Low-level registries, migrations, crypto envelopes, SQLite connection logic, conflict resolution, lease internals, event buses and transport primitives correctly remain internal.
 
@@ -259,18 +261,15 @@ Infrastructure that should remain internal includes migration engines, key/encry
 
 ### P0/P1
 
-1. Implement **ONB-005 Data Placement Policy** using the existing canonical data-policy authority; do not invent a parallel preference store.
-2. Implement **ONB-008 Setup Review & Completion** as the final first-run summary/commit step.
-3. Implement **DAT-002 Connected Storage Provider Detail** only against the canonical provider/storage-fabric authority, including health, consent and movement evidence.
-4. Qualify the new PWA **SET-005 Accessibility** controls with full keyboard, screen-reader, visual-contrast and platform acceptance; retain the existing Desktop preferences.
+1. Qualify **ONB-005 Data Placement Policy** and **ONB-008 Setup Review & Completion** across interruption/restart, accessibility, and intended native surfaces; retain the canonical Data Plane authority.
+2. Complete **DAT-002 Connected Storage Provider Detail** lifecycle transparency against the canonical provider/storage-fabric authority, including health, consent and governed movement evidence.
+3. Qualify **SET-005 Accessibility** with keyboard, screen-reader, visual-contrast and platform acceptance; retain Desktop preferences.
 
 ### P2/P3
 
-6. Add Sensorium provider/status evidence UI without exposing raw ADB/simctl execution.
-7. Add Updates & Release.
-8. Add About / Version / Notices.
-9. Continue native parity only where the native OS boundary requires it.
-10. Run exact-SHA visual, responsive, keyboard, screen-reader and behavioral acceptance before promoting any screen to COMPLETE.
+4. Complete qualification and owner guidance for Sensorium evidence, release/update status, and About/notices without inventing unavailable authorities.
+5. Consolidate session, recovery, device lifecycle and security history around the existing authorities.
+6. Run exact-SHA visual, responsive, keyboard, screen-reader and behavioral acceptance before promoting any screen to COMPLETE.
 
 ## 16. Companion documents
 
