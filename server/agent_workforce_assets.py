@@ -59,6 +59,14 @@ def agent_workforce_assets_router(settings) -> APIRouter:
     def products_distribution_script():
         return Response(read("our-products-distribution.js"), media_type="application/javascript", headers={"Cache-Control": "no-cache"})
 
+    @router.get("/our-products-composer.css", include_in_schema=False)
+    def products_composer_styles():
+        return Response(read("our-products-composer.css"), media_type="text/css", headers={"Cache-Control": "no-cache"})
+
+    @router.get("/our-products-composer.js", include_in_schema=False)
+    def products_composer_script():
+        return Response(read("our-products-composer.js"), media_type="application/javascript", headers={"Cache-Control": "no-cache"})
+
     @router.get("/our-products-entry.js", include_in_schema=False)
     def products_entry_script():
         return Response(read("our-products-entry.js"), media_type="application/javascript", headers={"Cache-Control": "no-cache"})
