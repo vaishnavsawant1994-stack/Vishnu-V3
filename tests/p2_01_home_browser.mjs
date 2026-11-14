@@ -17,6 +17,8 @@ const candidate={id:'candidate-1',candidate:{subject:'Review date',content:'The 
 let memorySettings={enabled:true,memory_enabled:true,sources:{chats:true,projects:false,files:false},capabilities:{chats:true,projects:true,files:true},excluded_conversation_ids:[],retention:'1_year'};
 let candidates=[candidate],memories=[memory],approvedMemory=false;
 const document={id:'knowledge-1',title:'Project brief',filename:'project-brief.md',media_type:'text/markdown',source:'owner-upload:web',access_class:'owner',created_at:new Date().toISOString(),updated_at:new Date().toISOString(),metadata:{knowledge_kind:'note',collection_id:'collection-1',description:'Canonical project decisions'},chunks:[{position:0,content:'Decisions and review dates.'}]};
+const sharedDocument={id:'knowledge-shared',title:'Team reference',filename:'team-reference.md',media_type:'text/markdown',source:'owner-upload:web',access_class:'trusted-devices',created_at:new Date().toISOString(),updated_at:new Date().toISOString(),metadata:{knowledge_kind:'source',description:'Available to trusted devices'}};
+const privateDocument={id:'knowledge-private',title:'Private reference',filename:'private-reference.md',media_type:'text/markdown',source:'owner-upload:web',access_class:'private',created_at:new Date().toISOString(),updated_at:new Date().toISOString(),metadata:{knowledge_kind:'source',description:'Private owner data'}};
 let collections=[{id:'collection-1',title:'Project notes',item_count:1}];
 try {
  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
@@ -40,7 +42,7 @@ try {
   else if(path==='/memory/memory-1')data=memory;
   else if(path==='/life-graph/timeline')data={items:[{id:'event-1',memory_id:memory.id,subject:memory.subject,content:memory.content,type:memory.type,source:memory.source,occurred_at:memory.created_at}]};
   else if(path==='/knowledge'&&method==='POST'){data=document;}
-  else if(path==='/knowledge')data={documents:[document]};
+  else if(path==='/knowledge')data={documents:[document,sharedDocument,privateDocument]};
   else if(path==='/knowledge/collections'&&method==='POST'){const input=request.postDataJSON();const collection={id:'collection-new',title:input.title,item_count:0};collections=[...collections,collection];data=collection;}
   else if(path==='/knowledge/collections')data={collections};
   else if(path==='/knowledge/sources')data={sources:[{id:'source-1',source_type:'owner_upload',display_name:'Owner uploads',status:'available'}]};
@@ -118,6 +120,11 @@ try {
 
  await page.evaluate(()=>window.openModule('knowledge'));
  await page.locator('.p3kn-page').waitFor();
+ await page.getByRole('button',{name:'Shared',exact:true}).click();
+ await page.getByRole('button',{name:/Team reference/}).waitFor();
+ assert.equal(await page.locator('[data-kn-open="knowledge-private"]').count(),0,'Shared view never exposes private-scope items');
+ assert.equal(await page.locator('[data-kn-open="knowledge-1"]').count(),0,'Shared view lists only trusted-device scope');
+ assert.equal(await page.getByRole('button',{name:'Trash',exact:true}).isDisabled(),true,'Trash stays unavailable without reversible trash and restore APIs');
  await page.getByRole('button',{name:'Notes',exact:true}).click();
  await page.getByRole('button',{name:/Project brief/}).waitFor();
  await page.locator('[data-kn-open="knowledge-1"]').click();
