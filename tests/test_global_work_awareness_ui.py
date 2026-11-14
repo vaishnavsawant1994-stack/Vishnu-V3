@@ -132,3 +132,16 @@ def test_live_work_route_is_distinct_from_workflows_and_uses_read_only_overview(
     assert "method:'POST'" not in runtime
     assert "'/iphone/global-work-ui.js'" in sw
     assert "'/iphone/global-work-ui.css'" in sw
+
+
+def test_labs_directory_has_a_distinct_route_from_saved_workspaces():
+    index = _read(ROOT / "pwa" / "index.html")
+    workspaces = _read(ROOT / "pwa" / "workspaces-ui.js")
+
+    assert 'data-app-module="labs"><span>▦</span>Workspaces' in index
+    assert 'data-app-module="labs-directory"><span>⚗</span>Labs' in index
+    assert 'window.vishnuOpenLabsDirectory=async()=>{' in index
+    assert "loadLabs();const heading=$('moduleBody').querySelector('.section-page h1')" in index
+    assert "[data-app-module=\"labs-directory\"]" in index
+    assert "['labs-directory','Labs','⚗']" in workspaces
+    assert "if(nav==='labs-directory'){await window.vishnuOpenLabsDirectory?.();return}" in workspaces

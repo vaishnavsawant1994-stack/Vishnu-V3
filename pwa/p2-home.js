@@ -35,7 +35,7 @@
       return bridge().createConversation();
     }),
     today: () => bridge()?.openTodayScreen?.('all'),
-    work: () => module('projects'),
+    work: () => module('work'),
     spaces: () => module('labs'),
     files: () => module('knowledge'),
     create: () => { bridge()?.setDraft?.('Create '); },

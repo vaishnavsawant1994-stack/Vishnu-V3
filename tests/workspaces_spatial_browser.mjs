@@ -20,6 +20,7 @@ try{
   window.calls=[];window.savedViews=[];window.conversations=[];window.sentTurns=[];
   let requestNumber=0;Object.defineProperty(window.crypto,'randomUUID',{value:()=>'browser-test-'+(++requestNumber)});
   window.openModule=async name=>window.calls.push(['module',name]);
+  window.vishnuOpenLabsDirectory=async()=>window.calls.push(['module','labs-directory']);
   window.openProject=async (id,tab)=>window.calls.push(['project',id,tab]);
   window.vishnuChatBridge={showToast:message=>window.calls.push(['toast',message]),api:async(path,options={})=>{
    if(path.startsWith('/workspaces?'))return {workspaces:[workspace],counts:{all:1,active:1,pinned:0,archived:0,types:{development:1}}};
@@ -52,7 +53,10 @@ try{
  const mobileNameBounds=await createName.boundingBox();
  assert.ok(mobileNameBounds.x>=0&&mobileNameBounds.x+mobileNameBounds.width<=390,'Workspace name field remains inside the mobile viewport');
  await page.setViewportSize({width:1440,height:1000});
+ await page.locator('.ws-sidebar [data-ws-nav="labs-directory"]').click();
+ assert.deepEqual(await page.evaluate(()=>window.calls.at(-1)),['module','labs-directory'],'Workspace navigation opens the distinct Labs directory');
  await page.locator('.ws-sidebar [data-ws-nav="labs"]').click();
+ await page.locator('[data-workspace-open="ws-1"]').waitFor();
  await page.locator('[data-workspace-open="ws-1"]').click();
  await page.getByRole('heading',{name:'Main Vishnu'}).waitFor();
  assert.equal(await page.locator('[data-workspace-ask] input').isEnabled(),true,'Overview question input is enabled');

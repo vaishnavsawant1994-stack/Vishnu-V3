@@ -82,6 +82,20 @@ try {
   if([320,390,1440].includes(width))await page.screenshot({path:'artifacts/p2-01-home-'+width+'.png',fullPage:true});
  }
  await page.setViewportSize({width:390,height:844});
+ await page.locator('.p2-mobile-work').click();
+ await page.waitForFunction(()=>document.querySelector('#moduleTitle')?.textContent==='Live work');
+ assert.match(await page.locator('.global-work-order h2').innerText(),/Real running WorkOrder/,'mobile Work dock opens canonical Live Work');
+ await page.evaluate(()=>window.vishnuChatBridge.openModule('home'));
+ await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
+ await page.locator('.p2-mobile-more').click();
+ await page.locator('.app-drawer').waitFor({state:'visible'});
+ await page.locator('.app-drawer [data-app-module="labs-directory"]').click();
+ await page.waitForFunction(()=>document.body.classList.contains('focused-module')&&document.querySelector('#moduleBody')?.innerText.includes('Open Capability Forge'));
+ assert.equal(await page.locator('[data-lab-module="projects"]').isVisible(),true,'mobile More menu opens the distinct Labs directory');
+ const labsLayout=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));
+ assert.ok(labsLayout.scroll<=labsLayout.width+1,'Labs directory fits the mobile viewport');
+ await page.evaluate(()=>window.vishnuChatBridge.openModule('home'));
+ await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
  await page.locator('.p2-tool').filter({hasText:'Plan'}).click();
  assert.match(await page.locator('#message').inputValue(),/^Help me plan /,'guided tool uses original composer');
  await page.locator('#message').fill('');
