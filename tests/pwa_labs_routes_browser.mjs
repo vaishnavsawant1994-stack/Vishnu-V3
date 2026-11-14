@@ -97,7 +97,7 @@ try {
   await page.goto(`${base}/web/`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.body.classList.contains('home-landing'), { timeout: 20000 });
   await page.waitForFunction(() => document.querySelector('#devicePill')?.textContent === 'Trusted device', { timeout: 20000 });
-  await page.locator('[data-app-module="tools"]').first().click();
+  await page.locator('[data-app-module="tools"]:visible').first().click();
   await page.getByRole('heading', { name: 'Apps & Tools' }).waitFor();
   const gmail = page.locator('[data-app-configure="gmail"]');
   await gmail.waitFor();
