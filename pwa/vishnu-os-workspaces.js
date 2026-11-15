@@ -284,6 +284,27 @@
     ];
     state.workspaces.forEach(ws=>commands.push(['w'+ws.id,'Open '+ws.name,'Workspaces','open:'+ws.id]));
     const q=state.commandText.trim().toLowerCase();
+    const normalizeIntent=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+    const phrase=normalizeIntent(q);
+    const intentCandidates=[];
+    const addIntent=id=>{const command=commands.find(item=>item[0]===id);if(command&&!intentCandidates.some(item=>item[3]===command[3]))intentCandidates.push(command);};
+    if(phrase){
+      if(/\b(create|new|start|make|add)\b/.test(phrase)&&/\b(workspace|space)\b/.test(phrase))addIntent('create');
+      else {
+        const target=state.workspaces.find(ws=>phrase.includes(normalizeIntent(ws.name)));
+        if(target)addIntent('w'+target.id);
+        else if(/\b(project|projects)\b/.test(phrase))addIntent('projects');
+        else if(/\b(agent|agents|workers)\b/.test(phrase))addIntent('agents');
+        else if(/\b(approval|approvals|review|attention|pending)\b/.test(phrase))addIntent('attention');
+        else if(/\b(knowledge|memory|memories)\b/.test(phrase))addIntent('knowledge');
+        else if(/\b(setting|settings|preferences)\b/.test(phrase))addIntent('settings');
+        else if(/\b(work|task|tasks|execution)\b/.test(phrase))addIntent('work');
+        else if(/\b(home|dashboard|today)\b/.test(phrase))addIntent('home');
+        else if(/\b(workspace|workspaces|space|spaces)\b/.test(phrase))addIntent('workspaces');
+      }
+    }
+    const intentRows=intentCandidates.filter(([,label,category])=>state.commandFilter==='all'||category.toLowerCase()===state.commandFilter).map(([,label,category,action])=>
+      '<button class="vos-list-row" data-vos="'+esc(action)+'" type="button"><strong>'+esc(label)+'</strong><span>Suggested destination</span><span>→</span></button>').join('');
     const visible=commands.filter(([id,label,category])=>
       (!q||[label,category].join(' ').toLowerCase().includes(q))&&
       (state.commandFilter==='all'||category.toLowerCase()===state.commandFilter));
@@ -299,9 +320,10 @@
       '<div class="vos-command-title"><h2 id="vosCommandTitle">Command Center</h2>'+btn('close-command','×','vos-icon-btn')+
       '<p>What do you want Vishnu to do?</p></div>'+
       '<label class="vos-search vos-command-input">&gt;_ <input data-vos-input="command" aria-label="Command" placeholder="What do you want Vishnu to do?" value="'+esc(state.commandText)+'" autocomplete="off"></label>'+
-      '<p class="vos-muted">Find a safe action, destination or resource. Sensitive actions remain governed.</p>'+
+      '<p class="vos-muted">Phrase matching suggests safe destinations. Review and select a suggestion; this field does not execute arbitrary commands.</p>'+
       '<div class="vos-filters">'+['all','navigation','create','work','agents','workspaces'].map(x=>
         btn('command-filter:'+x,x[0].toUpperCase()+x.slice(1),state.commandFilter===x?'is-active':'')).join('')+'</div>'+
+      (intentRows?section('Suggested actions',intentRows):'')+
       (recentRows?section('Recent commands',recentRows):'')+
       section('Commands',visible.length?visible.map(([id,label,category,action])=>
       '<button class="vos-list-row" data-vos="'+esc(action)+'" type="button"><strong>'+esc(label)+'</strong><span>'+esc(category)+'</span><span>→</span></button>').join(''):

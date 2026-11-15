@@ -167,9 +167,14 @@ try{
   await page.evaluate(()=>window.vishnuOsWorkspaces.command());
   await page.locator('#vosCommandTitle').waitFor();
   if(outputDir)await page.screenshot({path:outputDir+'/screen16-command-'+viewport.width+'.png',fullPage:false});
+  await page.locator('#vishnuOs1620 [data-vos-input="command"]').fill('please take me to the projects area');
+  await page.locator('#vishnuOs1620 .vos-command-panel').getByText('Suggested actions').waitFor();
+  await page.locator('#vishnuOs1620 .vos-command-panel [data-vos="external:projects"]').first().click();
+  await page.waitForFunction(()=>window.osFixture.destination==='projects');
+  await page.evaluate(()=>window.vishnuOsWorkspaces.command());
   await page.locator('#vishnuOs1620 [data-vos-input="command"]').fill('Workspaces');
   assert.ok((await page.locator('#vishnuOs1620 .vos-command-panel .vos-list-row').count())>0);
-  await page.locator('#vishnuOs1620 .vos-command-panel [data-vos="nav:workspaces"]').click();
+  await page.locator('#vishnuOs1620 .vos-command-panel [data-vos="nav:workspaces"]').first().click();
   await page.waitForFunction(()=>window.osFixture.recents?.[0]?.command_id==='workspaces');
   await page.evaluate(()=>window.vishnuOsWorkspaces.open());
   await page.locator('#vishnuOs1620 h1').getByText('Workspaces').waitFor();
