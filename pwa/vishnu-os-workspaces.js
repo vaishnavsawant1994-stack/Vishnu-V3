@@ -57,7 +57,7 @@
     workspace:null, summary:null, views:[], view:null, template:'blank',
     query:'', filter:'all', draft:{name:'',description:''}, createRequestId:null, loading:false, error:'', command:false,
     commandText:'', commandFilter:'all', focusPanel:null,
-    layoutMode:'grid', createBusy:false, pendingCover:null, codeEditor:null, diagramEditor:null, diagramSources:{}, threeDPreviews:{}, threeDChooser:false, threeDProjectId:'', codeBusy:false, enabledModules:[...templateModules.blank], settingsModules:null, commandRecents:[], knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', workspaceFiles:[], fileQuery:'', fileError:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
+    layoutMode:'grid', createBusy:false, pendingCover:null, codeEditor:null, diagramEditor:null, diagramDrag:null, diagramSources:{}, threeDPreviews:{}, threeDChooser:false, threeDProjectId:'', codeBusy:false, enabledModules:[...templateModules.blank], settingsModules:null, commandRecents:[], knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', workspaceFiles:[], fileQuery:'', fileError:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
   };
   const root=document.createElement('div');
   root.id='vishnuOs1620';
@@ -305,7 +305,7 @@
   function diagramSvg(graph){
     const nodes=new Map(graph.nodes.map(node=>[node.id,node]));
     const edges=graph.edges.map(edge=>{const from=nodes.get(edge.from),to=nodes.get(edge.to),mx=(from.x+to.x)/2,my=(from.y+to.y)/2;return '<g><path d="M '+from.x+' '+from.y+' L '+to.x+' '+to.y+'" marker-end="url(#vosArrow)"/><text x="'+mx+'" y="'+(my-8)+'">'+esc(edge.label||'')+'</text></g>';}).join('');
-    return '<svg viewBox="0 0 1040 640" role="img" aria-label="'+esc(graph.title||'Workspace diagram')+' preview"><defs><marker id="vosArrow" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M 0 0 L 10 4 L 0 8 z"/></marker></defs><g class="vos-diagram-edges">'+edges+'</g><g class="vos-diagram-nodes">'+graph.nodes.map(node=>'<g><rect x="'+(node.x-70)+'" y="'+(node.y-28)+'" width="140" height="56" rx="10"/><text x="'+node.x+'" y="'+(node.y+5)+'">'+esc(node.label)+'</text></g>').join('')+'</g></svg>';
+    return '<svg viewBox="0 0 1040 640" role="img" aria-label="'+esc(graph.title||'Workspace diagram')+' preview"><defs><marker id="vosArrow" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M 0 0 L 10 4 L 0 8 z"/></marker></defs><g class="vos-diagram-edges">'+edges+'</g><g class="vos-diagram-nodes">'+graph.nodes.map(node=>'<g data-vos-node="'+esc(node.id)+'" tabindex="0" role="group" aria-label="Node '+esc(node.label)+'. Use arrow keys to reposition."><rect x="'+(node.x-70)+'" y="'+(node.y-28)+'" width="140" height="56" rx="10"/><text x="'+node.x+'" y="'+(node.y+5)+'">'+esc(node.label)+'</text></g>').join('')+'</g></svg>';
   }
   function diagramPanelPreview(projectId,file){
     try{const source=state.diagramSources[file.id];if(!source)throw new Error('Diagram source is loading or unavailable.');const graph=parseDiagram(source);return '<div class="vos-diagram-preview">'+diagramSvg(graph)+'</div>'+btn('edit-diagram:'+projectId+':'+file.id,'Edit diagram →','vos-link');}
@@ -357,7 +357,7 @@
   const initialDiagram=()=>JSON.stringify({schema_version:1,title:'Workspace diagram',nodes:[{id:'start',label:'Start',x:180,y:180},{id:'finish',label:'Finish',x:520,y:180}],edges:[{from:'start',to:'finish',label:'next'}]},null,2);
   function diagramEditorForm(){
     const editor=state.diagramEditor,projects=state.summary?.projects||[];
-    return '<form id="vosDiagramEditorForm" class="vos-create-form"><h2>'+(editor.fileId?'Edit Workspace diagram':'Create Workspace diagram')+'</h2><p class="vos-muted">Edit a bounded node-and-connection diagram. Source is stored as versioned JSON in the linked Project; Vishnu does not execute it.</p><label>Linked Project<select name="project_id" required '+(editor.fileId?'disabled':'')+'>'+projects.map(project=>'<option value="'+esc(project.id)+'" '+(project.id===editor.projectId?'selected':'')+'>'+esc(project.name)+'</option>').join('')+'</select></label><label>Diagram file<input name="title" maxlength="180" required value="'+esc(editor.title||'')+'" placeholder="architecture.diagram.json"></label><label>Diagram source<textarea name="content" data-vos-input="diagram-source" maxlength="1000000" required spellcheck="false" style="min-height:280px;font-family:ui-monospace,monospace">'+esc(editor.content||initialDiagram())+'</textarea></label><div data-vos-diagram-preview class="vos-diagram-preview" aria-live="polite"></div><p data-vos-diagram-error class="vos-error" role="status"></p><button class="vos-btn vos-primary" type="submit" '+(state.codeBusy?'disabled':'')+'>'+(state.codeBusy?'Saving…':'Save diagram version')+'</button> '+btn('cancel-code','Cancel')+'</form>';
+    return '<form id="vosDiagramEditorForm" class="vos-create-form"><h2>'+(editor.fileId?'Edit Workspace diagram':'Create Workspace diagram')+'</h2><p class="vos-muted">Drag nodes in the preview, or focus a node and use the arrow keys to arrange the diagram. You can also edit its bounded JSON source. Changes are saved as a versioned Project file; Vishnu does not execute them.</p><label>Linked Project<select name="project_id" required '+(editor.fileId?'disabled':'')+'>'+projects.map(project=>'<option value="'+esc(project.id)+'" '+(project.id===editor.projectId?'selected':'')+'>'+esc(project.name)+'</option>').join('')+'</select></label><label>Diagram file<input name="title" maxlength="180" required value="'+esc(editor.title||'')+'" placeholder="architecture.diagram.json"></label><label>Diagram source<textarea name="content" data-vos-input="diagram-source" maxlength="1000000" required spellcheck="false" style="min-height:280px;font-family:ui-monospace,monospace">'+esc(editor.content||initialDiagram())+'</textarea></label><div data-vos-diagram-preview class="vos-diagram-preview" aria-live="polite"></div><p data-vos-diagram-status class="vos-muted" role="status">Select a node and use arrow keys to reposition it.</p><p data-vos-diagram-error class="vos-error" role="status"></p><button class="vos-btn vos-primary" type="submit" '+(state.codeBusy?'disabled':'')+'>'+(state.codeBusy?'Saving…':'Save diagram version')+'</button> '+btn('cancel-code','Cancel')+'</form>';
   }
   function threeDCreateForm(){
     const projects=state.summary?.projects||[];
@@ -1015,6 +1015,58 @@
       const position=event.target.selectionStart;render();
       const field=root.querySelector('[data-vos-input="command"]');field?.setSelectionRange(position,position);
     }
+  });
+  root.addEventListener('pointerdown',event=>{
+    if(event.button!==0||!event.isPrimary)return;
+    const group=event.target.closest?.('[data-vos-node]'),svg=group?.ownerSVGElement,source=root.querySelector('[data-vos-input="diagram-source"]');
+    if(!group||!svg||!source)return;
+    try{
+      const graph=parseDiagram(source.value),node=graph.nodes.find(item=>item.id===group.dataset.vosNode),matrix=svg.getScreenCTM();
+      if(!node||!matrix)return;
+      const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;
+      const start=point.matrixTransform(matrix.inverse());
+      state.diagramDrag={id:node.id,startX:node.x,startY:node.y,startPoint:start,group,svg,pointerId:event.pointerId};
+      svg.setPointerCapture(event.pointerId);event.preventDefault();
+    }catch{}
+  });
+  root.addEventListener('pointermove',event=>{
+    const drag=state.diagramDrag;if(!drag||event.pointerId!==drag.pointerId)return;
+    const source=root.querySelector('[data-vos-input="diagram-source"]');if(!source)return;
+    try{
+      const graph=parseDiagram(source.value),node=graph.nodes.find(item=>item.id===drag.id),matrix=drag.svg.getScreenCTM();if(!node||!matrix)return;
+      const point=drag.svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;
+      const current=point.matrixTransform(matrix.inverse());
+      node.x=Math.max(70,Math.min(970,Math.round(drag.startX+current.x-drag.startPoint.x)));
+      node.y=Math.max(45,Math.min(595,Math.round(drag.startY+current.y-drag.startPoint.y)));
+      source.value=JSON.stringify(graph,null,2);
+      drag.group.setAttribute('transform','translate('+(node.x-drag.startX)+' '+(node.y-drag.startY)+')');
+      const error=root.querySelector('[data-vos-diagram-error]');if(error)error.textContent='';
+      event.preventDefault();
+    }catch{}
+  });
+  const finishDiagramDrag=event=>{
+    const drag=state.diagramDrag;if(!drag||event.pointerId!==drag.pointerId)return;
+    state.diagramDrag=null;updateDiagramPreview();
+    const status=root.querySelector('[data-vos-diagram-status]');if(status)status.textContent='Node repositioned. Save diagram version to keep this change.';
+  };
+  root.addEventListener('pointerup',finishDiagramDrag);
+  root.addEventListener('pointercancel',finishDiagramDrag);
+  root.addEventListener('keydown',event=>{
+    const group=event.target.closest?.('[data-vos-node]');if(!group||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
+    const source=root.querySelector('[data-vos-input="diagram-source"]');if(!source)return;
+    try{
+      const graph=parseDiagram(source.value),node=graph.nodes.find(item=>item.id===group.dataset.vosNode);if(!node)return;
+      const step=event.shiftKey?25:10;
+      if(event.key==='ArrowLeft')node.x-=step;
+      if(event.key==='ArrowRight')node.x+=step;
+      if(event.key==='ArrowUp')node.y-=step;
+      if(event.key==='ArrowDown')node.y+=step;
+      node.x=Math.max(70,Math.min(970,node.x));node.y=Math.max(45,Math.min(595,node.y));
+      source.value=JSON.stringify(graph,null,2);updateDiagramPreview();
+      root.querySelector('[data-vos-diagram-status]').textContent='Node moved. Save diagram version to keep this change.';
+      root.querySelector('[data-vos-node="'+CSS.escape(node.id)+'"]')?.focus({preventScroll:true});
+      event.preventDefault();
+    }catch{}
   });
   root.addEventListener('change',async event=>{
     if(event.target.matches('[data-vos-module-create]')){

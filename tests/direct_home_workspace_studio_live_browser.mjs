@@ -166,13 +166,29 @@ try{
   },{projectId,fileId:sourceFile.id});
   assert.equal(sourceV1,'print("workspace source v1")','version 1 should remain unchanged after editing');
   const diagramTitle='architecture-'+Date.now()+'.diagram.json';
-  const graphV1={schema_version:1,title:'System map',nodes:[{id:'input',label:'Input',x:180,y:180},{id:'output',label:'Output',x:520,y:180}],edges:[{from:'input',to:'output',label:'flows to'}]};
+  let graphV1={schema_version:1,title:'System map',nodes:[{id:'input',label:'Input',x:180,y:180},{id:'output',label:'Output',x:520,y:180}],edges:[{from:'input',to:'output',label:'flows to'}]};
   await page.locator('#vishnuOs1620 [data-vos="new-diagram"]').click();
   await page.locator('#vosDiagramEditorForm [name="project_id"]').selectOption(projectId);
   await page.locator('#vosDiagramEditorForm [name="title"]').fill(diagramTitle);
   await page.locator('#vosDiagramEditorForm [name="content"]').fill(JSON.stringify(graphV1,null,2));
   assert.equal(await page.locator('#vosDiagramEditorForm .vos-diagram-preview svg').count(),1,
     'valid structured diagram source should render a preview before saving');
+  const outputNode=page.locator('#vosDiagramEditorForm [data-vos-node="output"]');
+  await outputNode.scrollIntoViewIfNeeded();
+  const outputBounds=await outputNode.boundingBox();
+  await page.mouse.move(outputBounds.x+outputBounds.width/2,outputBounds.y+outputBounds.height/2);
+  await page.mouse.down();
+  await page.mouse.move(outputBounds.x+outputBounds.width/2+45,outputBounds.y+outputBounds.height/2+30,{steps:5});
+  await page.mouse.up();
+  graphV1=JSON.parse(await page.locator('#vosDiagramEditorForm [name="content"]').inputValue());
+  assert.ok(graphV1.nodes.find(node=>node.id==='output').x>520&&graphV1.nodes.find(node=>node.id==='output').y>180,
+    'dragging a node in the visual preview should update the editable canonical diagram source: '+JSON.stringify(graphV1));
+  const draggedX=graphV1.nodes.find(node=>node.id==='output').x;
+  await page.locator('#vosDiagramEditorForm [data-vos-node="output"]').focus();
+  await page.keyboard.press('ArrowRight');
+  graphV1=JSON.parse(await page.locator('#vosDiagramEditorForm [name="content"]').inputValue());
+  assert.ok(graphV1.nodes.find(node=>node.id==='output').x>=draggedX+10,
+    'keyboard arrow movement should reposition a focused node and update the canonical diagram source');
   await page.locator('#vosDiagramEditorForm [name="content"]').fill('{"schema_version":1,"nodes":[],"edges":[]}');
   assert.match(await page.locator('[data-vos-diagram-error]').innerText(),/1–50 nodes/,
     'invalid diagram structure should show a clear validation error');
@@ -250,5 +266,5 @@ try{
   await page.locator('#moduleBody h2').filter({hasText:'Work plan'}).waitFor();
   await page.locator('#moduleBody').getByText('Generate Vishnu’s canonical WorkPlan',{exact:true}).waitFor();
   assert.deepEqual(errors,[],'live Direct Home Studio should not produce browser errors');
-  console.log('Direct Home Workspace integration passed: canonical Knowledge notes, versioned Code and Diagram editors, safe graph previews, read-only Visualize 3D panel, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
+  console.log('Direct Home Workspace integration passed: canonical Knowledge notes, versioned Code and Diagram editors, safe graph previews, pointer and keyboard diagram repositioning, read-only Visualize 3D panel, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
 }finally{await browser.close();}
