@@ -18,6 +18,8 @@ try{
   await page.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>');
   await page.addStyleTag({content:css});
   await page.evaluate(()=>{
+   const secondProject={id:'project-2',name:'Private Project',description:'Second linked Project',status:'active',task_count:1,done_count:0,
+    tasks:[{id:'task-2',title:'Prepare release notes',status:'planned',priority:'medium',owner:'owner'}],milestones:[],files:[],activity:[]};
    window.osFixture={
     rows:[],views:{},calls:[],
     project:{id:'project-1',name:'Patient CRM',description:'Verified Project',status:'active',task_count:3,done_count:1,
@@ -26,6 +28,7 @@ try{
      files:[{id:'file-1',title:'Implementation plan.md',kind:'text/markdown'}],activity:[
       {id:'event-1',project_id:'project-1',project_name:'Patient CRM',action:'created task',target_type:'task',detail:'Review the launch plan',actor:'owner',created_at:'2026-11-15T10:00:00Z'},
       {id:'event-unrelated',project_id:'project-2',project_name:'Private Project',action:'unrelated event',target_type:'task',detail:'Must not appear',actor:'owner',created_at:'2026-11-15T11:00:00Z'}]},
+    projects:[],secondProject,
     knowledge:[{id:'knowledge-1',title:'Architecture Notes',filename:'architecture.md',media_type:'text/markdown',access_class:'owner'}]
    };
    window.openProject=(id,section)=>{window.osFixture.openedProject={id,section};};
@@ -38,8 +41,8 @@ try{
      f.calls.push({path,method});
      if(path==='/work/summary')return {work_orders:[],authority:'read_only_projection'};
      if(path==='/work/attention')return {items:[],counts:{total:0},authority:'read_only_projection'};
-     if(path==='/projects')return {projects:[f.project]};
-     if(path==='/agents/projects/project-1/team')return {project_id:'project-1',members:[{project_id:'project-1',instance_id:'instance-1',role:'coding',is_manager:false,state:'working',current_work_order_id:'work-1'}]};
+     if(path==='/projects')return {projects:[f.project,f.secondProject]};
+     if(path.startsWith('/agents/projects/')&&path.endsWith('/team')){const id=path.split('/')[3];return {project_id:id,members:id==='project-1'?[{project_id:id,instance_id:'instance-1',role:'coding',is_manager:false,state:'working',current_work_order_id:'work-1'}]:[]};}
      if(!path.startsWith('/os/workspaces'))throw Error('Unexpected API '+path);
      const suffix=path.slice('/os/workspaces'.length);
      if(suffix==='/commands/recent'&&method==='GET')return {commands:f.recents||[]};
@@ -52,7 +55,7 @@ try{
      }
      if(suffix==='/resources/knowledge'&&method==='GET')return {documents:f.knowledge};
      const expanded=w=>({...w,linked_counts:{project:w.links.length,work:0,agent:0,file:0,knowledge:0,product:0,artifact:0,conversation:0}});
-     if(suffix===''&&method==='GET')return {workspaces:f.rows.map(w=>({...expanded(w),searchable_projects:w.links.some(l=>l.resource_id==='project-1')?[{id:'project-1',name:f.project.name,description:f.project.description,goal:'Verified goal'}]:[]})),templates:['blank','3d']};
+     if(suffix===''&&method==='GET')return {workspaces:f.rows.map(w=>({...expanded(w),searchable_projects:[f.project,f.secondProject].filter(p=>w.links.some(l=>l.resource_id===p.id)).map(p=>({id:p.id,name:p.name,description:p.description,goal:'Verified goal'}))})),templates:['blank','3d']};
      if(suffix===''&&method==='POST'){
       let w=f.rows.find(x=>x.request_id===body.request_id);
       if(!w){w={id:'space-'+(f.rows.length+1),name:body.name,description:body.description,template_id:body.template_id,
@@ -69,7 +72,7 @@ try{
      if(tail==='/cover'&&method==='PUT'){w.cover=body.media_type==='image/png'?'.png':'.jpeg';return {workspace:expanded(w)};}
      if(tail==='/cover'&&method==='DELETE'){w.cover='';return {workspace:expanded(w)};}
      if(tail==='/summary'&&method==='GET')return {workspace:expanded(w),
-      projects:w.links.some(l=>l.resource_id==='project-1')?[f.project]:[]};
+      projects:[f.project,f.secondProject].filter(p=>w.links.some(l=>l.resource_id===p.id))};
      if(route==='/activity'&&method==='GET')return {activities:f.project.activity.filter(item=>w.links.some(l=>l.kind==='project'&&l.resource_id===item.project_id))};
      if(tail==='/knowledge'&&method==='GET')return {documents:f.knowledge.filter(d=>w.links.some(l=>l.kind==='knowledge'&&l.resource_id===d.id))};
      if(tail==='/links'&&method==='POST'){w.links.push(body);return {workspace:expanded(w)};}
@@ -148,20 +151,39 @@ try{
   await page.locator('#vishnuOs1620 [data-vos="clear-cover:space-1"]').first().click();
   await page.waitForFunction(()=>window.osFixture.rows[0].cover==='');
   await page.locator('#vishnuOs1620 [data-vos="open:space-1"]').first().click();
+  await page.locator('#vishnuOs1620 .vos-tabs [data-vos="overview"]').click();
+  await page.locator('#vishnuOs1620 [data-vos="link-project"]').click();
+  await page.locator('#vosLinkProjectTitle').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="link-project-id:project-2"]').click();
   await page.locator('#vishnuOs1620 [data-vos="studio"]').first().click();
   await page.locator('#vishnuOs1620').getByText('Open panels (0)').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="add-panel"]').click();
   await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Patient CRM').waitFor();
   await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Review the implementation plan').waitFor();
   await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Implementation plan.md').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="add-panel"]').click();
+  await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Prepare release notes').waitFor();
+  await page.evaluate(()=>{
+   const panels=document.querySelectorAll('#vishnuOs1620 .vos-studio-panel'),transfer=new DataTransfer();
+   panels[0].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:transfer}));
+   panels[1].dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+   panels[1].dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+   panels[0].dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:transfer}));
+  });
+  assert.deepEqual(await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents(),
+   ['Private Project','Patient CRM'],'dragging one panel onto another should reorder the live Studio layout');
   const studioGeometry=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth}));
   assert.ok(studioGeometry.scrollWidth<=studioGeometry.width+2,`Studio panels overflow at ${viewport.width}px: ${JSON.stringify(studioGeometry)}`);
   await page.locator('#vishnuOs1620 [data-vos="save-view"]').click();
   await page.waitForFunction(()=>window.osFixture.views['space-1']?.length===1);
+  assert.deepEqual(await page.evaluate(()=>window.osFixture.views['space-1'][0].layout.panels.map(panel=>panel.resource_id)),
+   ['project-2','project-1'],'saving the reordered Studio view should persist canonical Project references in order');
   await page.locator('#vishnuOs1620 [data-vos="project-plan:project-1"]').click();
   assert.deepEqual(await page.evaluate(()=>window.osFixture.openedProject),{id:'project-1',section:'plan'});
   await page.evaluate(()=>window.vishnuOsWorkspaces.openWorkspace('space-1','studio'));
   await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Review the implementation plan').waitFor();
+  assert.deepEqual(await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents(),
+   ['Private Project','Patient CRM'],'reopening Studio should restore the saved panel order');
   if(outputDir)await page.screenshot({path:outputDir+'/screen20-studio-'+viewport.width+'.png',fullPage:false});
   await page.locator('#vishnuOs1620 [data-vos="agents"]').click();
   await page.locator('#vishnuOs1620').getByText('coding', {exact:true}).waitFor();

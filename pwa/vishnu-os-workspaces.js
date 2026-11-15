@@ -256,7 +256,7 @@
     const files=(match?.files||[]).slice(0,4);
     const taskRows=tasks.map(task=>'<li><strong>'+esc(task.title||'Untitled task')+'</strong>'+badge(String(task.status||'planned').replaceAll('_',' '))+'<small>'+esc(task.owner||'Unassigned')+(task.due_date?' · Due '+esc(task.due_date):'')+'</small></li>').join('');
     const fileRows=files.map(file=>'<li><strong>'+esc(file.title||'Project file')+'</strong>'+badge(file.kind||'File')+'</li>').join('');
-    return '<article class="vos-studio-panel" data-panel="'+i+'"><header><strong>'+esc(title)+'</strong>'+
+    return '<article class="vos-studio-panel" data-panel="'+i+'" draggable="true" aria-label="'+esc(title)+'; draggable Studio panel"><header><strong>'+esc(title)+'</strong>'+
       btn('focus:'+i,'⤢','vos-link','aria-label="Focus panel"')+
       btn('move:'+i,'↔','vos-link','aria-label="Move panel to next position"')+
       btn('remove:'+i,'×','vos-link','aria-label="Remove panel"')+'</header>'+
@@ -280,7 +280,7 @@
       narrowed.length?'<div class="vos-studio-grid '+(state.focusPanel!==null?'focused':state.layoutMode==='list'?'vos-list':'')+'">'+
       narrowed.map((panel,index)=>studioPanel(panel,state.focusPanel===null?index:state.focusPanel)).join('')+'</div>':
       '<div class="vos-empty">Your Studio is ready. Add an existing Project to the workbench.</div>')+
-      '<p class="vos-muted">Studio panels read task, milestone and file metadata from linked canonical Projects. Changes remain in their existing Project editors; Workspace Studio does not copy or independently authorize Project data.</p>';
+      '<p class="vos-muted">Drag panels to reorder, or use Move panel to next position. Save View keeps the layout for this Workspace. Panels read canonical Project metadata; edits stay in their Project.</p>';
   }
   function commandPalette(){
     if(!state.command)return '';
@@ -692,6 +692,35 @@
     event.preventDefault();event.stopPropagation();
     perform(button.dataset.vos);
   },true);
+  root.addEventListener('dragstart',event=>{
+    const panel=event.target.closest('.vos-studio-panel');
+    if(!panel||state.page!=='studio'||!event.dataTransfer)return;
+    event.dataTransfer.effectAllowed='move';
+    event.dataTransfer.setData('text/plain',panel.dataset.panel||'');
+    root.classList.add('vos-studio-dragging');
+  });
+  root.addEventListener('dragover',event=>{
+    const panel=event.target.closest('.vos-studio-panel');
+    if(!panel||!root.classList.contains('vos-studio-dragging'))return;
+    event.preventDefault();
+    if(event.dataTransfer)event.dataTransfer.dropEffect='move';
+  });
+  root.addEventListener('drop',event=>{
+    const panel=event.target.closest('.vos-studio-panel');
+    if(!panel||!root.classList.contains('vos-studio-dragging'))return;
+    event.preventDefault();
+    const panels=state.view?.layout?.panels||[];
+    const from=Number(event.dataTransfer?.getData('text/plain'));
+    const to=Number(panel.dataset.panel);
+    if(Number.isInteger(from)&&Number.isInteger(to)&&from>=0&&to>=0&&from<panels.length&&to<panels.length&&from!==to){
+      const [moved]=panels.splice(from,1);
+      panels.splice(to,0,moved);
+      state.focusPanel=null;
+      render();
+    }
+    root.classList.remove('vos-studio-dragging');
+  });
+  root.addEventListener('dragend',()=>root.classList.remove('vos-studio-dragging'));
   root.addEventListener('submit',async event=>{
     if(event.target.id==='vosWorkspaceModulesForm'){
       event.preventDefault();

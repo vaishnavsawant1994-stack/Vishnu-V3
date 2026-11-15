@@ -167,6 +167,9 @@
 #vishnuOs1620 .vos-studio-grid.vos-list{grid-template-columns:minmax(0,1fr)}
 #vishnuOs1620 .vos-studio-panel{border:1px solid var(--vos-border);border-radius:12px;
  background:rgba(4,20,35,.87);padding:12px;min-height:200px;min-width:0}
+#vishnuOs1620 .vos-studio-panel[draggable="true"]{cursor:grab}
+#vishnuOs1620 .vos-studio-panel[draggable="true"]:active{cursor:grabbing}
+#vishnuOs1620.vos-studio-dragging .vos-studio-panel{border-style:dashed}
 #vishnuOs1620 .vos-studio-panel header{display:flex;align-items:center;gap:4px;margin-bottom:9px}
 #vishnuOs1620 .vos-studio-panel header strong{margin-right:auto;
  overflow:hidden;text-overflow:ellipsis;font-size:13px}
