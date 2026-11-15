@@ -144,6 +144,10 @@ def test_router_needs_trusted_active_authorized_device(monkeypatch, store):
     assert client.post(f'/iphone/api/os/workspaces/{ident}/links', json={
         'kind': 'project', 'resource_id': 'project-1'
     }).status_code == 200
+    listed = client.get('/iphone/api/os/workspaces').json()['workspaces'][0]
+    assert listed['searchable_projects'] == [{
+        'id': 'project-1', 'name': 'Patient CRM', 'description': 'Verified Project', 'goal': ''
+    }]
     linked_project = client.get(f'/iphone/api/os/workspaces/{ident}/summary').json()['projects'][0]
     assert linked_project['files'] == [{
         'id': 'file-1', 'title': 'Implementation plan.md', 'kind': 'text/markdown',

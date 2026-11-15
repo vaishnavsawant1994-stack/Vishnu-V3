@@ -265,7 +265,26 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
 
     @router.get('')
     def list_workspaces():
-        return {'workspaces': store.list(owner_id()), 'templates': TEMPLATES}
+        identity = owner_id()
+        rows = store.list(identity)
+        # Search metadata is projected from the canonical Project authority;
+        # Workspace links never become a second copy or permission grant.
+        projects = runtime.get('project_store')
+        if projects is not None:
+            for workspace in rows:
+                searchable = []
+                for link in workspace['links']:
+                    if link['kind'] != 'project':
+                        continue
+                    try:
+                        project = projects.get(link['resource_id'])
+                    except Exception:
+                        project = None
+                    if project and project.get('status') != 'archived':
+                        searchable.append({key: str(project.get(key) or '')[:1000]
+                                           for key in ('id', 'name', 'description', 'goal')})
+                workspace['searchable_projects'] = searchable
+        return {'workspaces': rows, 'templates': TEMPLATES}
 
     @router.post('', status_code=201)
     def create_workspace(body: WorkspaceCreate):

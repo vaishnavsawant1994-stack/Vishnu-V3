@@ -38,7 +38,7 @@ try{
      if(!path.startsWith('/os/workspaces'))throw Error('Unexpected API '+path);
      const suffix=path.slice('/os/workspaces'.length);
      const expanded=w=>({...w,linked_counts:{project:w.links.length,work:0,agent:0,file:0,knowledge:0,product:0,artifact:0,conversation:0}});
-     if(suffix===''&&method==='GET')return {workspaces:f.rows.map(expanded),templates:['blank','3d']};
+     if(suffix===''&&method==='GET')return {workspaces:f.rows.map(w=>({...expanded(w),searchable_projects:w.links.some(l=>l.resource_id==='project-1')?[{id:'project-1',name:f.project.name,description:f.project.description,goal:'Verified goal'}]:[]})),templates:['blank','3d']};
      if(suffix===''&&method==='POST'){
       let w=f.rows.find(x=>x.request_id===body.request_id);
       if(!w){w={id:'space-'+(f.rows.length+1),name:body.name,description:body.description,template_id:body.template_id,
@@ -87,6 +87,10 @@ try{
   assert.equal(await page.evaluate(()=>window.osFixture.rows[0].links.length),0,'Opening the chooser must not link a Project');
   await page.locator('#vishnuOs1620 [data-vos="link-project-id:project-1"]').click();
   await page.locator('#vishnuOs1620').getByText('Patient CRM').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="workspace-list"]').click();
+  await page.locator('#vishnuOs1620 [data-vos-input="workspace-search"]').fill('Patient CRM');
+  await page.locator('#vishnuOs1620 .vos-workspace-card').getByText('Vishnu Character').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="open:space-1"]').first().click();
   await page.locator('#vishnuOs1620 [data-vos="studio"]').first().click();
   await page.locator('#vishnuOs1620').getByText('Open panels (0)').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="add-panel"]').click();

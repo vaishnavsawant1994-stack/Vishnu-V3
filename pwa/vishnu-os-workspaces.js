@@ -104,7 +104,8 @@
     const query=state.query.toLowerCase().trim();
     const rows=state.workspaces.filter(w=>(state.filter==='all'||state.filter==='pinned'&&w.pinned||
       state.filter==='active'&&w.status==='active'||state.filter==='archived'&&w.status==='archived'||
-      state.filter===w.template_id)&&(!query||[w.name,w.description,tpl(w.template_id)[1]].join(' ').toLowerCase().includes(query)));
+      state.filter===w.template_id)&&(!query||[w.name,w.description,tpl(w.template_id)[1],
+      ...(w.searchable_projects||[]).flatMap(p=>[p.name,p.description,p.goal])].join(' ').toLowerCase().includes(query)));
     const visibleFilters=[['all','All'],['pinned','Pinned'],['active','Active'],['business','Business'],['software','Development'],['research','Research'],['archived','Archived']];
     const filters='<div class="vos-filters">'+visibleFilters.map(([k,l])=>btn('filter:'+k,
       esc(l),state.filter===k?'is-active':'')).join('')+'</div>';

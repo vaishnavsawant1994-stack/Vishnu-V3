@@ -18,7 +18,7 @@ This PR adds a real vertical slice for the supplied visual references. Reference
 | Screen | Implemented first slice | Missing / not qualified |
 |---|---|---|
 | 16 Command Center | Keyboard entry, responsive modal/sheet, command filtering, Workspace search, safe navigation | NLP intent and governed command execution, persisted recents, voice |
-| 17 Workspaces Library | Owner-scoped listing, cards, query, pinned/status filters, select/inspect, pin/archive | Full resource graph, file/agent counts, images/covers, advanced search |
+| 17 Workspaces Library | Owner-scoped listing, cards, query across Workspace and linked canonical Project name/description/goal, pinned/status filters, select/inspect, pin/archive, file/agent counts | Full resource graph, images/covers, broader resource-type search |
 | 18 Workspace Creation | Nine templates, name/description, validated persistent create, idempotent request retry, contextual AI prompt | AI generated setup review/accept flow, auto module configuration, cover upload |
 | 19 Workspace Overview | Linked real Projects; read-only canonical Work and Attention; context and navigation | Complete canonical Files, Agents, Knowledge and Activity per Workspace |
 | 20 2D Studio | Panel reference layout, add/close/reorder/focus, saved view persistence, responsive layout | Real document/code/diagram editors, dock/drag/split, 3D preview and collaboration |
