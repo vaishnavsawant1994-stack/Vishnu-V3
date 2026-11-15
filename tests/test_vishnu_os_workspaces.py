@@ -311,3 +311,32 @@ def test_os_workspace_activity_contains_only_canonical_events_from_linked_projec
     assert {row['project_name'] for row in rows}=={'Linked Project'}
     assert unrelated['id'] not in {row['project_id'] for row in rows}
     assert client.get(f'/iphone/api/os/workspaces/{workspace_id}/activity?limit=201').status_code==422
+
+
+def test_command_center_recents_are_allowlisted_owner_scoped_and_persistent(monkeypatch, store, tmp_path):
+    class Registry:
+        def is_active(self, device_id):
+            return device_id=='device-1'
+
+        def authorize(self, device_id, scope):
+            return device_id=='device-1' and scope=='ai:chat'
+
+    app=FastAPI()
+    app.include_router(os_api.workspaces_os_router({'device_registry':Registry()},store))
+    client=TestClient(app)
+    monkeypatch.setattr(os_api,'current_trusted_request',lambda:SimpleNamespace(device_id='device-1'))
+    workspace=store.create('owner',os_api.WorkspaceCreate(name='Recent Workspace'))
+    foreign=store.create('another-owner',os_api.WorkspaceCreate(name='Foreign Workspace'))
+    endpoint='/iphone/api/os/workspaces/commands/recent'
+    assert client.get(endpoint).json()['commands']==[]
+    assert client.post(endpoint,json={'command_id':'workspace','target_id':foreign['id']}).status_code==404
+    assert client.post(endpoint,json={'command_id':'run-arbitrary-code'}).status_code==422
+    assert client.post(endpoint,json={'command_id':'home','target_id':'unexpected'}).status_code==422
+    saved=client.post(endpoint,json={'command_id':'workspace','target_id':workspace['id']})
+    assert saved.status_code==200,saved.text
+    assert saved.json()['commands'][0]['workspace_name']=='Recent Workspace'
+    assert client.post(endpoint,json={'command_id':'home'}).status_code==200
+    reopened=os_api.WorkspaceStore(tmp_path/'workspaces.sqlite3')
+    assert {item['command_id'] for item in reopened.command_recents('owner')}=={'workspace','home'}
+    monkeypatch.setattr(os_api,'current_trusted_request',lambda:None)
+    assert client.get(endpoint).status_code==401

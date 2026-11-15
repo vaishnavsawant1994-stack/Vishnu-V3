@@ -86,6 +86,12 @@ def _migrate_v2(con) -> None:
                     (json.dumps(modules), row['id']))
 
 
+def _migrate_v3(con) -> None:
+    con.execute('''CREATE TABLE os_workspace_command_recents(
+        owner_id TEXT NOT NULL, command_id TEXT NOT NULL, target_id TEXT NOT NULL DEFAULT '',
+        used_at TEXT NOT NULL, PRIMARY KEY(owner_id,command_id,target_id))''')
+
+
 class WorkspaceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default='', max_length=2000)
@@ -107,6 +113,11 @@ class WorkspaceCoverBody(BaseModel):
     data_base64: str = Field(min_length=1, max_length=2_800_000)
 
 
+class WorkspaceRecentCommandBody(BaseModel):
+    command_id: Literal['workspaces', 'create-workspace', 'projects', 'agents', 'attention', 'home', 'work', 'knowledge', 'settings', 'workspace']
+    target_id: str | None = Field(default=None, min_length=1, max_length=128)
+
+
 class WorkspaceLink(BaseModel):
     kind: Literal['project', 'work', 'conversation', 'agent', 'file', 'knowledge', 'product', 'artifact']
     resource_id: str = Field(min_length=1, max_length=128)
@@ -125,7 +136,8 @@ class WorkspaceStore:
             run_migrations(
                 con, component='vishnu_os_workspaces',
                 migrations=[Migration(1, 'owner workspaces, links and Studio views', _migrate_v1),
-                            Migration(2, 'reviewable Workspace module configuration', _migrate_v2)],
+                            Migration(2, 'reviewable Workspace module configuration', _migrate_v2),
+                            Migration(3, 'owner-scoped safe Command Center recents', _migrate_v3)],
             )
 
     @contextmanager
@@ -233,6 +245,40 @@ class WorkspaceStore:
             con.execute('UPDATE os_workspaces SET cover=?,updated_at=? WHERE id=? AND owner_id=?',
                         (extension or '', _now(), ident, owner_id))
         return self.get(ident, owner_id)
+
+    def command_recents(self, owner_id: str, *, limit: int = 12):
+        with self._con() as con:
+            rows = con.execute('''SELECT r.command_id,r.target_id,r.used_at,w.name AS workspace_name
+                FROM os_workspace_command_recents r LEFT JOIN os_workspaces w
+                ON w.id=r.target_id AND w.owner_id=r.owner_id
+                WHERE r.owner_id=? AND (r.command_id!='workspace' OR w.id IS NOT NULL)
+                ORDER BY r.used_at DESC LIMIT ?''',
+                (owner_id, max(1, min(int(limit), 20)))).fetchall()
+        return [dict(row) for row in rows]
+
+    def record_command_recent(self, owner_id: str, command_id: str, target_id: str | None = None):
+        if command_id == 'workspace':
+            if not target_id:
+                raise ValueError('A Workspace target is required for this recent command')
+            self._row_for_owner(owner_id, target_id)
+        elif target_id is not None:
+            raise ValueError('This command does not accept a target')
+        stamp = _now()
+        with self.lock, self._con() as con:
+            con.execute('''INSERT INTO os_workspace_command_recents(owner_id,command_id,target_id,used_at)
+                VALUES(?,?,?,?) ON CONFLICT(owner_id,command_id,target_id) DO UPDATE SET used_at=excluded.used_at''',
+                (owner_id, command_id, target_id or '', stamp))
+            con.execute('''DELETE FROM os_workspace_command_recents WHERE owner_id=? AND rowid NOT IN
+                (SELECT rowid FROM os_workspace_command_recents WHERE owner_id=? ORDER BY used_at DESC LIMIT 20)''',
+                (owner_id, owner_id))
+        return self.command_recents(owner_id)
+
+    def _row_for_owner(self, owner_id: str, target_id: str):
+        with self._con() as con:
+            row = con.execute('SELECT id FROM os_workspaces WHERE id=? AND owner_id=?', (target_id, owner_id)).fetchone()
+        if row is None:
+            raise KeyError(target_id)
+        return row
 
     def link(self, ident: str, owner_id: str, kind: str, resource_id: str, remove=False):
         with self.lock, self._con() as con:
@@ -370,6 +416,21 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
                                            for key in ('id', 'name', 'description', 'goal')})
                 workspace['searchable_projects'] = searchable
         return {'workspaces': rows, 'templates': TEMPLATES}
+
+    @router.get('/commands/recent')
+    def list_recent_commands():
+        return {'commands': store.command_recents(owner_id())}
+
+    @router.post('/commands/recent')
+    def record_recent_command(body: WorkspaceRecentCommandBody):
+        identity = owner_id()
+        try:
+            commands = store.record_command_recent(identity, body.command_id, body.target_id)
+        except KeyError as exc:
+            raise HTTPException(404, 'Workspace not found') from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return {'commands': commands}
 
     @router.post('', status_code=201)
     def create_workspace(body: WorkspaceCreate):

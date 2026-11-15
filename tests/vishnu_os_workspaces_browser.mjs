@@ -40,6 +40,14 @@ try{
      if(path==='/agents/projects/project-1/team')return {project_id:'project-1',members:[{project_id:'project-1',instance_id:'instance-1',role:'coding',is_manager:false,state:'working',current_work_order_id:'work-1'}]};
      if(!path.startsWith('/os/workspaces'))throw Error('Unexpected API '+path);
      const suffix=path.slice('/os/workspaces'.length);
+     if(suffix==='/commands/recent'&&method==='GET')return {commands:f.recents||[]};
+     if(suffix==='/commands/recent'&&method==='POST'){
+      f.recents||=[];
+      const key=body.command_id+'|'+(body.target_id||'');
+      f.recents=f.recents.filter(item=>item.command_id+'|'+(item.target_id||'')!==key);
+      f.recents.unshift({...body,used_at:new Date().toISOString(),workspace_name:body.target_id?f.rows.find(row=>row.id===body.target_id)?.name:null});
+      return {commands:f.recents};
+     }
      if(suffix==='/resources/knowledge'&&method==='GET')return {documents:f.knowledge};
      const expanded=w=>({...w,linked_counts:{project:w.links.length,work:0,agent:0,file:0,knowledge:0,product:0,artifact:0,conversation:0}});
      if(suffix===''&&method==='GET')return {workspaces:f.rows.map(w=>({...expanded(w),searchable_projects:w.links.some(l=>l.resource_id==='project-1')?[{id:'project-1',name:f.project.name,description:f.project.description,goal:'Verified goal'}]:[]})),templates:['blank','3d']};
@@ -161,9 +169,14 @@ try{
   if(outputDir)await page.screenshot({path:outputDir+'/screen16-command-'+viewport.width+'.png',fullPage:false});
   await page.locator('#vishnuOs1620 [data-vos-input="command"]').fill('Workspaces');
   assert.ok((await page.locator('#vishnuOs1620 .vos-command-panel .vos-list-row').count())>0);
-  await page.locator('#vishnuOs1620 .vos-command-panel [data-vos="close-command"]').click();
+  await page.locator('#vishnuOs1620 .vos-command-panel [data-vos="nav:workspaces"]').click();
+  await page.waitForFunction(()=>window.osFixture.recents?.[0]?.command_id==='workspaces');
   await page.evaluate(()=>window.vishnuOsWorkspaces.open());
   await page.locator('#vishnuOs1620 h1').getByText('Workspaces').waitFor();
+  await page.evaluate(()=>window.vishnuOsWorkspaces.command());
+  await page.locator('#vishnuOs1620 .vos-command-panel').getByText('Recent commands').waitFor();
+  await page.locator('#vishnuOs1620 .vos-command-panel').getByText('Open Workspaces').first().waitFor();
+  await page.locator('#vishnuOs1620 .vos-command-panel [data-vos="close-command"]').click();
   if(outputDir)await page.screenshot({path:outputDir+'/screen17-library-'+viewport.width+'.png',fullPage:false});
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.getElementById('vishnuOs1620')?.classList.contains('vos-hidden'));

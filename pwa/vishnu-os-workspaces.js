@@ -57,7 +57,7 @@
     workspace:null, summary:null, views:[], view:null, template:'blank',
     query:'', filter:'all', draft:{name:'',description:''}, createRequestId:null, loading:false, error:'', command:false,
     commandText:'', commandFilter:'all', focusPanel:null,
-    layoutMode:'grid', createBusy:false, pendingCover:null, enabledModules:[...templateModules.blank], settingsModules:null, knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
+    layoutMode:'grid', createBusy:false, pendingCover:null, enabledModules:[...templateModules.blank], settingsModules:null, commandRecents:[], knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
   };
   const root=document.createElement('div');
   root.id='vishnuOs1620';
@@ -287,6 +287,14 @@
     const visible=commands.filter(([id,label,category])=>
       (!q||[label,category].join(' ').toLowerCase().includes(q))&&
       (state.commandFilter==='all'||category.toLowerCase()===state.commandFilter));
+    const actionByRecent={workspaces:'nav:workspaces','create-workspace':'create',projects:'external:projects',agents:'external:agents',attention:'attention',home:'nav:home',work:'external:work',knowledge:'external:knowledge',settings:'external:settings'};
+    const recentRows=state.commandRecents.map(recent=>{
+      const action=recent.command_id==='workspace'?'open:'+recent.target_id:actionByRecent[recent.command_id];
+      if(!action)return '';
+      const label=recent.command_id==='workspace'?'Open '+recent.workspace_name:({workspaces:'Open Workspaces','create-workspace':'Create Workspace',projects:'Open Projects',agents:'Show active Agents',attention:'Review pending approvals',home:'Go Home',work:'Open Work',knowledge:'Open Knowledge',settings:'Open Settings'})[recent.command_id];
+      if(q&&!label.toLowerCase().includes(q))return '';
+      return '<button class="vos-list-row" data-vos="'+esc(action)+'" type="button"><strong>'+esc(label)+'</strong><span>Recent</span><span>→</span></button>';
+    }).join('');
     return '<div class="vos-command-backdrop" data-vos="close-command"><div class="vos-command-panel" role="dialog" aria-modal="true" aria-labelledby="vosCommandTitle" tabindex="-1">'+
       '<div class="vos-command-title"><h2 id="vosCommandTitle">Command Center</h2>'+btn('close-command','×','vos-icon-btn')+
       '<p>What do you want Vishnu to do?</p></div>'+
@@ -294,6 +302,7 @@
       '<p class="vos-muted">Find a safe action, destination or resource. Sensitive actions remain governed.</p>'+
       '<div class="vos-filters">'+['all','navigation','create','work','agents','workspaces'].map(x=>
         btn('command-filter:'+x,x[0].toUpperCase()+x.slice(1),state.commandFilter===x?'is-active':'')).join('')+'</div>'+
+      (recentRows?section('Recent commands',recentRows):'')+
       section('Commands',visible.length?visible.map(([id,label,category,action])=>
       '<button class="vos-list-row" data-vos="'+esc(action)+'" type="button"><strong>'+esc(label)+'</strong><span>'+esc(category)+'</span><span>→</span></button>').join(''):
       '<p class="vos-muted">No matching command. Use Global Search or Ask Vishnu for an open-ended request.</p>')+
@@ -351,6 +360,7 @@
     const hidden=root.classList.contains('vos-hidden');
     if(hidden){root.classList.remove('vos-hidden');root.classList.add('vos-command-only');}
     state.command=true;state.commandText='';state.commandFilter='all';render();
+    api('/commands/recent').then(result=>{state.commandRecents=result.commands||[];if(state.command)render();}).catch(()=>{state.commandRecents=[];});
   }
   function closeCommand(){
     state.command=false;
@@ -419,6 +429,17 @@
     finally{state.loading=false;render();}
   }
   async function perform(action){
+    if(state.command){
+      const recentAction={
+        'nav:workspaces':{command_id:'workspaces'},create:{command_id:'create-workspace'},
+        'external:projects':{command_id:'projects'},'external:agents':{command_id:'agents'},
+        attention:{command_id:'attention'},'nav:home':{command_id:'home'},
+        'external:work':{command_id:'work'},'external:knowledge':{command_id:'knowledge'},
+        'external:settings':{command_id:'settings'}
+      }[action];
+      const payload=action.startsWith('open:')?{command_id:'workspace',target_id:action.slice(5)}:recentAction;
+      if(payload)api('/commands/recent',{method:'POST',body:JSON.stringify(payload)}).then(result=>{state.commandRecents=result.commands||[];if(state.command)render();}).catch(()=>{});
+    }
     if(action==='reload'){if(['studio','overview','files','agents','knowledge','activity'].includes(state.page)&&state.workspace)return openWorkspace(state.workspace.id,state.page);return refresh();}
     if(action==='command'){openCommand();return;}
     if(action==='close-command'){closeCommand();return;}
