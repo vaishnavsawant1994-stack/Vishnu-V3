@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 from types import SimpleNamespace
 
+from cryptography.utils import CryptographyDeprecationWarning
 from devices.local_gateway import create_local_device_app
 from devices.local_identity import ensure_local_device_identity
 from _platform_permissions import assert_private_file
@@ -37,8 +39,10 @@ class _Gateway:
 
 
 def test_local_tls_identity_is_persistent_and_private(tmp_path: Path):
-    first = ensure_local_device_identity(tmp_path)
-    second = ensure_local_device_identity(tmp_path)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', CryptographyDeprecationWarning)
+        first = ensure_local_device_identity(tmp_path)
+        second = ensure_local_device_identity(tmp_path)
     assert first.service_id == second.service_id
     assert first.cert_sha256 == second.cert_sha256
     assert len(first.service_id) == 32

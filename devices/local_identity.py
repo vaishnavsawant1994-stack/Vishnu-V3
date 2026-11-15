@@ -57,7 +57,9 @@ def _load_valid(cert_path: Path, key_path: Path) -> tuple[x509.Certificate, obje
         cert = x509.load_pem_x509_certificate(cert_path.read_bytes())
         key = serialization.load_pem_private_key(key_path.read_bytes(), password=None)
         now = datetime.now(timezone.utc)
-        not_after = getattr(cert, 'not_valid_after_utc', cert.not_valid_after.replace(tzinfo=timezone.utc))
+        not_after = getattr(cert, 'not_valid_after_utc', None)
+        if not_after is None:
+            not_after = cert.not_valid_after.replace(tzinfo=timezone.utc)
         if not_after <= now + timedelta(days=30):
             return None
         if key.public_key().public_numbers() != cert.public_key().public_numbers():
