@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
-await mkdir('artifacts', { recursive: true });
+const screenshotDir=process.env.CHAT_EXPERIENCE_SCREENSHOT_DIR||'artifacts';
+await mkdir(screenshotDir, { recursive: true });
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHAT_TEST_CHROMIUM_PATH || undefined });
 const previewBase = process.env.PWA_PREVIEW_URL || 'http://127.0.0.1:4173';
 const errors = [];
@@ -31,15 +32,16 @@ async function verifyGenesisNavigationIsolation(){
   await page.route('**/iphone/api/access/options',route=>route.fulfill({status:200,contentType:'application/json',body:'{"creation_available":true,"passkey_available":false,"password_available":false}'}));
   await page.goto(previewBase+'/iphone/',{waitUntil:'domcontentloaded'});
   await page.addScriptTag({url:previewBase+'/iphone/first-run.js'});
+  await page.evaluate(()=>window.check());
   await page.locator('#enrollPanel .genesis-screen[data-step="1"]').waitFor({state:'visible'});
   assert.equal(await page.locator('#enrollPanel').getAttribute('aria-modal'),'true','Genesis is exposed as a modal first-run experience');
   for(const selector of ['.reference-desktop-sidebar','.reference-desktop-tools','.reference-mobile-nav','#appDrawer','#conversationDrawer'])
     assert.equal(await page.locator(selector).isVisible(),false,`onboarding must isolate app navigation: ${selector}`);
-  await page.screenshot({path:'artifacts/genesis-isolated-desktop.png',fullPage:true});
+  await page.screenshot({path:`${screenshotDir}/genesis-isolated-desktop.png`,fullPage:true});
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(100);
   assert.equal(await page.locator('.reference-mobile-nav').isVisible(),false,'mobile navigation stays hidden during onboarding');
-  await page.screenshot({path:'artifacts/genesis-isolated-mobile.png',fullPage:true});
+  await page.screenshot({path:`${screenshotDir}/genesis-isolated-mobile.png`,fullPage:true});
   await page.close();
 }
 async function verifyReturningOwnerEntry(){
@@ -53,6 +55,7 @@ async function verifyReturningOwnerEntry(){
   await page.addInitScript(()=>sessionStorage.setItem('vishnuAccessIntent','join'));
   await page.goto(previewBase+'/iphone/',{waitUntil:'domcontentloaded'});
   await page.addScriptTag({url:previewBase+'/iphone/first-run.js'});
+  await page.evaluate(()=>window.check());
   await page.waitForTimeout(200);
   await page.locator('.genesis-connect').waitFor({state:'visible'});
   assert.equal(await page.locator('.vc-method').count(),5,'P1-06 offers five visible reference methods');
@@ -77,9 +80,9 @@ async function verifyReturningOwnerEntry(){
   await page.getByRole('heading',{name:'Welcome to Vishnu.'}).waitFor();
   assert.equal(await page.locator('[data-genesis-join]').count(),1,'Sign-in remains separate from recovery');
   assert.equal(await page.locator('.reference-desktop-sidebar').isVisible(),false,'onboarding hides OS navigation');
-  await page.screenshot({path:'artifacts/returning-owner-fresh-desktop.png',fullPage:true});
+  await page.screenshot({path:`${screenshotDir}/returning-owner-fresh-desktop.png`,fullPage:true});
   await page.setViewportSize({width:390,height:844});
-  await page.screenshot({path:'artifacts/returning-owner-fresh-mobile.png',fullPage:true});
+  await page.screenshot({path:`${screenshotDir}/returning-owner-fresh-mobile.png`,fullPage:true});
   await page.locator('[data-genesis-create]').click();
   await page.locator('.genesis-screen[data-step="2"]').waitFor({state:'visible'});
   await page.close();
@@ -97,6 +100,7 @@ async function verifyConfiguredOwnerMethods(){
   await page.addInitScript(()=>sessionStorage.setItem('vishnuAccessIntent','join'));
   await page.goto(previewBase+'/iphone/',{waitUntil:'domcontentloaded'});
   await page.addScriptTag({url:previewBase+'/iphone/first-run.js'});
+  await page.evaluate(()=>window.check());
   await page.locator('.genesis-connect').waitFor({state:'visible'});
   await page.locator('[data-vc-method=account]').click();
   await page.locator('[data-vc-continue]').click();
@@ -125,7 +129,7 @@ async function wire(page){
       ].filter(item=>(category==='all'||category===item.type)&&(`${item.title} ${item.excerpt}`.toLowerCase().includes(q)));
       body={results:rows,counts:{all:rows.length,conversations:rows.filter(x=>x.type==='conversations').length,projects:rows.filter(x=>x.type==='projects').length},coverage:{conversations:'available',projects:'available'},next_offset:null};
     }
-    else if(path.startsWith('/search/result/')) body={result:{type:'conversations',id:'chat-1',title:'New conversation',excerpt:'Help me plan a project with milestones.',source:'Conversation',updated_at:new Date().toISOString()},preview:[],related:[]};
+    else if(path.startsWith('/search/result/')) {const [, , ,type,id]=path.split('/');body={result:type==='projects'?{type,id,project_id:id,title:'Test Project',excerpt:'Verify search-to-project navigation.',source:'Project',updated_at:new Date().toISOString()}:{type:'conversations',id,title:'New conversation',excerpt:'Help me plan a project with milestones.',source:'Conversation',updated_at:new Date().toISOString()},preview:[],related:[]};}
     else if(path==='/projects/p1/conversation'&&method==='POST') body={conversation_id:'project-chat-p1',project:{id:'p1',name:'Test Project'}};
     else if(path==='/projects/p1/discussions'&&method==='POST'){
       const input=JSON.parse(req.postData()||'{}');await page.evaluate(value=>window.__projectDiscussion=value,input);body={project:{id:'p1',name:'Test Project'}};
@@ -140,8 +144,8 @@ async function wire(page){
       active.events.push({event_id:'a-'+turns,kind:'assistant_message',created_at:now,payload:{text:'Here is a concise plan based on your question.',sources:[{title:'Planning reference',description:'Source metadata returned by the conversation service.',url:'https://example.test/reference'}]}});
       body={conversation_id:active.conversation.id,conversation_title:active.conversation.title,reply:'Here is a concise plan based on your question.',status:'completed'};
     } else if(path==='/conversations/project-chat-p1/activate'&&method==='POST') {active={conversation:{id:'project-chat-p1',title:'Test Project'},events:[]};body=active;}
-    else if(path.startsWith('/conversations/')&&path.endsWith('/activate')) body=active||{};
-    else if(path.startsWith('/conversations/')&&method==='GET') body=active||{};
+    else if(path.startsWith('/conversations/')&&path.endsWith('/activate')) {const id=decodeURIComponent(path.split('/').at(-2)||''),conversation=conversations.find(item=>item.id===id);if(conversation)active={conversation,events:[]};body=active||{};}
+    else if(path.startsWith('/conversations/')&&method==='GET') {const id=decodeURIComponent(path.split('/').at(-1)||''),conversation=conversations.find(item=>item.id===id);body=conversation?{conversation,events:active?.conversation?.id===id?active.events:[]}:active||{};}
     else if(path.startsWith('/conversations/')&&path.endsWith('/export')) body={conversation:active?.conversation,events:active?.events||[]};
     else if(path.startsWith('/conversations/')&&method==='PATCH'){const input=JSON.parse(req.postData()||'{}');active.conversation.title=input.title;body={conversation:active.conversation};}
     else if(path.startsWith('/conversations/')&&method==='DELETE') body={deleted:true};
@@ -166,7 +170,7 @@ try{
   await desktop.addScriptTag({content:commandCenterSource});
   await desktop.locator('#vNewChat').evaluate(node=>node.click());
   await desktop.waitForFunction(()=>document.body.classList.contains('chat-new-empty'));
-  await desktop.screenshot({path:'artifacts/chat-new-empty-desktop.png',fullPage:true});
+  await desktop.screenshot({path:`${screenshotDir}/chat-new-empty-desktop.png`,fullPage:true});
   assert.equal(await desktop.locator('#p202Welcome .p202-prompt').count(),4,'new chat uses the approved Phase 2 prompt chips');
   assert.equal(await desktop.locator('.reference-desktop-sidebar').isVisible(),true,'desktop keeps global navigation beside the conversation list');
   assert.equal(await desktop.locator('#conversationDrawer').isVisible(),true,'desktop uses the existing conversation list');
@@ -199,9 +203,9 @@ try{
   await desktop.locator('.chat-source-preview').waitFor();
   assert.equal(await desktop.locator('.chat-source-preview').count(),1,'source card uses source metadata from the saved assistant event');
   assert.match(await desktop.locator('#chatDetailDesktop').innerText(),/You asked|Vishnu responded/);
-  await desktop.screenshot({path:'artifacts/chat-details-desktop.png',fullPage:true});
+  await desktop.screenshot({path:`${screenshotDir}/chat-details-desktop.png`,fullPage:true});
   await desktop.locator('#chatDetailDesktop [data-chat-detail="close"]').click();
-  await desktop.screenshot({path:'artifacts/chat-active-desktop.png',fullPage:true});
+  await desktop.screenshot({path:`${screenshotDir}/chat-active-desktop.png`,fullPage:true});
   await desktop.locator('#chatMenuButton').evaluate(node=>node.click());
   await desktop.locator('#chatDetailsMenuItem').evaluate(node=>node.click());
   await desktop.locator('#chatDetailDesktop [data-chat-detail="project"]').click();
@@ -241,7 +245,7 @@ try{
   await desktop.locator('#globalSearchQuery').fill('New conversation');
   await desktop.locator('[data-gs-select="conversations"]:visible').first().waitFor({state:'visible'});
   assert.match(await desktop.locator('#globalSearchResults').innerText(),/Search Results/,'global search renders canonical results');
-  await desktop.screenshot({path:'artifacts/global-search-desktop.png',fullPage:true});
+  await desktop.screenshot({path:`${screenshotDir}/global-search-desktop.png`,fullPage:true});
   const searchConversationId=await desktop.locator('[data-gs-select="conversations"]').first().getAttribute('data-gs-id');
   await desktop.locator('[data-gs-select="conversations"]').first().click();
   await desktop.locator('#gsDetail [data-gs-action="open"]').waitFor({state:'visible'});
@@ -254,18 +258,20 @@ try{
   await desktop.evaluate(()=>window.openModule('search'));
   await desktop.locator('#globalSearchQuery').waitFor({state:'visible'});
   await desktop.locator('[data-gs-category="projects"]:visible').waitFor({state:'visible'});
-  await desktop.locator('#globalSearchQuery').fill('Test Project');
   await desktop.locator('[data-gs-category="projects"]:visible').click();
+  await desktop.locator('#globalSearchQuery').fill('Test Project');
   await desktop.locator('[data-gs-select="projects"][data-gs-id="p1"]').waitFor({state:'visible'});
+  const projectDetailResponse=desktop.waitForResponse(response=>response.url().includes('/search/result/projects/p1'));
   await desktop.locator('[data-gs-select="projects"][data-gs-id="p1"]').click();
+  await projectDetailResponse;
   await desktop.locator('#gsDetail [data-gs-action="open"]').click();
   await desktop.locator('.project-detail-page .project-detail-title h1').waitFor({state:'visible'});
   assert.equal(await desktop.locator('.project-detail-page .project-detail-title h1').innerText(),'Test Project','project search result loads the selected project through the real project detail module');
   await desktop.keyboard.press('Control+Shift+P');
   await desktop.getByRole('heading',{name:'Command Center'}).waitFor({state:'visible'});
-  await desktop.screenshot({path:'artifacts/command-center-desktop.png',fullPage:false});
-  await desktop.locator('[data-cc-query]').fill('Projects');
-  await desktop.locator('[data-cc-run="Projects"]').click();
+  await desktop.screenshot({path:`${screenshotDir}/command-center-desktop.png`,fullPage:false});
+  await desktop.locator('#ccCommandInput').fill('Projects');
+  await desktop.locator('#ccLists .cc-command[data-cc-id="projects"]').click();
   await desktop.waitForFunction(()=>document.querySelector('#moduleTitle')?.textContent==='Projects','command navigation opens the canonical Projects module');
   assert.equal(await desktop.locator('.cc-dialog').count(),0,'command navigation closes the palette and returns to the canonical Projects module');
 
@@ -281,7 +287,7 @@ try{
   await mobile.addScriptTag({content:commandCenterSource});
   await mobile.locator('#vNewChat').evaluate(node=>node.click());
   await mobile.waitForFunction(()=>document.body.classList.contains('chat-new-empty'));
-  await mobile.screenshot({path:'artifacts/chat-new-empty-mobile.png',fullPage:true});
+  await mobile.screenshot({path:`${screenshotDir}/chat-new-empty-mobile.png`,fullPage:true});
   assert.equal(await mobile.locator('#vContextChip').isVisible(),true,'mobile new chat exposes its current project context');
   assert.equal(await mobile.locator('#sendButton').isVisible(),true,'mobile keeps the send control visible');
   assert.ok((await mobile.locator('#composer').boundingBox()).y>700,'mobile new chat composer remains at the bottom');
@@ -306,25 +312,25 @@ try{
   await mobile.waitForTimeout(500);
   assert.equal((await mobile.locator('#voiceAlert').innerText()).trim(),'','typed chats do not trigger unsolicited speech playback');
   assert.ok((await mobile.locator('#composer').boundingBox()).y>700,'mobile composer stays at the bottom of the viewport');
-  await mobile.screenshot({path:'artifacts/chat-active-mobile.png',fullPage:true});
+  await mobile.screenshot({path:`${screenshotDir}/chat-active-mobile.png`,fullPage:true});
   await mobile.locator('#chatMenuButton').evaluate(node=>node.click());
   await mobile.locator('#chatDetailsMenuItem').evaluate(node=>node.click());
   await mobile.waitForFunction(()=>document.querySelector('#chatDetailMobile').classList.contains('open'));
   assert.match(await mobile.locator('#chatDetailMobile').innerText(),/Chat details/);
   assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'mobile page has no horizontal overflow');
-  await mobile.screenshot({path:'artifacts/chat-details-mobile.png',fullPage:true});
+  await mobile.screenshot({path:`${screenshotDir}/chat-details-mobile.png`,fullPage:true});
   await mobile.locator('#chatDetailMobile [data-chat-detail="back"]').click();
   assert.equal(await mobile.locator('#chatDetailMobile').evaluate(n=>n.classList.contains('open')),false,'mobile details returns to the conversation');
   await mobile.keyboard.press('Control+Shift+P');
   await mobile.getByRole('heading',{name:'Command Center'}).waitFor({state:'visible'});
   assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'mobile Command Center stays within the viewport');
-  await mobile.screenshot({path:'artifacts/command-center-mobile.png',fullPage:false});
+  await mobile.screenshot({path:`${screenshotDir}/command-center-mobile.png`,fullPage:false});
   await mobile.keyboard.press('Escape');
   assert.equal(await mobile.locator('.cc-dialog').count(),0,'Escape closes the mobile Command Center');
-  await mobile.locator('[data-reference-search]').evaluate(node=>node.click());
+  await mobile.locator('[data-reference-search]').first().evaluate(node=>node.click());
   await mobile.locator('#globalSearchQuery').waitFor({state:'visible'});
   assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'mobile global search has no horizontal overflow');
-  await mobile.screenshot({path:'artifacts/global-search-mobile.png',fullPage:true});
+  await mobile.screenshot({path:`${screenshotDir}/global-search-mobile.png`,fullPage:true});
   assert.deepEqual(errors,[],'browser has no uncaught errors');
-  console.log('Chat experience desktop/mobile checks passed. Screenshots: artifacts/chat-active-desktop.png, artifacts/chat-details-mobile.png');
+  console.log(`Chat experience desktop/mobile checks passed. Screenshots saved under ${screenshotDir}.`);
 }finally{await browser.close()}

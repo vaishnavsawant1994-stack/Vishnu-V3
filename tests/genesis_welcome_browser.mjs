@@ -40,6 +40,7 @@ try {
       return route.fulfill({ status: 404, body: '' });
     });
     await page.goto('http://127.0.0.1:4173/iphone/');
+    await page.evaluate(() => window.check());
     await page.locator('.genesis-welcome').waitFor();
     await page.locator('#vwSphereCanvas').waitFor();
     await page.waitForFunction(() => window.vishnuFirstRun?.state?.options?.creation_available === true);
@@ -128,6 +129,7 @@ try {
       window.check=async()=>null;</script><script src="/iphone/first-run.js"></script></body></html>` });
   });
   await page.goto('http://127.0.0.1:4173/iphone/');
+  await page.evaluate(() => window.check());
   await page.locator('.genesis-welcome').waitFor();
   await page.evaluate(() => {window.__previewOptions={creation_available:false,password_available:true,restore_available:false};});
   await page.getByRole('button',{name:/Create My Vishnu/}).click();
@@ -148,6 +150,7 @@ try {
       window.check=async()=>null;</script><script src="/iphone/first-run.js"></script></body></html>` });
   });
   await recoveryPage.goto('http://127.0.0.1:4173/iphone/');
+  await recoveryPage.evaluate(() => window.check());
   await recoveryPage.locator('.genesis-welcome').waitFor();
   await recoveryPage.getByRole('button',{name:/Create My Vishnu/}).click();
   await recoveryPage.locator('.genesis-recovery-options').waitFor();
@@ -166,6 +169,7 @@ try {
       window.check=async()=>null;</script><script src="/iphone/first-run.js"></script></body></html>` });
   });
   await loginPage.goto('http://127.0.0.1:4173/iphone/');
+  await loginPage.evaluate(() => window.check());
   await loginPage.locator('.genesis-welcome').waitFor();
   await loginPage.getByRole('button',{name:/I Already Have Vishnu/}).click();
   await loginPage.locator('.genesis-login').waitFor();
@@ -184,6 +188,7 @@ try {
       window.check=async()=>null;</script><script src="/iphone/first-run.js"></script></body></html>` });
   });
   await resumePage.goto('http://127.0.0.1:4173/iphone/');
+  await resumePage.evaluate(() => window.check());
   await resumePage.locator('.genesis-welcome').waitFor();
   await resumePage.evaluate(()=>{window.__previewOptions={creation_available:true,restore_available:false,setup_in_progress:true,setup_resume_step:4,local_setup_available:true};});
   await resumePage.getByRole('button',{name:/Create My Vishnu/}).click();

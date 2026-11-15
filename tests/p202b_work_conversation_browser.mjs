@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright';
-await mkdir('artifacts/p202b',{recursive:true});
+const screenshotDir=process.env.P202B_SCREENSHOT_DIR||'artifacts/p202b';
+await mkdir(screenshotDir,{recursive:true});
 const browser=await chromium.launch({headless:true});
 const base=process.env.PWA_PREVIEW_URL||'http://127.0.0.1:4173';
 const errors=[];
@@ -87,6 +88,7 @@ try{
  await page.route('**/iphone/api/**',fixture);
  await page.goto(base+'/iphone/',{waitUntil:'commit',timeout:60000});
  await page.waitForFunction(()=>window.__vishnuP202B&&window.vishnuChatBridge,{timeout:20000});
+ await page.waitForFunction(()=>document.body.classList.contains('home-landing'),{timeout:20000});
  await page.evaluate(()=>window.__vishnuP202B.open());
  await page.waitForFunction(()=>document.body.classList.contains('p202-work-chat'),null,{timeout:20000});
  assert.equal(await page.locator('#messageStream .message-entry').count(),2,'one canonical user + assistant transcript');
@@ -148,7 +150,7 @@ try{
    assert.ok(layout.stream.height>100,'conversation remains usable '+width);
    assert.ok(layout.composer.left>=-2&&layout.composer.right<=width+2,'composer remains in viewport '+width);
    if(width<=900)assert.equal(await page.locator('#p202bMobileNav button').count(),5,'five mobile tabs '+width);
-   if([390,768,1440].includes(width))await page.screenshot({path:'artifacts/p202b/work-'+width+'.png',fullPage:true});
+   if([390,768,1440].includes(width))await page.screenshot({path:`${screenshotDir}/work-${width}.png`,fullPage:true});
  }
  await page.setViewportSize({width:390,height:844});
  await page.locator('.p202b-more').click();
