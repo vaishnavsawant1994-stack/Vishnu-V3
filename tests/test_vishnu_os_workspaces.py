@@ -205,6 +205,7 @@ def test_router_needs_trusted_active_authorized_device(monkeypatch, store):
     linked_project = client.get(f'/iphone/api/os/workspaces/{ident}/summary').json()['projects'][0]
     assert linked_project['files'] == [{
         'id': 'file-1', 'title': 'Implementation plan.md', 'kind': 'text/markdown',
+        'media_type': '',
     }]
     assert client.post(f'/iphone/api/os/workspaces/{ident}/links', json={
         'kind': 'file', 'resource_id': 'unverified-file'
@@ -389,6 +390,8 @@ def test_workspace_file_links_are_scoped_to_linked_projects_and_never_copy_conte
     assert studio_project['tasks'][0]['title']=='Review implementation'
     assert 'description' not in studio_project['tasks'][0]
     assert studio_project['files'][0]['title']=='brief.md'
+    assert studio_project['files'][0]['media_type']=='text/markdown'
+    assert 'content' not in studio_project['files'][0]
     assert client.delete(f'/iphone/api/os/workspaces/{workspace_id}/links/project/{project["id"]}').status_code==409
     assert client.delete(f'/iphone/api/os/workspaces/{workspace_id}/links/file/{file_id}').status_code==200
     assert projects.file_blob(project['id'],file_id)['content']==b'Canonical file body'

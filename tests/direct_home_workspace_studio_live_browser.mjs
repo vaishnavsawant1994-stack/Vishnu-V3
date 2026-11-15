@@ -165,7 +165,47 @@ try{
     return response.ok?response.text():null;
   },{projectId,fileId:sourceFile.id});
   assert.equal(sourceV1,'print("workspace source v1")','version 1 should remain unchanged after editing');
-  const savedPanelNames=[...reorderedPanelNames,savedKnowledgePanelTitle,sourceTitle];
+  const diagramTitle='architecture-'+Date.now()+'.diagram.json';
+  const graphV1={schema_version:1,title:'System map',nodes:[{id:'input',label:'Input',x:180,y:180},{id:'output',label:'Output',x:520,y:180}],edges:[{from:'input',to:'output',label:'flows to'}]};
+  await page.locator('#vishnuOs1620 [data-vos="new-diagram"]').click();
+  await page.locator('#vosDiagramEditorForm [name="project_id"]').selectOption(projectId);
+  await page.locator('#vosDiagramEditorForm [name="title"]').fill(diagramTitle);
+  await page.locator('#vosDiagramEditorForm [name="content"]').fill(JSON.stringify(graphV1,null,2));
+  assert.equal(await page.locator('#vosDiagramEditorForm .vos-diagram-preview svg').count(),1,
+    'valid structured diagram source should render a preview before saving');
+  await page.locator('#vosDiagramEditorForm [name="content"]').fill('{"schema_version":1,"nodes":[],"edges":[]}');
+  assert.match(await page.locator('[data-vos-diagram-error]').innerText(),/1–50 nodes/,
+    'invalid diagram structure should show a clear validation error');
+  await page.locator('#vosDiagramEditorForm [name="content"]').fill(JSON.stringify(graphV1,null,2));
+  const diagramCreateResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
+    new URL(response.url()).pathname.endsWith('/deliverables'));
+  await page.locator('#vosDiagramEditorForm button[type="submit"]').click();
+  const diagramCreate=await diagramCreateResponse;
+  assert.equal(diagramCreate.status(),201,'Studio diagrams should save through canonical Project storage');
+  const diagramProject=(await diagramCreate.json()).project;
+  const diagramFile=diagramProject.files.find(file=>file.title===diagramTitle&&file.kind==='deliverable');
+  assert.equal(diagramFile.media_type,'application/json; charset=utf-8','diagrams should use their explicit structured JSON type');
+  const diagramPanel=page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('[data-vos^="edit-diagram:"]')});
+  await diagramPanel.locator('.vos-diagram-preview svg').waitFor();
+  await diagramPanel.locator('[data-vos^="edit-diagram:"]').click();
+  await page.locator('#vosDiagramEditorForm [name="content"]').waitFor();
+  const graphV2={...graphV1,nodes:graphV1.nodes.map(node=>node.id==='output'?{...node,label:'Verified output'}:node)};
+  await page.locator('#vosDiagramEditorForm [name="content"]').fill(JSON.stringify(graphV2,null,2));
+  const diagramUpdateResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
+    new URL(response.url()).pathname.endsWith('/deliverables'));
+  await page.locator('#vosDiagramEditorForm button[type="submit"]').click();
+  const diagramUpdate=await diagramUpdateResponse;
+  assert.equal(diagramUpdate.status(),201,'diagram edits should create immutable Project file versions');
+  const diagramV2File=(await diagramUpdate.json()).project.files.find(file=>file.id===diagramFile.id);
+  assert.equal(diagramV2File.version_count,2,'diagram source should retain its prior version');
+  assert.match(await diagramPanel.locator('.vos-diagram-preview').innerText(),/Verified output/,
+    'saved diagram panel should render the current canonical diagram');
+  const diagramV1=await page.evaluate(async ({projectId,fileId})=>{
+    const response=await fetch('/iphone/api/projects/'+encodeURIComponent(projectId)+'/files/'+encodeURIComponent(fileId)+'/versions/1/download',{credentials:'same-origin'});
+    return response.ok?response.text():null;
+  },{projectId,fileId:diagramFile.id});
+  assert.deepEqual(JSON.parse(diagramV1),graphV1,'diagram version 1 should remain unchanged after editing');
+  const savedPanelNames=[...reorderedPanelNames,savedKnowledgePanelTitle,sourceTitle,diagramTitle];
   assert.equal(await page.locator('#vishnuOs1620').getByText('This private note must stay in the Project editor.').count(),0,
     'Workspace Studio must not receive canonical task descriptions');
   const savedViewResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
@@ -175,15 +215,16 @@ try{
   assert.equal(savedView.status(),201,'saving a Studio view should persist it through the canonical Workspace API');
   const savedViewBody=await savedView.json();
   assert.deepEqual(savedViewBody.view?.layout?.panels?.map(panel=>panel.resource_id),
-    savedPanelNames.map(name=>name===projectName?projectId:name===secondProjectName?secondProject.id:name===sourceTitle?sourceFile.id:studioKnowledge.id),
-    'the saved view should persist reordered Project, Knowledge and Code references');
+    savedPanelNames.map(name=>name===projectName?projectId:name===secondProjectName?secondProject.id:name===sourceTitle?sourceFile.id:name===diagramTitle?diagramFile.id:studioKnowledge.id),
+    'the saved view should persist reordered Project, Knowledge, Code and Diagram references');
   assert.equal(new URL(savedView.url()).pathname.split('/').slice(-3,-2)[0],workspaceId,
     'the Studio view must be saved to the Workspace created in this flow');
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'overview'),workspaceId);
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'studio'),workspaceId);
   await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Review Studio integration').waitFor();
   assert.deepEqual(await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents(),savedPanelNames,
-    'reopening Studio should restore the persisted Project, Knowledge and Code panels');
+    'reopening Studio should restore the persisted Project, Knowledge, Code and Diagram panels');
+  await page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('[data-vos^="edit-diagram:"]')}).locator('.vos-diagram-preview svg').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="open-knowledge:'+studioKnowledge.id+'"]').click();
   await page.locator('.knowledge-note-dialog h2').getByText('Edit note').waitFor();
   await page.locator('.knowledge-note-dialog [aria-label="Close note editor"]').click();
@@ -193,5 +234,5 @@ try{
   await page.locator('#moduleBody h2').filter({hasText:'Work plan'}).waitFor();
   await page.locator('#moduleBody').getByText('Generate Vishnu’s canonical WorkPlan',{exact:true}).waitFor();
   assert.deepEqual(errors,[],'live Direct Home Studio should not produce browser errors');
-  console.log('Direct Home Workspace integration passed: Knowledge notes create and edit canonically, metadata-only Knowledge and versioned Code panels persist in Studio, Project panels reorder and restore, task notes stay private, and Project Plan opens for editing.');
+  console.log('Direct Home Workspace integration passed: canonical Knowledge notes, versioned Code and Diagram editors, safe graph previews, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
 }finally{await browser.close();}

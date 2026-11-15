@@ -175,6 +175,13 @@
  overflow:hidden;text-overflow:ellipsis;font-size:13px}
 #vishnuOs1620 .vos-studio-panel header .vos-btn{padding:2px 4px;min-height:24px}
 #vishnuOs1620 .vos-studio-panel p{font-size:12px}
+#vishnuOs1620 .vos-diagram-preview{width:100%;overflow:hidden;border:1px solid var(--vos-border);border-radius:10px;background:rgba(3,13,24,.75);margin:10px 0}
+#vishnuOs1620 .vos-diagram-preview svg{display:block;width:100%;height:auto;max-height:360px}
+#vishnuOs1620 .vos-diagram-edges path{stroke:#66a8cc;stroke-width:2;fill:none}
+#vishnuOs1620 .vos-diagram-edges marker path{fill:#66a8cc}
+#vishnuOs1620 .vos-diagram-edges text{fill:var(--vos-muted);font-size:13px;text-anchor:middle}
+#vishnuOs1620 .vos-diagram-nodes rect{fill:#0d2c42;stroke:#55cafa;stroke-width:2}
+#vishnuOs1620 .vos-diagram-nodes text{fill:var(--vos-text);font-size:14px;text-anchor:middle}
 #vishnuOs1620 .vos-studio-data{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
 #vishnuOs1620 .vos-studio-data section{min-width:0;border-top:1px solid var(--vos-border);padding-top:9px}
 #vishnuOs1620 .vos-studio-data h3{margin:0 0 6px;color:var(--vos-text);font-size:12px}

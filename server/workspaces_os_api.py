@@ -627,6 +627,7 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
                                     'id': file.get('id'),
                                     'title': file.get('title') or file.get('name') or 'Project file',
                                     'kind': file.get('kind') or file.get('media_type') or 'File',
+                                    'media_type': file.get('media_type') or '',
                                 }
                                 for file in project.get('files', [])
                                 if file.get('id')
