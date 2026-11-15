@@ -229,7 +229,7 @@
   }
   function knowledgePage(){
     const rows=state.knowledgeDocuments.map(document=>'<article class="vos-list-row"><strong>'+esc(document.title||document.filename||'Knowledge document')+'</strong>'+badge(document.access_class||'owner')+'<span>'+esc(document.filename||document.media_type||'Canonical Knowledge')+'</span>'+btn('open-knowledge:'+document.id,'Open','vos-link','aria-label="Open '+esc(document.title||document.filename||'Knowledge document')+' in Knowledge"')+btn('unlink-knowledge:'+(document.link_id||document.id),'Unlink','vos-link')+'</article>').join('');
-    return workspaceHeader()+section('Canonical Knowledge',state.knowledgeError?'<p class="vos-error" role="alert">'+esc(state.knowledgeError)+'</p>':rows||'<p class="vos-muted">No Knowledge documents are linked to this Workspace yet.</p>',btn('link-knowledge','＋ Link Knowledge','vos-primary'))+
+    return workspaceHeader()+section('Canonical Knowledge',state.knowledgeError?'<p class="vos-error" role="alert">'+esc(state.knowledgeError)+'</p>':rows||'<p class="vos-muted">No Knowledge documents are linked to this Workspace yet.</p>',btn('new-knowledge-note','＋ New note','vos-primary')+btn('link-knowledge','＋ Link existing','vos-link'))+
       '<p class="vos-muted">Links reference existing Knowledge records. Content and access rules remain in the canonical Knowledge service.</p>'+btn('external:knowledge','Open Knowledge Library');
   }
   function activityPage(){
@@ -609,6 +609,24 @@
         await api('/'+encodeURIComponent(state.workspace.id)+'/links',{method:'POST',body:JSON.stringify({kind:'knowledge',resource_id:documentId})});
         await openWorkspace(state.workspace.id,'knowledge');
       }catch(error){state.error=error.message||'Knowledge could not be linked';render();}
+      return;
+    }
+    if(action==='new-knowledge-note'){
+      const workspaceId=state.workspace?.id;
+      if(!workspaceId)return;
+      hide();
+      try{
+        await bridge()?.openModule?.('knowledge');
+        if(typeof window.openKnowledgeNoteEditor!=='function')throw new Error('The canonical Knowledge note editor is unavailable.');
+        await window.openKnowledgeNoteEditor(null,{onSaved:async document=>{
+          if(!document?.id)throw new Error('Knowledge did not return the saved note ID.');
+          await api('/'+encodeURIComponent(workspaceId)+'/links',{method:'POST',body:JSON.stringify({kind:'knowledge',resource_id:document.id})});
+          await openWorkspace(workspaceId,'knowledge');
+        }});
+      }catch(error){
+        await bridge()?.openModule?.('knowledge');
+        window.showToast?.(error.message||'The new Knowledge note could not be linked to this Workspace.');
+      }
       return;
     }
     if(action.startsWith('unlink-knowledge:')){

@@ -31,7 +31,7 @@
     catch { return { outgoing: [], backlinks: [], unresolved: [] }; }
   }
 
-  async function openEditor(note = null) {
+  async function openEditor(note = null, options = {}) {
     if (window.sectionPreviewMode?.() || document.querySelector('.rp-page[data-rp-page="knowledge"] .rp-demo-notice')) return window.showToast('Preview only — notes are not saved.');
     const dialog = document.createElement('dialog');
     dialog.className = 'knowledge-note-dialog';
@@ -79,11 +79,15 @@
         const saved = note ? await window.api(`/knowledge/notes/${encodeURIComponent(noteId)}`, { method: 'PUT', body: JSON.stringify(payload) })
                            : await window.api('/knowledge/notes', { method: 'POST', body: JSON.stringify(payload) });
         baseline = values(); dialog.close(); dialog.remove();
+        if (typeof options.onSaved === 'function') await options.onSaved(saved);
         if (document.querySelector('.rp-page[data-rp-page="knowledge"]')) await window.openModule('knowledge');
         else await window.loadKnowledge(window.knowledgePageQuery || '');
         window.showToast(note ? 'Note saved as a new version.' : 'Markdown note created.');
-        if (!note && saved?.id) await window.openKnowledgeDetail(saved.id);
-      } catch (error) { dialog.querySelector('#kn-status').textContent = error.message || 'The note could not be saved.'; save.disabled = false; }
+        if (!note && saved?.id && typeof options.onSaved !== 'function') await window.openKnowledgeDetail(saved.id);
+      } catch (error) {
+        if (dialog.isConnected) { dialog.querySelector('#kn-status').textContent = error.message || 'The note could not be saved.'; save.disabled = false; }
+        else window.showToast(error.message || 'The note was saved, but its Workspace action could not finish.');
+      }
     };
     dialog.addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); dialog.querySelector('.kn-save').click(); } });
     dialog.showModal(); title.focus();

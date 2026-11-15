@@ -84,6 +84,18 @@ try{
   await page.locator('#vishnuOs1620').getByText(noteTitle+' edited').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="open-knowledge:'+updatedNote.id+'"]').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="unlink-knowledge:'+note.id+'"]').waitFor();
+  const workspaceNoteTitle='Workspace-created note '+Date.now();
+  await page.locator('#vishnuOs1620 [data-vos="new-knowledge-note"]').click();
+  await page.locator('.knowledge-note-dialog #kn-title').fill(workspaceNoteTitle);
+  await page.locator('.knowledge-note-dialog #kn-content').fill('# Workspace note\nSaved through the canonical Knowledge editor.');
+  const workspaceNoteSaveResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
+    new URL(response.url()).pathname.endsWith('/knowledge/notes'));
+  await page.locator('.knowledge-note-dialog .kn-save').click();
+  const workspaceNoteSave=await workspaceNoteSaveResponse;
+  assert.equal(workspaceNoteSave.status(),201,'Workspace New note should create through the canonical Knowledge API');
+  const workspaceNote=await workspaceNoteSave.json();
+  await page.locator('#vishnuOs1620 [data-vos="open-knowledge:'+workspaceNote.id+'"]').waitFor();
+  await page.locator('#vishnuOs1620').getByText(workspaceNoteTitle).waitFor();
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'studio'),workspaceId);
   await page.locator('#vishnuOs1620 .vos-studio-toolbar').waitFor();
   await page.locator('#vishnuOs1620 .vos-studio-grid, #vishnuOs1620 .vos-empty').waitFor();

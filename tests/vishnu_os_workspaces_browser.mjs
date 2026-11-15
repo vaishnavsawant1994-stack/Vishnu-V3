@@ -33,6 +33,10 @@ try{
    };
    window.openProject=(id,section)=>{window.osFixture.openedProject={id,section};};
    window.openKnowledgeDetail=async id=>{window.osFixture.openedKnowledge=id;};
+   window.openKnowledgeNoteEditor=async (_note,options)=>{
+    const saved={id:'workspace-note-1',title:'Created in Workspace',filename:'created-in-workspace.md',media_type:'text/markdown',access_class:'owner'};
+    window.osFixture.knowledge.push(saved);await options.onSaved(saved);
+   };
    window.vishnuHistoryBridge={navigate(name){window.osFixture.destination=name;}};
    window.vishnuChatBridge={
     openModule(name){window.osFixture.destination=name;},
@@ -133,6 +137,12 @@ try{
   assert.equal(await page.locator('#vishnuOs1620').getByText('Must not appear').count(),0,'Workspace activity must exclude unlinked Project events');
   await page.locator('#vishnuOs1620 .vos-tabs [data-vos="knowledge"]').click();
   await page.locator('#vishnuOs1620').getByText('No Knowledge documents are linked to this Workspace yet.').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="new-knowledge-note"]').click();
+  await page.locator('#vishnuOs1620 [data-vos="open-knowledge:workspace-note-1"]').waitFor();
+  assert.equal(await page.evaluate(()=>window.osFixture.rows[0].links.some(link=>link.kind==='knowledge'&&link.resource_id==='workspace-note-1')),true,
+   'saving a new canonical note from Workspace should link its returned resource ID');
+  await page.locator('#vishnuOs1620 [data-vos="unlink-knowledge:workspace-note-1"]').click();
+  await page.locator('#vishnuOs1620').getByText('No Knowledge documents are linked to this Workspace yet.').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="link-knowledge"]').click();
   await page.locator('#vosKnowledgeTitle').waitFor();
   await page.locator('#vishnuOs1620 [data-vos-input="knowledge-search"]').fill('architecture');
@@ -146,7 +156,8 @@ try{
   await page.locator('#vishnuOs1620').getByText('Architecture Notes').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="unlink-knowledge:knowledge-1"]').click();
   await page.locator('#vishnuOs1620').getByText('No Knowledge documents are linked to this Workspace yet.').waitFor();
-  assert.equal(await page.evaluate(()=>window.osFixture.knowledge.length),1,'unlinking must preserve the canonical Knowledge record');
+  assert.equal(await page.evaluate(()=>window.osFixture.knowledge.length),2,'unlinking must preserve both canonical Knowledge records');
+  assert.deepEqual(await page.evaluate(()=>window.osFixture.knowledge.map(item=>item.id)),['knowledge-1','workspace-note-1']);
   await page.locator('#vishnuOs1620 [data-vos="workspace-list"]').click();
   await page.locator('#vishnuOs1620 [data-vos-input="workspace-search"]').fill('Patient CRM');
   await page.locator('#vishnuOs1620 .vos-workspace-card').getByText('Vishnu Character').waitFor();
