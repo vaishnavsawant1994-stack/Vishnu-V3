@@ -22,10 +22,20 @@ try{
   await wizard.locator('textarea[name="goal"]').fill('Confirm the Project wizard preserves its proposed task.');
   await page.locator('[data-wizard-next]').click();
   await page.locator('[data-wizard-next]').click();
+  await page.locator('[data-wizard-add-milestone]').click();
+  const milestoneDialog=page.locator('dialog.project-dialog');
+  await milestoneDialog.getByRole('heading',{name:'Add plan phase'}).waitFor();
+  await milestoneDialog.locator('input[name="title"]').fill('First delivery phase');
+  await milestoneDialog.locator('textarea[name="outcome"]').fill('The first verified milestone.');
+  await milestoneDialog.locator('input[name="target_date"]').fill(new Date(Date.now()+30*86400000).toISOString().slice(0,10));
+  await milestoneDialog.locator('textarea[name="completion_criteria"]').fill('The planned task is present.');
+  await milestoneDialog.getByRole('button',{name:'Save'}).click();
+  await page.locator('.project-plan-draft-row').getByText('First delivery phase',{exact:false}).waitFor();
   await page.locator('[data-wizard-add-task]').click();
   const taskDialog=page.locator('dialog.project-dialog');
   await taskDialog.getByRole('heading',{name:'Add planned task'}).waitFor();
   await taskDialog.locator('input[name="title"]').fill('Keep the planned task');
+  await taskDialog.locator('select[name="milestone_client_id"]').selectOption({label:'First delivery phase'});
   await taskDialog.getByRole('button',{name:'Save'}).click();
   await page.locator('.project-plan-draft-row').getByText('Keep the planned task',{exact:true}).waitFor();
   const projectResponse=page.waitForResponse(response=>response.request().method()==='POST'&&/\/api\/projects(?:\?|$)/.test(response.url()));
@@ -34,8 +44,11 @@ try{
   const payload=await saved.json();
   assert.equal(saved.status(),201,`Project wizard task plan should be accepted: ${JSON.stringify(payload)}`);
   assert.equal(payload.project.name,projectName);
-  assert.ok(payload.project.tasks.some(task=>task.title==='Keep the planned task'),
-    'the saved Project must retain the task proposed in the wizard');
+  const task=payload.project.tasks.find(item=>item.title==='Keep the planned task');
+  assert.ok(task,'the saved Project must retain the task proposed in the wizard');
+  const milestone=payload.project.milestones.find(item=>item.title==='First delivery phase');
+  assert.ok(milestone,'the saved Project must retain the milestone proposed in the wizard');
+  assert.equal(task.milestone_id,milestone.id,'the saved task must remain linked to its selected milestone');
   assert.deepEqual(errors,[],'Project wizard plan creation should not raise browser errors');
   console.log('Direct Home Project wizard plan flow passed: proposed tasks are preserved by canonical Project creation.');
 }finally{await browser.close();}
