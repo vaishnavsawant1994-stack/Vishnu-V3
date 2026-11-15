@@ -43,10 +43,23 @@ try{
   await page.locator('#vishnuOs1620 .vos-studio-panel').getByText(projectName).waitFor();
   assert.equal(await page.locator('#vishnuOs1620').getByText('This private note must stay in the Project editor.').count(),0,
     'Workspace Studio must not receive canonical task descriptions');
+  const savedViewResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
+    new URL(response.url()).pathname.endsWith('/studio/views'));
+  await page.locator('#vishnuOs1620 [data-vos="save-view"]').click();
+  const savedView=await savedViewResponse;
+  assert.equal(savedView.status(),201,'saving a Studio view should persist it through the canonical Workspace API');
+  const savedViewBody=await savedView.json();
+  assert.ok(savedViewBody.view?.layout?.panels?.some(panel=>panel.resource_id===projectId),
+    'the saved view should retain the linked Project reference');
+  const workspaceId=new URL(savedView.url()).pathname.split('/').slice(-3,-2)[0];
+  assert.ok(workspaceId,'Studio save should target a Workspace');
+  await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'overview'),workspaceId);
+  await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'studio'),workspaceId);
+  await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Review Studio integration').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="project-plan:'+projectId+'"]').click();
   await page.waitForFunction(({id})=>{const url=new URL(location.href);return url.searchParams.get('project')===id&&url.searchParams.get('section')==='plan'},{id:projectId});
   await page.locator('#moduleBody h2').filter({hasText:'Work plan'}).waitFor();
   await page.locator('#moduleBody').getByText('Generate Vishnu’s canonical WorkPlan',{exact:true}).waitFor();
   assert.deepEqual(errors,[],'live Direct Home Studio should not produce browser errors');
-  console.log('Direct Home live Studio integration passed: canonical Project task metadata renders, task notes stay private, and Project Plan opens for editing.');
+  console.log('Direct Home live Studio integration passed: canonical Project task metadata renders, task notes stay private, saved layouts restore, and Project Plan opens for editing.');
 }finally{await browser.close();}
