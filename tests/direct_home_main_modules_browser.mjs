@@ -9,7 +9,7 @@ const modules=[
   ['labs-directory','Open Projects'],['projects','Projects'],
   ['ai-intelligence','AI Intelligence & Models'],['memory','Ambient memory'],
   ['file-preview','My Files & AI Analysis'],['knowledge','Knowledge & Notes'],
-  ['tools','Tools'],['devices','Trusted Devices'],['activities','Activity'],
+  ['tools','Tools'],['devices','Trusted Devices'],['activities','Activity'],['work','Live work'],
   ['dashboard','Overview'],['settings','Settings'],['workflows','Workflows'],
   ['system','System Status']
 ];
