@@ -34,8 +34,8 @@ const lineage=[{id:'lin-1',product_id:'product-acme',source_kind:'capability',so
 
 async function mockApi(page){
   const builds=[];
-  await page.route('**/iphone/api/products**',async route=>{
-    const requestHttp=route.request();const url=new URL(requestHttp.url());const path=url.pathname;const method=requestHttp.method();let body;let status=200;
+  await page.route('**/api/products**',async route=>{
+    const requestHttp=route.request();const url=new URL(requestHttp.url());const path=url.pathname.replace(/^\/web\/api/, '/iphone/api');const method=requestHttp.method();let body;let status=200;
     if(path==='/iphone/api/products'&&method==='GET')body={products:[product]};
     else if(path==='/iphone/api/products/summary')body={summary:{total:1,development:0,ready:0,live:1,clients:1,needs_attention:0}};
     else if(path==='/iphone/api/products/activity')body={activity};
