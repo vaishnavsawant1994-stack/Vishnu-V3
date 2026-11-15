@@ -210,12 +210,15 @@
     return navigate('activities'); // fallback is an actual existing owner activity view.
   }
   function attachmentMenu(event){
-    if(!active())return;
+    const home=document.body.classList.contains('home-landing');
+    if(!active()&&!home)return;
     event.preventDefault();event.stopImmediatePropagation();
     if($('p202AttachmentDialog'))return;
     const dialog=create('dialog','p202-dialog');dialog.id='p202AttachmentDialog';
     const h=create('h2','','Add content');
-    const p=create('p','','Conversation-only attachments are not enabled by this chat backend. You can explicitly add a supported document to your permanent Knowledge Library instead.');
+    const p=create('p','',home
+      ? 'This adds a supported document to your permanent Knowledge Library. It will not be attached to a chat message.'
+      : 'Conversation-only attachments are not enabled by this chat backend. You can explicitly add a supported document to your permanent Knowledge Library instead.');
     const actions=create('div','p202-dialog-actions');
     const cancel=button('Cancel','',()=>dialog.close());
     const knowledge=button('Add to Knowledge','p202-primary',()=>{
