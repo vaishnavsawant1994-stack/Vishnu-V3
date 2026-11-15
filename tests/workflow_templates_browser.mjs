@@ -11,13 +11,13 @@ try{
  const page=await browser.newPage({viewport:{width:390,height:844}});
  await page.setContent(`<main id="moduleBody"></main><input id="workflowSearch"><button id="workflowRefresh"></button><button id="workflowAdd"></button>`);
  await page.evaluate(render=>{
-  window.calls=[];window.notices=[];window.failCreate=false;window.failReject=false;window.saved=[];window.runs=[];
+  window.calls=[];window.notices=[];window.failCreate=false;window.failReject=false;window.failActions=new Set();window.saved=[];window.runs=[];
   window.$=id=>document.getElementById(id);
   window.sectionIcon=()=>'<svg></svg>';window.sectionEscape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   window.sectionHeader=(title)=>`<header><h1>${title}</h1></header>`;window.sectionSearchMarkup=(id,label,value)=>`<input id="${id}" value="${value}">`;
   window.sectionFilterMarkup=()=>'';window.sectionCap=value=>value;window.sectionStamp=()=>'';window.sectionIcon=()=>'<svg></svg>';window.bindSectionHeader=()=>{};
   window.showToast=message=>window.notices.push(message);window.requestText=async()=>null;window.requestConfirmation=async()=>true;
-  window.api=async(path,options={})=>{window.calls.push({path,options});if(path.includes('/reject')&&window.failReject)throw Error('Approval service unavailable');if(path==='/workflows'&&options.method==='POST'){if(window.failCreate)throw Error('Workflow storage unavailable');const item=JSON.parse(options.body);window.saved.push({...item,id:'saved-'+window.saved.length,enabled:true,paused:false});return{};}if(path==='/workflows')return {workflows:window.saved,runs:window.runs};return{};};
+  window.api=async(path,options={})=>{window.calls.push({path,options});if(path.includes('/reject')&&window.failReject)throw Error('Approval service unavailable');if(window.failActions.has(path))throw Error('Action service unavailable: '+path);if(path==='/workflows'&&options.method==='POST'){if(window.failCreate)throw Error('Workflow storage unavailable');const item=JSON.parse(options.body);window.saved.push({...item,id:'saved-'+window.saved.length,enabled:true,paused:false});return{};}if(path==='/workflows')return {workflows:window.saved,runs:window.runs};return{};};
   window.workflowPageFilter='templates';window.workflowPageQuery='';window.renderWorkflowPage=eval('('+render+')');window.loadWorkflows=async()=>{const data=await api('/workflows');window.renderWorkflowPage(data.workflows||[],data.runs||[])};
   window.renderWorkflowPage([],[]);
  },render);
@@ -43,5 +43,23 @@ try{
  await page.waitForFunction(()=>window.calls.some(call=>call.path==='/workflows/runs/review-run-1/reject'));
  assert.equal(await page.evaluate(()=>window.calls.filter(call=>call.path==='/workflows/runs/review-run-1/reject').length),2,
    'Reject should call the canonical workflow rejection endpoint and remain retryable after an error');
- console.log('Workflow browser checks passed: templates save through the API; pending approvals expose Approve and Reject; rejection errors stay retryable.');
+ await page.evaluate(()=>{window.runs=[{id:'active-run-1',workflow_title:'Active',status:'running'},{id:'resume-run-1',workflow_title:'Recovery',status:'recovery_required'},{id:'review-run-1',workflow_title:'Approval review',status:'waiting_approval'}];window.workflowPageFilter='all';window.renderWorkflowPage(window.saved,window.runs)});
+ const actions=[
+  {selector:'[data-workflow-run="saved-0"]',path:'/workflows/saved-0/run'},
+  {selector:'[data-run-cancel="active-run-1"]',path:'/workflows/runs/active-run-1/cancel'},
+  {selector:'[data-run-resume="resume-run-1"]',path:'/workflows/runs/resume-run-1/resume'},
+  {selector:'[data-run-approve="review-run-1"]',path:'/workflows/runs/review-run-1/approve'},
+  {selector:'[data-run-reject="review-run-1"]',path:'/workflows/runs/review-run-1/reject'},
+ ];
+ for(const action of actions){
+  await page.evaluate(({path})=>window.failActions.add(path),action);
+  const button=page.locator(action.selector);await button.click();
+  await page.waitForFunction(path=>window.notices.includes('Action service unavailable: '+path),action.path);
+  assert.equal(await button.isEnabled(),true,`${action.path} failure should leave its action retryable`);
+  const before=await page.evaluate(path=>window.calls.filter(call=>call.path===path).length,action.path);
+  await page.evaluate(({path})=>window.failActions.delete(path),action);
+  await page.locator(action.selector).click();
+  await page.waitForFunction(({path,before})=>window.calls.filter(call=>call.path===path).length===before+1, {path:action.path,before});
+ }
+ console.log('Workflow browser checks passed: templates save through the API; Run, Cancel, Resume, Approve, and Reject report mutation errors and remain retryable.');
 }finally{await browser.close();}
