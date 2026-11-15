@@ -353,6 +353,7 @@ def test_workspace_file_links_are_scoped_to_linked_projects_and_never_copy_conte
     projects=ProjectStore(tmp_path/'projects.sqlite3')
     project=projects.create(name='File source')
     project=projects.add_upload(project['id'],title='brief.md',media_type='text/markdown',content=b'Canonical file body')
+    projects.add_task(project['id'],title='Review implementation',description='Task details stay in the canonical Project')
     file_id=project['files'][0]['id']
     app=FastAPI()
     app.include_router(os_api.workspaces_os_router({'device_registry':Registry(),'project_store':projects},store))
@@ -370,6 +371,10 @@ def test_workspace_file_links_are_scoped_to_linked_projects_and_never_copy_conte
     rows=client.get(f'/iphone/api/os/workspaces/{workspace_id}/files').json()['files']
     assert len(rows)==1 and rows[0]['directly_linked'] is True
     assert rows[0]['project_id']==project['id'] and 'content' not in rows[0] and 'url' not in rows[0]
+    studio_project=client.get(f'/iphone/api/os/workspaces/{workspace_id}/summary').json()['projects'][0]
+    assert studio_project['tasks'][0]['title']=='Review implementation'
+    assert 'description' not in studio_project['tasks'][0]
+    assert studio_project['files'][0]['title']=='brief.md'
     assert client.delete(f'/iphone/api/os/workspaces/{workspace_id}/links/project/{project["id"]}').status_code==409
     assert client.delete(f'/iphone/api/os/workspaces/{workspace_id}/links/file/{file_id}').status_code==200
     assert projects.file_blob(project['id'],file_id)['content']==b'Canonical file body'

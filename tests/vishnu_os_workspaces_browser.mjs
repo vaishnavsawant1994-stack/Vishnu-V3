@@ -20,7 +20,9 @@ try{
   await page.evaluate(()=>{
    window.osFixture={
     rows:[],views:{},calls:[],
-    project:{id:'project-1',name:'Patient CRM',description:'Verified Project',status:'active',task_count:3,
+    project:{id:'project-1',name:'Patient CRM',description:'Verified Project',status:'active',task_count:3,done_count:1,
+     tasks:[{id:'task-1',title:'Review the implementation plan',status:'in_progress',priority:'high',owner:'vishnu',due_date:'2026-12-01'}],
+     milestones:[{id:'milestone-1',title:'Core plan',status:'active',target_date:'2026-12-10'}],
      files:[{id:'file-1',title:'Implementation plan.md',kind:'text/markdown'}],activity:[
       {id:'event-1',project_id:'project-1',project_name:'Patient CRM',action:'created task',target_type:'task',detail:'Review the launch plan',actor:'owner',created_at:'2026-11-15T10:00:00Z'},
       {id:'event-unrelated',project_id:'project-2',project_name:'Private Project',action:'unrelated event',target_type:'task',detail:'Must not appear',actor:'owner',created_at:'2026-11-15T11:00:00Z'}]},
@@ -150,8 +152,16 @@ try{
   await page.locator('#vishnuOs1620').getByText('Open panels (0)').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="add-panel"]').click();
   await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Patient CRM').waitFor();
+  await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Review the implementation plan').waitFor();
+  await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Implementation plan.md').waitFor();
+  const studioGeometry=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth}));
+  assert.ok(studioGeometry.scrollWidth<=studioGeometry.width+2,`Studio panels overflow at ${viewport.width}px: ${JSON.stringify(studioGeometry)}`);
   await page.locator('#vishnuOs1620 [data-vos="save-view"]').click();
   await page.waitForFunction(()=>window.osFixture.views['space-1']?.length===1);
+  await page.locator('#vishnuOs1620 [data-vos="project-plan:project-1"]').click();
+  assert.deepEqual(await page.evaluate(()=>window.osFixture.openedProject),{id:'project-1',section:'plan'});
+  await page.evaluate(()=>window.vishnuOsWorkspaces.openWorkspace('space-1','studio'));
+  await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Review the implementation plan').waitFor();
   if(outputDir)await page.screenshot({path:outputDir+'/screen20-studio-'+viewport.width+'.png',fullPage:false});
   await page.locator('#vishnuOs1620 [data-vos="agents"]').click();
   await page.locator('#vishnuOs1620').getByText('coding', {exact:true}).waitFor();

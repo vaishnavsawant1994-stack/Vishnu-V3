@@ -252,12 +252,20 @@
   function studioPanel(panel,i){
     const match=(state.summary?.projects||[]).find(p=>p.id===panel.resource_id);
     const title=match?.name||panel.label||'Unavailable resource';
+    const tasks=(match?.tasks||[]).slice(0,5);
+    const files=(match?.files||[]).slice(0,4);
+    const taskRows=tasks.map(task=>'<li><strong>'+esc(task.title||'Untitled task')+'</strong>'+badge(String(task.status||'planned').replaceAll('_',' '))+'<small>'+esc(task.owner||'Unassigned')+(task.due_date?' · Due '+esc(task.due_date):'')+'</small></li>').join('');
+    const fileRows=files.map(file=>'<li><strong>'+esc(file.title||'Project file')+'</strong>'+badge(file.kind||'File')+'</li>').join('');
     return '<article class="vos-studio-panel" data-panel="'+i+'"><header><strong>'+esc(title)+'</strong>'+
       btn('focus:'+i,'⤢','vos-link','aria-label="Focus panel"')+
       btn('move:'+i,'↔','vos-link','aria-label="Move panel to next position"')+
       btn('remove:'+i,'×','vos-link','aria-label="Remove panel"')+'</header>'+
       '<p class="vos-muted">'+esc(panel.kind)+' · '+(match?'Linked canonical Project':'Resource not available')+'</p>'+
-      (match?'<p>'+esc(match.description)+'</p>'+badge(match.status)+btn('project:'+match.id,'Open Project →'):
+      (match?'<p>'+esc(match.description||'No project description is available.')+'</p>'+badge(match.status)+
+        '<div class="vos-studio-data"><section><h3>Project plan</h3><p class="vos-muted">'+Number(match.done_count||0)+' of '+Number(match.task_count||tasks.length)+' tasks complete · '+Number(match.milestones?.length||0)+' milestones</p>'+
+        (taskRows?'<ul>'+taskRows+'</ul>':'<p class="vos-muted">No canonical tasks are recorded yet.</p>')+btn('project-plan:'+match.id,'Open Project Plan →','vos-link')+'</section>'+
+        '<section><h3>Project files</h3>'+(fileRows?'<ul>'+fileRows+'</ul>':'<p class="vos-muted">No files are attached to this Project.</p>')+btn('file-project:'+match.id,'Open Project Files →','vos-link')+'</section></div>'+
+        btn('project:'+match.id,'Open Project Overview →','vos-link'):
       '<p class="vos-muted">This item is not currently reachable. No data has been copied.</p>')+'</article>';
   }
   function studioPage(){
@@ -272,7 +280,7 @@
       narrowed.length?'<div class="vos-studio-grid '+(state.focusPanel!==null?'focused':state.layoutMode==='list'?'vos-list':'')+'">'+
       narrowed.map((panel,index)=>studioPanel(panel,state.focusPanel===null?index:state.focusPanel)).join('')+'</div>':
       '<div class="vos-empty">Your Studio is ready. Add an existing Project to the workbench.</div>')+
-      '<p class="vos-muted">Layouts save references to Projects, not copies of their content. Full document/code editors are not yet integrated in this slice.</p>';
+      '<p class="vos-muted">Studio panels read task, milestone and file metadata from linked canonical Projects. Changes remain in their existing Project editors; Workspace Studio does not copy or independently authorize Project data.</p>';
   }
   function commandPalette(){
     if(!state.command)return '';
@@ -645,6 +653,11 @@
     if(action.startsWith('open:')){state.command=false;return openWorkspace(action.slice(5));}
     if(action.startsWith('project:')){
       hide();const id=action.slice(8);if(window.openProject)window.openProject(id);
+      else bridge()?.openModule?.('projects');
+      return;
+    }
+    if(action.startsWith('project-plan:')){
+      hide();const id=action.slice(13);if(window.openProject)window.openProject(id,'plan');
       else bridge()?.openModule?.('projects');
       return;
     }

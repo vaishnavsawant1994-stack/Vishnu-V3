@@ -611,6 +611,13 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
                             'description': project.get('description', ''),
                             'status': project.get('status', 'active'),
                             'task_count': project.get('task_count', len(project.get('tasks', []))),
+                            'done_count': project.get('done_count', sum(task.get('status') == 'done' for task in project.get('tasks', []))),
+                            'tasks': [{key: task.get(key) for key in
+                                       ('id', 'title', 'status', 'priority', 'owner', 'due_date', 'updated_at')}
+                                      for task in project.get('tasks', []) if task.get('id')],
+                            'milestones': [{key: milestone.get(key) for key in
+                                            ('id', 'title', 'status', 'target_date')}
+                                           for milestone in project.get('milestones', []) if milestone.get('id')],
                             'files': [
                                 {
                                     'id': file.get('id'),

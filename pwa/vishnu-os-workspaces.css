@@ -172,6 +172,14 @@
  overflow:hidden;text-overflow:ellipsis;font-size:13px}
 #vishnuOs1620 .vos-studio-panel header .vos-btn{padding:2px 4px;min-height:24px}
 #vishnuOs1620 .vos-studio-panel p{font-size:12px}
+#vishnuOs1620 .vos-studio-data{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+#vishnuOs1620 .vos-studio-data section{min-width:0;border-top:1px solid var(--vos-border);padding-top:9px}
+#vishnuOs1620 .vos-studio-data h3{margin:0 0 6px;color:var(--vos-text);font-size:12px}
+#vishnuOs1620 .vos-studio-data ul{display:grid;gap:6px;list-style:none;margin:0;padding:0}
+#vishnuOs1620 .vos-studio-data li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:3px 7px;padding:6px 0;border-bottom:1px solid rgba(120,165,205,.12)}
+#vishnuOs1620 .vos-studio-data li strong{overflow-wrap:anywhere;font-size:11px;font-weight:500}
+#vishnuOs1620 .vos-studio-data li small{grid-column:1/-1;color:var(--vos-muted);font-size:10px}
+#vishnuOs1620 .vos-studio-data .vos-btn{margin-top:7px}
 #vishnuOs1620 .vos-empty{border:1px dashed rgba(77,176,218,.35);
  border-radius:13px;color:var(--vos-muted);padding:34px 17px;text-align:center}
 #vishnuOs1620 .vos-error{border:1px solid rgba(230,92,119,.45);color:#ffd9df;
@@ -216,6 +224,7 @@
  #vishnuOs1620 .vos-workspace-grid,#vishnuOs1620 .vos-pinned,#vishnuOs1620 .vos-template-grid,
  #vishnuOs1620 .vos-overview-grid,#vishnuOs1620 .vos-studio-grid{
  grid-template-columns:minmax(0,1fr)}
+ #vishnuOs1620 .vos-studio-data{grid-template-columns:minmax(0,1fr)}
  #vishnuOs1620 .vos-workspace-card .vos-card-select{min-height:auto;padding:12px;
  display:grid;grid-template-columns:45px minmax(0,1fr) auto;gap:2px 10px}
  #vishnuOs1620 .vos-card-select .vos-object-icon{grid-row:span 3}

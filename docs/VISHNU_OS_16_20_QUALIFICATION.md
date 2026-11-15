@@ -21,7 +21,7 @@ This PR adds a real vertical slice for the supplied visual references. Reference
 | 17 Workspaces Library | Owner-scoped listing, cards and uploaded covers, query across Workspace and linked canonical Project name/description/goal, pinned/status filters, select/inspect, pin/archive, file/agent counts | Full resource graph, broader resource-type search |
 | 18 Workspace Creation | Nine templates, name/description, reviewable template-based section recommendations, persisted section choices, optional validated cover upload, persistent create, idempotent request retry, contextual AI prompt | AI-generated setup recommendations; automatic modules beyond the reviewed template configuration |
 | 19 Workspace Overview | Linked real Projects and Knowledge references; read-only canonical Work and Attention; Files and Agent memberships from linked Projects; direct references to files within already-linked Projects; Activity feed scoped to linked Projects; context and navigation | Activity from other linked resource types and broader direct resource linking |
-| 20 2D Studio | Panel reference layout, add/close/reorder/focus, saved view persistence, responsive layout | Real document/code/diagram editors, dock/drag/split, 3D preview and collaboration |
+| 20 2D Studio | Panel reference layout, add/close/reorder/focus, saved view persistence, responsive layout; linked Project panels show canonical task, milestone and file metadata and open the Project's existing Plan/Files editors | Workspace-owned document/code/diagram editors, dock/drag/split, 3D preview and collaboration |
 
 ## Platform truth
 
