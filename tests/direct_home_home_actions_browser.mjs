@@ -50,6 +50,49 @@ try{
 
   await card('Continue Chat').click();
   await page.waitForFunction(()=>Boolean(window.vishnuChatBridge?.current?.id)||!document.body.classList.contains('home-landing'),{timeout:20000});
-  assert.deepEqual(errors,[],'Home card actions should not produce browser errors');
-  console.log('Direct Home cards passed: six rendered; Today open/close, My Work, Workspaces, My Files, Create draft, and Continue Chat.');
+
+  const reloadHome=async()=>{
+    await page.goto(base+'/web/',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
+    await page.waitForFunction(()=>document.querySelector('#devicePill')?.textContent==='Trusted device');
+  };
+  await reloadHome();
+  await page.locator('.p2-row-meetings').click();
+  await page.waitForFunction(()=>document.querySelector('#modulePanel')?.dataset.surface==='today');
+  await reloadHome();
+  await page.locator('.p2-row-tasks').click();
+  await page.waitForFunction(()=>document.querySelector('#modulePanel')?.dataset.surface==='today');
+  await reloadHome();
+  await page.waitForFunction(()=>window.__vishnuWorkAttentionCenter?.installed===true);
+  await page.locator('.p2-row-approvals').click();
+  const attention=page.getByRole('dialog',{name:'Attention Center'});
+  await attention.waitFor();
+  await page.getByRole('button',{name:'Close Attention Center'}).click();
+  await attention.waitFor({state:'detached'});
+  await reloadHome();
+  await page.locator('.p2-row-work').click();
+  await page.waitForFunction(()=>document.querySelector('#modulePanel')?.dataset.surface==='work');
+
+  await reloadHome();
+  await page.locator('.p2-status-system').click();
+  await page.waitForFunction(()=>document.querySelector('#modulePanel')?.dataset.surface==='system');
+  await reloadHome();
+  await page.locator('.p2-status-ai').click();
+  await page.waitForFunction(()=>document.querySelector('#modulePanel')?.dataset.surface==='settings');
+
+  await reloadHome();
+  await page.locator('#homeRecentSeeAll').click();
+  const history=page.locator('#p205Root[aria-hidden="false"]');
+  await history.waitFor();
+  await history.getByRole('heading',{name:'Conversation History'}).waitFor();
+  assert.equal(await page.evaluate(()=>document.activeElement?.id),'p205Search','opening Recent Activity should move focus into Conversation History');
+  await page.keyboard.press('Escape');
+  await history.waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>document.activeElement?.id),'homeRecentSeeAll','closing Conversation History should return focus to its Home trigger');
+  await reloadHome();
+  await page.locator('[data-p2-view-work]').click();
+  await page.waitForFunction(()=>document.querySelector('#modulePanel')?.dataset.surface==='work');
+
+  assert.deepEqual(errors,[],'Home actions should not produce browser errors');
+  console.log('Direct Home actions passed: six quick cards, four daily rows, AI/system status, Recent Activity See all, and Active Work View all.');
 }finally{await browser.close();}

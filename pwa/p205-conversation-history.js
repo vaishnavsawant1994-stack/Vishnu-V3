@@ -320,7 +320,7 @@ async function open(){
  S.selected=null;S.thread=null;S.mobileDetail=false;S.events=[];S.draft='';S.pending=null;
  S.controller?.abort();S.controller=new AbortController();
  S.open=true;const root=el('p205Root');if(!root){S.open=false;throw Error('Conversation History is not mounted.')}
- S.lastFocus=document.activeElement;root.classList.remove('hidden');root.setAttribute('aria-hidden','false');build();
+ S.lastFocus=document.activeElement;root.classList.remove('hidden');root.setAttribute('aria-hidden','false');build();el('p205Search')?.focus({preventScroll:true});
  await Promise.allSettled([loadSources(),list()]);setFilters();
 }
 function close(){if(!S.open)return;S.open=false;S.requestEpoch++;S.detailEpoch++;clearTimeout(S.filterTimer);el('p205Root')?.classList.add('hidden');el('p205Root')?.setAttribute('aria-hidden','true');el('p205Root')?.classList.remove('detail-open');S.controller?.abort();S.controller=null;S.lastFocus?.focus?.({preventScroll:true});b().onClose?.()}
