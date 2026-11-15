@@ -57,8 +57,8 @@ const visual4 = {...visual,id:'visual-4',title:'Memory System',type:'architectur
 const visuals=[visual,visual2,visual3,visual4];
 
 async function routeAPI(page) {
-  await page.route('**/iphone/api/**', async route => {
-    const req=route.request(); const url=new URL(req.url()); const path=url.pathname; const method=req.method();
+  await page.route('**/api/**', async route => {
+    const req=route.request(); const url=new URL(req.url()); const path=url.pathname.replace(/^\/web\/api/, '/iphone/api'); const method=req.method();
     const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
     if(path==='/iphone/api/visualizations'&&method==='GET') return json({visualizations:visuals});
     if(path==='/iphone/api/visualizations/compare'&&method==='POST') return json({summary:{added:3,removed:1,changed:2},added_nodes:['storage'],removed_nodes:[],changed_nodes:['agent']});
@@ -115,9 +115,9 @@ try {
   await page.evaluate(()=>window.__VISHNU_VISUALIZE__.openGallery());
   await page.waitForSelector('.vz-gallery-page');
   assert.equal(await page.locator('.vz-gallery-card').count(),9,'Gallery shows the nine approved templates');
-  await page.getByRole('button',{name:'Workflows'}).click();
+  await page.getByRole('button',{name:'Workflows',exact:true}).click();
   assert.equal(await page.locator('.vz-gallery-card').count(),2,'Gallery category filters are functional');
-  await page.getByRole('button',{name:'All'}).click();
+  await page.getByRole('button',{name:'All',exact:true}).click();
   await page.screenshot({path:`${outputDir}/visualize-gallery-desktop.png`,fullPage:false});
 
   await page.evaluate(()=>window.__VISHNU_VISUALIZE__.openViewer('visual-1'));
@@ -133,12 +133,12 @@ try {
   await page.evaluate(()=>window.__VISHNU_VISUALIZE__.openContextual());
   await page.waitForSelector('#vzContextPanel');
   assert.equal(await page.locator('[data-vz-context-tab]').count(),4,'Contextual Ask panel exposes Chat, Sources, Paths and Evidence');
-  await page.getByRole('button',{name:'Sources'}).click();
+  await page.getByRole('button',{name:'Sources',exact:true}).click();
   assert.ok(await page.locator('.vz-source-ref').count()>=3,'Sources tab renders authored node evidence');
-  await page.getByRole('button',{name:'Paths'}).click();
-  await page.getByRole('button',{name:'Show upstream'}).click();
+  await page.getByRole('button',{name:'Paths',exact:true}).click();
+  await page.getByRole('button',{name:'Show upstream',exact:true}).click();
   await page.waitForSelector('.vz-reach-result');
-  await page.getByRole('button',{name:'Chat'}).click();
+  await page.getByRole('button',{name:'Chat',exact:true}).click();
   await page.screenshot({path:`${outputDir}/visualize-contextual-ask-desktop.png`,fullPage:false});
   assert.deepEqual(desktop.errors,[],'Desktop Visualize emitted no page errors');
   await desktop.context.close();
