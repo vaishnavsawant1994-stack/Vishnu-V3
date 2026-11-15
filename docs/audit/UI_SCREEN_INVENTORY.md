@@ -20,6 +20,45 @@
 - iOS includes `PersonalAICompanionApp`, `ConnectOnboardingView`, `NativePasskeyView`, `RuntimeProvisioningView`, `PortableRecoveryView`, Sensorium views/sessions and `NativeForgeV3`.
 - Desktop source has 15 files; a full live GUI screen capture set was not generated.
 
+## Main Vishnu Direct Home route audit (2026-11-15)
+
+The following evidence is from the Main Vishnu development branch and a fresh local runtime using `-DirectHome`, bound to `127.0.0.1`. It is route and representative-flow evidence, not proof that every control or every backend failure mode is qualified.
+
+| User-facing entry | Canonical destination | Current reachability evidence | Qualification still needed |
+|---|---|---|---|
+| Home | `home` in `pwa/index.html` | Real local session reaches Home; 18 module routes plus Home render in `tests/direct_home_main_modules_browser.mjs` | Full conversation, composer, voice, attachment, and each Home card action audit |
+| Chat / Conversations | `conversations`, `p202-personal-chat.js`, `p205-conversation-history.js` | Module route renders; conversation drawer and navigation have dedicated PWA tests | Exhaustive create/send/edit/archive/recovery and cross-context action matrix |
+| Today | `today`, `p203-today.js` | Module route renders; shared task/work surfaces have focused browser coverage | Complete all action, recurrence, timezone, and error-state paths |
+| Workspaces | `labs`, `vishnu-os-workspaces.js` | Canonical Workspace create, template, pin, archive, restore, saved state and linked file reference have browser/API checks | Remaining product gaps in `VISHNU_OS_16_20_QUALIFICATION.md`; every link type and error state |
+| Labs & modules | `labs-directory`, `loadLabs()` in `pwa/index.html` | Real Home browser test opens Projects, Agents, Products, Visualize, Capability Forge, readiness, and Advanced Settings | Full catalog inventory and test of every destination action and permission outcome |
+| Projects | `projects`, `projects-workspace.js` | Main module and Labs navigation render; canonical Project store APIs exist | Each project/task/file/work/approval action and failure path |
+| Global Search | `search`, `global-search.js` | Real route renders; added to 18-module check and responsive accessibility scan | Search each source type, filters, pagination, open/copy/organize/export/delete action matrix |
+| AI Intelligence & Models | `ai-intelligence`, `p3-ai-intelligence.js` | Real route and usage/cost tab covered in `direct_home_data_sections_browser.mjs` | Provider setup, secret handling, model switching and all error states |
+| Memory | `memory`, `memory-experiences.js`, `p3-memory-library.js`, `p3-memory-details.js` | Ambient and Graph views, owner-controlled Memory, detail routes have browser/API checks | Exhaustive privacy, CRUD, export, timeline/tree, concurrency and failed-authorization flows |
+| Files | `file-preview`, `p3-files-library.js`, `p307-file-preview.js` | Direct Home navigation to Files is covered; Project file preview has dedicated asset paths | Each MIME type, ingestion state, download/export, invalid and unauthorized file behavior |
+| Knowledge | `knowledge`, `p3-knowledge-library.js`, `knowledge-notes.js` | Local authenticated upload verified in the data-sections browser test | Edit/version/delete/provenance/search and private-scope matrix |
+| Apps & Tools | `tools`, connector manager and capability APIs | Gmail connector settings and Apps & Tools route covered in Labs browser test | Each connector, tool and capability across disconnected, denied, timeout and success states |
+| Trusted Devices | `devices` | Direct Home device is visible and revocable; security API tests cover session/device lockout | Full pairing, permission changes, revocation and concurrent session matrix |
+| Activity | `activities`, audit feed | Route renders in the 18-module browser check | Source navigation and aggregation across resource types |
+| Live Work | `work`, canonical WorkOrder projections | Route renders; Work/Attention APIs are connected to Workspace projections | Full approval, retry, cancel, restart and failure/recovery execution paths |
+| Mission Control | `dashboard` | Route renders and is included in the cross-module check | Verify each live metric against its canonical source and empty/error states |
+| Settings | `settings` | Main route renders; Settings has focused responsive checks | Every settings subsection, persistence, dangerous action and auth boundary |
+| Workflows | `workflows` | Route renders; workflow resources exist | Full create/edit/run/approve/pause/cancel/resume lifecycle and backend result checks |
+| System Status | `system` | Route renders in the main-module check | Health indicators and disconnected service/recovery behavior |
+| Agents (separate page) | `/iphone/agents.html` | Labs route opens the real Agents page; workforce routes exist | Skills/tools catalog contents, instance lifecycle, execution and approval paths |
+| Products (separate page) | `/iphone/our-products.html` | Labs route opens the real Products page | Full product lifecycle and external integrations |
+| Visualize (injected PWA workspace) | `visualize-workspace.js` and source/advanced bundles via `VisualizeUiMiddleware` | Labs route opens the real Visualize shell; separate browser suite covers the visual workspace | Live project/file sources, every create/edit/export path and installed-shell qualification |
+| Capability Forge / production readiness | `/capabilities/forge` and `/capabilities/forge/production-readiness` | Direct Home browser check opens Forge tabs and readiness checks without API errors | Full qualification and controlled activation evidence; do not infer production capability from route access |
+
+`tests/direct_home_accessibility_browser.mjs` now includes Global Search alongside Home and the main modules at desktop and phone widths. This test uses axe WCAG 2.1 A/AA checks and horizontal-overflow checks; it does not claim screen-reader testing or complete keyboard qualification. Direct Home remains a local-only synthetic device/session behind the explicit launcher switch and loopback/forwarded-header checks. Authentication implementations are retained for all non-Direct-Home runs.
+
+### Current gap summary
+
+- Navigation and first-render checks do not establish that every button, skill, connector, workspace action, lab tool, or API mutation works. The per-surface “Qualification still needed” column remains open until a real authority outcome is observed.
+- PWA is the current broadest surface. Windows desktop, Android, iOS, packaging, backup/restore, sync policy, accessibility with assistive technology, and production deployment gates remain independently unqualified.
+- The Workspace implementation is a foundation, not the complete Screens 16–20 product in the referenced designs. Keep its explicit gaps and merge gates in `docs/VISHNU_OS_16_20_QUALIFICATION.md`.
+- No deployment or Vishnu V1.0 changes are included in this audit.
+
 ## Definition and gaps
 
 A screen is only counted as implemented when it renders, can be reached, loads expected data, invokes the real authority, reflects success/failure, persists required state and has security/test evidence. This source inventory does not establish those checks for each control. Detailed source paths and known navigation edges are in `NAVIGATION_MAP.md`; static API decorators are in `api_inventory.json`.

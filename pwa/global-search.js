@@ -286,7 +286,7 @@ function mount(focus=false){
  '<button type="button" data-gs-action="clear" aria-label="Clear search">×</button><button class="gs-search-submit" type="submit" aria-label="Run search">⌕</button></form>'+
  '<div id="gsScopes" class="gs-scopes" role="group" aria-label="Search categories"></div>'+
  '<div class="gs-mobile-filters"><button type="button" data-gs-action="filters">☷ Filters</button></div><div id="gsAdvanced" class="gs-advanced"></div>'+
- '<div id="gsCoverage" class="gs-coverage" role="status"></div><div class="gs-main"><div class="gs-result-panel" id="globalSearchResults"></div><section class="gs-detail" id="gsDetail" aria-label="Selected result"></section><aside class="gs-meta" id="gsMeta" aria-label="Result metadata"></aside></div>'+
+ '<div id="gsCoverage" class="gs-coverage" role="status" tabindex="0"></div><div class="gs-main"><div class="gs-result-panel" id="globalSearchResults"></div><section class="gs-detail" id="gsDetail" aria-label="Selected result"></section><aside class="gs-meta" id="gsMeta" aria-label="Result metadata"></aside></div>'+
  '<div id="gsRecent" class="gs-recent"></div><div id="gsNotice" class="gs-notice" role="status" aria-live="polite"></div></div>';
  root.querySelector('#gsForm').onsubmit=e=>{e.preventDefault();clearTimeout(state.timer);search({remember:true})};
  const surface=root.querySelector('.global-search-page');

@@ -6,7 +6,7 @@ const {chromium}=require('playwright');
 const base=(process.env.PWA_PREVIEW_URL||'http://127.0.0.1:8771').replace(/\/$/,'');
 const modules=[
   ['conversations','Conversations'],['today','Your focus'],['labs','Workspaces'],
-  ['labs-directory','Open Projects'],['projects','Projects'],
+  ['labs-directory','Open Projects'],['projects','Projects'],['search','Global Search'],
   ['ai-intelligence','AI Intelligence & Models'],['memory','Ambient memory'],
   ['file-preview','My Files & AI Analysis'],['knowledge','Knowledge & Notes'],
   ['tools','Tools'],['devices','Trusted Devices'],['activities','Activity'],['work','Live work'],
