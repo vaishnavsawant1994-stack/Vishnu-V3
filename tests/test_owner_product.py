@@ -717,6 +717,48 @@ def test_stage8_stale_reauthentication_blocks_security_controls(tmp_path):
     assert runtime['tools'].emergency_stop is True
 
 
+def test_owner_workflow_edit_pause_and_resume_are_authorized_and_persisted(tmp_path):
+    client, runtime, _ = make_client(tmp_path)
+    created = client.post('/iphone/api/workflows', json={
+        'title': 'First title',
+        'trigger': {'type': 'manual'},
+        'steps': [{'kind': 'prompt', 'prompt': 'First instruction'}],
+    })
+    assert created.status_code == 200
+    workflow_id = created.json()['id']
+
+    updated = client.put(f'/iphone/api/workflows/{workflow_id}', json={
+        'title': 'Updated title',
+        'trigger': {'type': 'manual'},
+        'steps': [{'kind': 'prompt', 'prompt': 'Updated instruction'}],
+    })
+    assert updated.status_code == 200
+    assert updated.json()['title'] == 'Updated title'
+    assert updated.json()['steps'][0]['prompt'] == 'Updated instruction'
+    assert runtime['automations'].workflow(workflow_id)['title'] == 'Updated title'
+
+    paused = client.post('/iphone/api/workflows/pause', json={'workflow_id': workflow_id, 'paused': True})
+    assert paused.status_code == 200
+    assert paused.json()['paused'] is True
+    blocked_run = client.post(f'/iphone/api/workflows/{workflow_id}/run', json={
+        'context': {}, 'idempotency_key': 'paused-workflow-run-0001',
+    })
+    assert blocked_run.status_code == 409
+
+    resumed = client.post('/iphone/api/workflows/pause', json={'workflow_id': workflow_id, 'paused': False})
+    assert resumed.status_code == 200
+    assert resumed.json()['paused'] is False
+
+    client.cookies.clear()
+    assert client.put(f'/iphone/api/workflows/{workflow_id}', json={
+        'title': 'Unauthorized edit', 'trigger': {'type': 'manual'},
+        'steps': [{'kind': 'prompt', 'prompt': 'Unauthorized'}],
+    }).status_code == 401
+    assert client.post('/iphone/api/workflows/pause', json={
+        'workflow_id': workflow_id, 'paused': True,
+    }).status_code == 401
+
+
 def test_stage8_owner_manual_workflow_retry_reuses_one_durable_run(tmp_path):
     client, runtime, _ = make_client(tmp_path)
     created = client.post('/iphone/api/workflows', json={
