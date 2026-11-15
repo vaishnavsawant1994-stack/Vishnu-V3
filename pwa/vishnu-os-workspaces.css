@@ -165,7 +165,11 @@
 #vishnuOs1620 .vos-studio-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 #vishnuOs1620 .vos-studio-grid.focused{grid-template-columns:minmax(0,1fr)}
 #vishnuOs1620 .vos-studio-grid.vos-list{grid-template-columns:minmax(0,1fr)}
-#vishnuOs1620 .vos-studio-grid.vos-split{grid-template-columns:repeat(2,minmax(0,1fr))}
+#vishnuOs1620 .vos-studio-grid.vos-split{grid-template-columns:minmax(0,var(--vos-split-ratio,50%)) 14px minmax(0,1fr)}
+#vishnuOs1620 .vos-studio-split-pane{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:10px;min-width:0}
+#vishnuOs1620 .vos-studio-split-divider{position:relative;align-self:stretch;min-height:200px;cursor:col-resize;touch-action:none;outline:none}
+#vishnuOs1620 .vos-studio-split-divider:before{content:"";position:absolute;left:6px;top:0;bottom:0;width:2px;border-radius:2px;background:var(--vos-border)}
+#vishnuOs1620 .vos-studio-split-divider:hover:before,#vishnuOs1620 .vos-studio-split-divider:focus-visible:before{background:#4ddcff;box-shadow:0 0 0 3px rgba(77,220,255,.16)}
 #vishnuOs1620 .vos-studio-panel{border:1px solid var(--vos-border);border-radius:12px;
  background:rgba(4,20,35,.87);padding:12px;min-height:200px;min-width:0}
 #vishnuOs1620 .vos-studio-panel[draggable="true"]{cursor:grab}
@@ -253,6 +257,7 @@
  #vishnuOs1620 .vos-overview-grid,#vishnuOs1620 .vos-studio-grid{
  grid-template-columns:minmax(0,1fr)}
  #vishnuOs1620 .vos-studio-grid.vos-split{grid-template-columns:minmax(0,1fr)}
+ #vishnuOs1620 .vos-studio-split-divider{display:none}
  #vishnuOs1620 .vos-studio-data{grid-template-columns:minmax(0,1fr)}
  #vishnuOs1620 .vos-workspace-card .vos-card-select{min-height:auto;padding:12px;
  display:grid;grid-template-columns:45px minmax(0,1fr) auto;gap:2px 10px}

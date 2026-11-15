@@ -318,6 +318,19 @@ try{
     'Studio should offer a distinct split layout');
   assert.ok(await page.locator('#vishnuOs1620 .vos-studio-grid').evaluate(grid=>grid.classList.contains('vos-split')),
     'split layout should render panels into two side-by-side panes');
+  const splitter=page.locator('#vishnuOs1620 [data-vos-splitter]');
+  assert.equal(await splitter.getAttribute('aria-valuenow'),'50','split pane should start at an even ratio');
+  await splitter.focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await splitter.getAttribute('aria-valuenow'),'55','keyboard arrow should resize the split pane');
+  const splitGrid=page.locator('#vishnuOs1620 .vos-studio-grid.vos-split');
+  const splitBounds=await splitGrid.boundingBox();
+  const dividerBounds=await splitter.boundingBox();
+  await page.mouse.move(dividerBounds.x+dividerBounds.width/2,dividerBounds.y+30);
+  await page.mouse.down();
+  await page.mouse.move(splitBounds.x+splitBounds.width*.65,splitBounds.y+30,{steps:5});
+  await page.mouse.up();
+  assert.equal(await splitter.getAttribute('aria-valuenow'),'65','dragging the divider should resize the split pane');
   const savedViewResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
     new URL(response.url()).pathname.endsWith('/studio/views'));
   await page.locator('#vishnuOs1620 [data-vos="save-view"]').click();
@@ -325,6 +338,7 @@ try{
   assert.equal(savedView.status(),201,'saving a Studio view should persist it through the canonical Workspace API');
   const savedViewBody=await savedView.json();
   assert.equal(savedViewBody.view?.layout?.mode,'split','saving a Studio view should persist its split layout mode');
+  assert.equal(savedViewBody.view?.layout?.split_ratio,65,'saving a Studio view should persist its split ratio');
   assert.deepEqual(savedViewBody.view?.layout?.panels?.map(panel=>panel.resource_id),
     savedPanelNames.map(name=>name===projectName?projectId:name===secondProjectName?secondProject.id:name===sourceTitle?sourceFile.id:name===diagramTitle?diagramFile.id:name===threeDTitle?projectMap.id:studioKnowledge.id),
     'the saved view should persist Project, Knowledge, Code, Diagram and 3D visualization references');
@@ -335,9 +349,13 @@ try{
   await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Review Studio integration').waitFor();
   assert.ok(await page.locator('#vishnuOs1620 .vos-studio-grid').evaluate(grid=>grid.classList.contains('vos-split')),
     'reopening Studio should restore the saved split pane layout');
+  assert.equal(await page.locator('#vishnuOs1620 [data-vos-splitter]').getAttribute('aria-valuenow'),'65',
+    'reopening Studio should restore the saved split ratio');
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.locator('#vishnuOs1620 .vos-studio-grid').evaluate(grid=>getComputedStyle(grid).gridTemplateColumns.split(' ').length),1,
     'saved split mode should collapse to one readable column on a phone viewport');
+  assert.equal(await page.locator('#vishnuOs1620 [data-vos-splitter]').evaluate(el=>getComputedStyle(el).display),'none',
+    'phone layout should hide the desktop resize divider');
   await page.setViewportSize({width:1280,height:900});
   assert.deepEqual(await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents(),savedPanelNames,
     'reopening Studio should restore the persisted Project, Knowledge, Code and Diagram panels');
@@ -352,5 +370,5 @@ try{
   await page.locator('#moduleBody h2').filter({hasText:'Work plan'}).waitFor();
   await page.locator('#moduleBody').getByText('Generate Vishnu’s canonical WorkPlan',{exact:true}).waitFor();
   assert.deepEqual(errors,[],'live Direct Home Studio should not produce browser errors');
-  console.log('Direct Home Workspace integration passed: canonical Knowledge notes, versioned Code and Diagram editors, node and connection editing, persistent grid/list/split layouts, read-only Visualize 3D panel, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
+  console.log('Direct Home Workspace integration passed: canonical Knowledge notes, versioned Code and Diagram editors, node and connection editing, keyboard and pointer split resizing with saved ratio and phone stacking, persistent grid/list/split layouts, read-only Visualize 3D panel, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
 }finally{await browser.close();}

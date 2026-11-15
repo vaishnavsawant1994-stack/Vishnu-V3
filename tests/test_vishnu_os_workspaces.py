@@ -94,10 +94,12 @@ def test_studio_view_persists_references_and_rejects_unknown_panel(store):
         created['id'], 'owner',
         os_api.StudioViewBody(name='Default', layout={
             'mode': 'split',
+            'split_ratio': 62,
             'panels': [{'kind': 'project', 'resource_id': 'existing-project'}],
         }),
     )
     assert saved['layout']['mode'] == 'split'
+    assert saved['layout']['split_ratio'] == 62
     assert saved['layout']['panels'][0]['resource_id'] == 'existing-project'
     updated = store.save_view(
         created['id'], 'owner',
@@ -118,6 +120,14 @@ def test_studio_view_persists_references_and_rejects_unknown_panel(store):
             created['id'], 'owner',
             os_api.StudioViewBody(name='Bad mode', layout={'mode': 'freeform', 'panels': []}),
         )
+    for invalid_ratio in (29, 71, True):
+        with pytest.raises(ValueError):
+            store.save_view(
+                created['id'], 'owner',
+                os_api.StudioViewBody(name='Bad ratio', layout={
+                    'split_ratio': invalid_ratio, 'panels': [],
+                }),
+            )
     with pytest.raises(ValueError):
         store.save_view(
             created['id'], 'owner',

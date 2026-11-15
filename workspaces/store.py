@@ -225,11 +225,14 @@ class WorkspaceStore:
         clean_name = str(name or '').strip()
         if not clean_name or len(clean_name) > 80:
             raise ValueError('View name must be between 1 and 80 characters')
-        if not isinstance(layout, dict) or set(layout) - {'version', 'mode', 'panels'} or layout.get('version', 1) != 1:
+        if not isinstance(layout, dict) or set(layout) - {'version', 'mode', 'split_ratio', 'panels'} or layout.get('version', 1) != 1:
             raise ValueError('Studio layout must use the supported version 1 view contract')
         mode = layout.get('mode', 'grid')
         if not isinstance(mode, str) or mode not in {'grid', 'list', 'split'}:
             raise ValueError('Studio layout mode must be grid, list or split')
+        split_ratio = layout.get('split_ratio', 50)
+        if not isinstance(split_ratio, int) or isinstance(split_ratio, bool) or not 30 <= split_ratio <= 70:
+            raise ValueError('Studio split ratio must be an integer from 30 to 70')
         panels = layout.get('panels', [])
         if not isinstance(panels, list) or len(panels) > 24:
             raise ValueError('Studio views may contain at most 24 panels')
@@ -257,7 +260,7 @@ class WorkspaceStore:
             if 'collapsed' in clean and not isinstance(clean['collapsed'], bool):
                 raise ValueError('Studio collapsed state must be boolean')
             clean_panels.append(clean)
-        normalized = {'version': 1, 'mode': mode, 'panels': clean_panels}
+        normalized = {'version': 1, 'mode': mode, 'split_ratio': split_ratio, 'panels': clean_panels}
         if len(json.dumps(normalized)) > 20000:
             raise ValueError('Studio layout must be under 20 KB')
         # Studio persists references and geometry only; content-bearing keys are rejected.

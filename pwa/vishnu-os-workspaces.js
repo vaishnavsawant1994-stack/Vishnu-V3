@@ -57,7 +57,7 @@
     workspace:null, summary:null, views:[], view:null, template:'blank',
     query:'', filter:'all', draft:{name:'',description:''}, createRequestId:null, loading:false, error:'', command:false,
     commandText:'', commandFilter:'all', focusPanel:null,
-    layoutMode:'grid', createBusy:false, pendingCover:null, codeEditor:null, diagramEditor:null, diagramDrag:null, diagramSelectedNodes:[], diagramSelectedEdge:null, diagramSources:{}, threeDPreviews:{}, threeDChooser:false, threeDProjectId:'', codeBusy:false, enabledModules:[...templateModules.blank], settingsModules:null, commandRecents:[], knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', workspaceFiles:[], fileQuery:'', fileError:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
+    layoutMode:'grid', splitRatio:50, splitDrag:null, createBusy:false, pendingCover:null, codeEditor:null, diagramEditor:null, diagramDrag:null, diagramSelectedNodes:[], diagramSelectedEdge:null, diagramSources:{}, threeDPreviews:{}, threeDChooser:false, threeDProjectId:'', codeBusy:false, enabledModules:[...templateModules.blank], settingsModules:null, commandRecents:[], knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', workspaceFiles:[], fileQuery:'', fileError:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
   };
   const root=document.createElement('div');
   root.id='vishnuOs1620';
@@ -282,15 +282,22 @@
   function studioPage(){
     const panels=state.view?.layout?.panels||[];
     const narrowed=state.focusPanel===null?panels:panels.filter((_,i)=>i===state.focusPanel);
+    let panelGrid='<div class="vos-empty">Your Studio is ready. Add an existing Project to the workbench.</div>';
+    if(narrowed.length&&state.focusPanel===null&&state.layoutMode==='split'){
+      const splitAt=Math.ceil(panels.length/2);
+      const left=panels.slice(0,splitAt).map((panel,index)=>studioPanel(panel,index)).join('');
+      const right=panels.slice(splitAt).map((panel,index)=>studioPanel(panel,index+splitAt)).join('')||'<p class="vos-muted vos-split-empty">Add another panel to use the second pane.</p>';
+      panelGrid='<div class="vos-studio-grid vos-split" style="--vos-split-ratio:'+state.splitRatio+'%"><div class="vos-studio-split-pane">'+left+'</div><div class="vos-studio-split-divider" data-vos-splitter role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="30" aria-valuemax="70" aria-valuenow="'+state.splitRatio+'" aria-valuetext="Left pane '+state.splitRatio+' percent" aria-label="Resize split panes using arrow keys or drag"></div><div class="vos-studio-split-pane">'+right+'</div></div>';
+    }else if(narrowed.length){
+      panelGrid='<div class="vos-studio-grid '+(state.focusPanel!==null?'focused':state.layoutMode==='list'?'vos-list':'')+'">'+narrowed.map((panel,index)=>studioPanel(panel,state.focusPanel===null?index:state.focusPanel)).join('')+'</div>';
+    }
     return workspaceHeader()+
       '<div class="vos-studio-toolbar">'+btn('add-panel','＋ Project','vos-primary')+btn('add-knowledge-panel','＋ Knowledge','vos-primary')+btn('new-code','＋ Code','vos-primary')+btn('new-diagram','＋ Diagram','vos-primary')+btn('new-3d','＋ 3D Preview','vos-primary')+
       btn('layout','Layout: '+esc(state.layoutMode))+
       btn('views','Views ▾')+btn('save-view','Save View')+
       (state.focusPanel!==null?btn('unfocus','Exit Focus'):'')+'</div>'+
       section('Open panels ('+panels.length+')',
-      narrowed.length?'<div class="vos-studio-grid '+(state.focusPanel!==null?'focused':state.layoutMode==='list'?'vos-list':state.layoutMode==='split'?'vos-split':'')+'">'+
-      narrowed.map((panel,index)=>studioPanel(panel,state.focusPanel===null?index:state.focusPanel)).join('')+'</div>':
-      '<div class="vos-empty">Your Studio is ready. Add an existing Project to the workbench.</div>')+
+      panelGrid)+
       (state.codeEditor?codeEditorForm():'')+(state.diagramEditor?diagramEditorForm():'')+(state.threeDChooser?threeDCreateForm():'')+
       '<p class="vos-muted">Choose grid, list or split view. Drag panels to reorder, or use Move panel to next position. Save View keeps the layout for this Workspace. Project, Knowledge, Code and Diagram panels reference canonical records; source edits create versioned Project files.</p>';
   }
@@ -616,6 +623,7 @@
         state.views=loaded.views||[];
         state.view=state.views[0]||null;
         state.layoutMode=['grid','list','split'].includes(state.view?.layout?.mode)?state.view.layout.mode:'grid';
+        state.splitRatio=Number.isInteger(state.view?.layout?.split_ratio)&&state.view.layout.split_ratio>=30&&state.view.layout.split_ratio<=70?state.view.layout.split_ratio:50;
         state.focusPanel=null;
         try{const linked=await api('/'+encodeURIComponent(id)+'/knowledge');state.knowledgeDocuments=linked.documents||[];state.knowledgeError='';}
         catch(error){state.knowledgeDocuments=[];state.knowledgeError=error.message||'Linked Knowledge is unavailable in Studio.';}
@@ -806,7 +814,7 @@
     }
     if(action==='save-view'){
       if(!state.workspace)return;
-      const body={name:state.view?.name||'Default',layout:{...(state.view?.layout||{panels:[]}),mode:state.layoutMode}};
+      const body={name:state.view?.name||'Default',layout:{...(state.view?.layout||{panels:[]}),mode:state.layoutMode,split_ratio:state.splitRatio}};
       try{
         const path='/'+encodeURIComponent(state.workspace.id)+'/studio/views';
         const edit=Boolean(state.view?.id);
@@ -819,7 +827,7 @@
     if(action==='views'){
       if(!state.views.length){state.error='No saved views yet. Add panels and select Save View.';render();return;}
       const index=state.views.findIndex(x=>x.id===state.view?.id);
-      state.view=state.views[(index+1)%state.views.length];state.layoutMode=['grid','list','split'].includes(state.view?.layout?.mode)?state.view.layout.mode:'grid';state.focusPanel=null;await loadDiagramSources();await load3DPreviews();render();return;
+      state.view=state.views[(index+1)%state.views.length];state.layoutMode=['grid','list','split'].includes(state.view?.layout?.mode)?state.view.layout.mode:'grid';state.splitRatio=Number.isInteger(state.view?.layout?.split_ratio)&&state.view.layout.split_ratio>=30&&state.view.layout.split_ratio<=70?state.view.layout.split_ratio:50;state.focusPanel=null;await loadDiagramSources();await load3DPreviews();render();return;
     }
     if(action==='layout'){const modes=['grid','list','split'],current=modes.indexOf(state.layoutMode);state.layoutMode=modes[(current+1)%modes.length];render();return;}
     if(action==='unfocus'){state.focusPanel=null;render();return;}
@@ -1110,6 +1118,14 @@
   });
   root.addEventListener('pointerdown',event=>{
     if(event.button!==0||!event.isPrimary)return;
+    const splitter=event.target.closest?.('[data-vos-splitter]');
+    if(splitter){
+      const container=splitter.closest('.vos-studio-grid.vos-split');
+      if(!container)return;
+      state.splitDrag={pointerId:event.pointerId,container,divider:splitter};
+      try{splitter.setPointerCapture(event.pointerId);}catch{}
+      event.preventDefault();return;
+    }
     const group=event.target.closest?.('[data-vos-node]'),svg=group?.ownerSVGElement,source=root.querySelector('[data-vos-input="diagram-source"]');
     if(!group||!svg||!source)return;
     try{
@@ -1122,6 +1138,17 @@
     }catch{}
   });
   root.addEventListener('pointermove',event=>{
+    const splitDrag=state.splitDrag;
+    if(splitDrag&&event.pointerId===splitDrag.pointerId){
+      const rect=splitDrag.container.getBoundingClientRect();
+      if(rect.width>0){
+        state.splitRatio=Math.max(30,Math.min(70,Math.round((event.clientX-rect.left)/rect.width*100)));
+        splitDrag.container.style.setProperty('--vos-split-ratio',state.splitRatio+'%');
+        splitDrag.divider.setAttribute('aria-valuenow',String(state.splitRatio));
+        splitDrag.divider.setAttribute('aria-valuetext','Left pane '+state.splitRatio+' percent');
+      }
+      event.preventDefault();return;
+    }
     const drag=state.diagramDrag;if(!drag||event.pointerId!==drag.pointerId)return;
     const source=root.querySelector('[data-vos-input="diagram-source"]');if(!source)return;
     try{
@@ -1137,6 +1164,9 @@
       event.preventDefault();
     }catch{}
   });
+  const finishSplitDrag=event=>{if(state.splitDrag&&event.pointerId===state.splitDrag.pointerId)state.splitDrag=null;};
+  root.addEventListener('pointerup',finishSplitDrag);
+  root.addEventListener('pointercancel',finishSplitDrag);
   const finishDiagramDrag=event=>{
     const drag=state.diagramDrag;if(!drag||event.pointerId!==drag.pointerId)return;
     state.diagramDrag=null;
@@ -1153,6 +1183,15 @@
     selectDiagramNode(group.dataset.vosNode,event.shiftKey||event.ctrlKey||event.metaKey);
   });
   root.addEventListener('keydown',event=>{
+    const splitter=event.target.closest?.('[data-vos-splitter]');
+    if(splitter&&['ArrowLeft','ArrowRight'].includes(event.key)){
+      state.splitRatio=Math.max(30,Math.min(70,state.splitRatio+(event.key==='ArrowRight'?5:-5)));
+      const container=splitter.closest('.vos-studio-grid.vos-split');
+      if(container)container.style.setProperty('--vos-split-ratio',state.splitRatio+'%');
+      splitter.setAttribute('aria-valuenow',String(state.splitRatio));
+      splitter.setAttribute('aria-valuetext','Left pane '+state.splitRatio+' percent');
+      event.preventDefault();return;
+    }
     const edge=event.target.closest?.('[data-vos-edge]');
     if(edge&&state.diagramEditor){if(event.key==='Enter'||event.key===' '){selectDiagramEdge(Number(edge.dataset.vosEdge));event.preventDefault();}return;}
     const group=event.target.closest?.('[data-vos-node]');if(!group||!state.diagramEditor)return;
