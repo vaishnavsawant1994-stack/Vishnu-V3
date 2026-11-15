@@ -63,6 +63,7 @@ try{
      if(!w)throw Error('Workspace not found '+match[1]);
      const tail=match[2];
      const route=tail.split('?')[0];
+     if(route==='/files'&&method==='GET')return {files:w.links.some(l=>l.kind==='project'&&l.resource_id==='project-1')?f.project.files.map(file=>({...file,project_id:'project-1',project_name:f.project.name,directly_linked:w.links.some(l=>l.kind==='file'&&l.resource_id===file.id)})):[]};
      if(tail==='/cover'&&method==='PUT'){w.cover=body.media_type==='image/png'?'.png':'.jpeg';return {workspace:expanded(w)};}
      if(tail==='/cover'&&method==='DELETE'){w.cover='';return {workspace:expanded(w)};}
      if(tail==='/summary'&&method==='GET')return {workspace:expanded(w),
@@ -70,6 +71,7 @@ try{
      if(route==='/activity'&&method==='GET')return {activities:f.project.activity.filter(item=>w.links.some(l=>l.kind==='project'&&l.resource_id===item.project_id))};
      if(tail==='/knowledge'&&method==='GET')return {documents:f.knowledge.filter(d=>w.links.some(l=>l.kind==='knowledge'&&l.resource_id===d.id))};
      if(tail==='/links'&&method==='POST'){w.links.push(body);return {workspace:expanded(w)};}
+     if(tail.startsWith('/links/file/')&&method==='DELETE'){const id=tail.slice('/links/file/'.length);w.links=w.links.filter(l=>l.kind!=='file'||l.resource_id!==id);return {workspace:expanded(w)};}
      if(tail.startsWith('/links/knowledge/')&&method==='DELETE'){const id=tail.slice('/links/knowledge/'.length);w.links=w.links.filter(l=>l.kind!=='knowledge'||l.resource_id!==id);return {workspace:expanded(w)};}
      if(tail==='/studio/views'&&method==='GET')return {views:f.views[w.id]||[]};
      if(tail==='/studio/views'&&method==='POST'){
@@ -160,6 +162,11 @@ try{
   await page.locator('#vishnuOs1620').getByText('Patient CRM').waitFor();
   await page.locator('#vishnuOs1620 .vos-tabs [data-vos="files"]').click();
   await page.locator('#vishnuOs1620').getByText('Implementation plan.md').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="link-file:file-1"]').click();
+  await page.locator('#vishnuOs1620 [data-vos="unlink-file:file-1"]').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="unlink-file:file-1"]').click();
+  await page.locator('#vishnuOs1620 [data-vos="link-file:file-1"]').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.osFixture.project.files.map(file=>file.id)),['file-1']);
   await page.locator('#vishnuOs1620 [data-vos="file-project:project-1"]').click();
   assert.deepEqual(await page.evaluate(()=>window.osFixture.openedProject),{id:'project-1',section:'files'});
   await page.evaluate(()=>window.vishnuOsWorkspaces.open());

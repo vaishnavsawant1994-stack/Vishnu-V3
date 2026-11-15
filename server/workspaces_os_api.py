@@ -394,6 +394,35 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
                          ('id', 'title', 'filename', 'media_type', 'source', 'access_class', 'updated_at')})
         return rows
 
+    def linked_project_files(workspace: dict) -> list[dict]:
+        projects = runtime.get('project_store')
+        if projects is None:
+            return []
+        direct_file_ids = {link['resource_id'] for link in workspace['links'] if link['kind'] == 'file'}
+        rows = []
+        for link in workspace['links']:
+            if link['kind'] != 'project':
+                continue
+            try:
+                project = projects.get(link['resource_id'])
+            except Exception:
+                project = None
+            if not project or project.get('status') == 'archived':
+                continue
+            for file in project.get('files') or []:
+                if not file.get('id'):
+                    continue
+                rows.append({
+                    'id': str(file['id']),
+                    'title': str(file.get('title') or file.get('name') or 'Project file'),
+                    'kind': str(file.get('kind') or file.get('media_type') or 'File'),
+                    'size_bytes': file.get('size_bytes'),
+                    'project_id': str(project['id']),
+                    'project_name': str(project.get('name') or 'Project'),
+                    'directly_linked': str(file['id']) in direct_file_ids,
+                })
+        return rows
+
     @router.get('')
     def list_workspaces():
         identity = owner_id()
@@ -528,6 +557,9 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
             if (not document or not document.get('current', True)
                     or document.get('access_class') not in allowed):
                 raise HTTPException(404, 'Accessible current Knowledge document not found')
+        elif body.kind == 'file':
+            if not any(file['id'] == body.resource_id for file in linked_project_files(owned)):
+                raise HTTPException(404, 'File must belong to a Project already linked to this Workspace')
         else:
             raise HTTPException(409, 'Linking this resource type is not qualified yet')
         return {'workspace': read(lambda: store.link(workspace_id, identity, body.kind, body.resource_id))}
@@ -539,7 +571,15 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
         if kind == 'knowledge':
             ctx = current_trusted_request()
             knowledge_access_classes(ctx.device_id)
-        elif kind != 'project':
+        elif kind == 'project':
+            workspace = read(lambda: store.get(workspace_id, identity))
+            project_store = runtime.get('project_store')
+            project = project_store.get(resource_id) if project_store is not None else None
+            child_file_ids = {file['id'] for file in linked_project_files(workspace)
+                              if project and file['project_id'] == resource_id}
+            if child_file_ids & {link['resource_id'] for link in workspace['links'] if link['kind'] == 'file'}:
+                raise HTTPException(409, 'Unlink this Workspace’s direct file references before unlinking their Project')
+        elif kind != 'file':
             raise HTTPException(409, 'Removing this resource type is not qualified yet')
         return {'workspace': read(lambda: store.link(workspace_id, identity, kind, resource_id, remove=True))}
 
@@ -589,6 +629,14 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
         workspace = read(lambda: store.get(workspace_id, identity))
         ctx = current_trusted_request()
         return {'documents': linked_knowledge(workspace, ctx.device_id)}
+
+    @router.get('/{workspace_id}/files')
+    def workspace_files(workspace_id: str):
+        identity = owner_id()
+        workspace = read(lambda: store.get(workspace_id, identity))
+        if runtime.get('project_store') is None:
+            raise HTTPException(503, 'Canonical Project file service is unavailable')
+        return {'files': linked_project_files(workspace)}
 
     @router.get('/{workspace_id}/activity')
     def workspace_activity(workspace_id: str, limit: int = Query(default=100, ge=1, le=200)):

@@ -20,7 +20,7 @@ This PR adds a real vertical slice for the supplied visual references. Reference
 | 16 Command Center | Keyboard entry, responsive modal/sheet, command filtering, Workspace search, phrase-based suggestions for allowlisted destinations, review-before-navigation, owner-scoped persisted recents | Contextual/AI intent, governed privileged command execution, voice |
 | 17 Workspaces Library | Owner-scoped listing, cards and uploaded covers, query across Workspace and linked canonical Project name/description/goal, pinned/status filters, select/inspect, pin/archive, file/agent counts | Full resource graph, broader resource-type search |
 | 18 Workspace Creation | Nine templates, name/description, reviewable template-based section recommendations, persisted section choices, optional validated cover upload, persistent create, idempotent request retry, contextual AI prompt | AI-generated setup recommendations; automatic modules beyond the reviewed template configuration |
-| 19 Workspace Overview | Linked real Projects and Knowledge references; read-only canonical Work and Attention; Files and Agent memberships from linked Projects; Activity feed scoped to linked Projects; context and navigation | Activity from other linked resource types and broader direct resource linking |
+| 19 Workspace Overview | Linked real Projects and Knowledge references; read-only canonical Work and Attention; Files and Agent memberships from linked Projects; direct references to files within already-linked Projects; Activity feed scoped to linked Projects; context and navigation | Activity from other linked resource types and broader direct resource linking |
 | 20 2D Studio | Panel reference layout, add/close/reorder/focus, saved view persistence, responsive layout | Real document/code/diagram editors, dock/drag/split, 3D preview and collaboration |
 
 ## Platform truth
@@ -35,7 +35,7 @@ Do not drop authenticated pages into unrestricted WKWebView/Android WebView mere
 
 ## Security gaps and merge gates
 
-1. User authentication, trusted device and ai:chat scope are checked for Workspace API. Project links require a canonical Project; Knowledge links require knowledge:read and filter by the device's allowed access classes, including knowledge:private for private records. Other link categories remain blocked until authorization exists.
+1. User authentication, trusted device and ai:chat scope are checked for Workspace API. Project links require a canonical Project; Knowledge links require knowledge:read and filter by the device's allowed access classes, including knowledge:private for private records. File references are accepted only from an already-linked active Project and expose metadata only; file contents remain in the canonical Project store. Other link categories remain blocked until authorization exists.
 2. Workspace name/description currently live in a separate SQLite file; optional covers are stored as local image files. Complete classification, encryption-at-rest and backup/restore review before storing regulated or sensitive information. Cover files are local to this runtime and are not synchronized to another device.
 3. Layouts reference bounded resource IDs; they are NOT independent resource read permissions. Every future panel must reauthorize actual content on open.
 4. Implement data-plane placement policy before allowing Workspace metadata sync across devices. Local-runtime storage is not cross-device synchronization.

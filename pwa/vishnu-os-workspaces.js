@@ -57,7 +57,7 @@
     workspace:null, summary:null, views:[], view:null, template:'blank',
     query:'', filter:'all', draft:{name:'',description:''}, createRequestId:null, loading:false, error:'', command:false,
     commandText:'', commandFilter:'all', focusPanel:null,
-    layoutMode:'grid', createBusy:false, pendingCover:null, enabledModules:[...templateModules.blank], settingsModules:null, commandRecents:[], knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
+    layoutMode:'grid', createBusy:false, pendingCover:null, enabledModules:[...templateModules.blank], settingsModules:null, commandRecents:[], knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', workspaceFiles:[], fileQuery:'', fileError:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
   };
   const root=document.createElement('div');
   root.id='vishnuOs1620';
@@ -217,10 +217,15 @@
       btn('activity','Open Workspace Activity'))+'</div>';
   }
   function filesPage(){
-    const projects=state.summary?.projects||[];
-    const files=projects.flatMap(project=>(project.files||[]).map(file=>({project,file})));
-    const rows=files.map(({project,file})=>'<article class="vos-list-row"><strong>'+esc(file.title||file.name||'Project file')+'</strong>'+badge(file.kind||'File')+'<span>'+esc(project.name)+'</span>'+btn('file-project:'+project.id,'Open in Project Files','vos-link')+'</article>').join('');
-    return workspaceHeader()+section('Files & Assets',rows||'<p class="vos-muted">No files are attached to this Workspace’s linked Projects yet. Add or upload files from a linked Project; the canonical Project remains their owner.</p>')+'<p class="vos-muted">Files are shown from the canonical Project store. Vishnu does not copy files into the Workspace.</p>';
+    const query=state.fileQuery.trim().toLowerCase();
+    const files=state.workspaceFiles.filter(file=>!query||[file.title,file.kind,file.project_name].join(' ').toLowerCase().includes(query));
+    const rows=files.map(file=>'<article class="vos-list-row"><strong>'+esc(file.title)+'</strong>'+badge(file.kind)+'<span>'+esc(file.project_name)+'</span>'+btn('file-project:'+file.project_id,'Open Project Files','vos-link')+
+      (file.directly_linked?btn('unlink-file:'+file.id,'Unlink','vos-link'):btn('link-file:'+file.id,'Link to Workspace','vos-link'))+'</article>').join('');
+    const content=state.fileError?'<p class="vos-error" role="alert">'+esc(state.fileError)+'</p>':rows||'<p class="vos-muted">No matching files are available from this Workspace’s linked Projects.</p>';
+    return workspaceHeader()+
+      '<label class="vos-search">⌕ <input data-vos-input="files-search" aria-label="Search Workspace files" placeholder="Search files and linked Projects" value="'+esc(state.fileQuery)+'"></label>'+
+      section('Files & Assets',content)+
+      '<p class="vos-muted">File links point to canonical Project records. The Workspace does not copy or own file contents.</p>';
   }
   function knowledgePage(){
     const rows=state.knowledgeDocuments.map(document=>'<article class="vos-list-row"><strong>'+esc(document.title||document.filename||'Knowledge document')+'</strong>'+badge(document.access_class||'owner')+'<span>'+esc(document.filename||document.media_type||'Canonical Knowledge')+'</span>'+btn('unlink-knowledge:'+document.id,'Unlink','vos-link')+'</article>').join('');
@@ -435,6 +440,11 @@
         try{const linked=await api('/'+encodeURIComponent(id)+'/knowledge');state.knowledgeDocuments=linked.documents||[];}
         catch(error){state.knowledgeDocuments=[];state.knowledgeError=error.message||'Workspace Knowledge is unavailable.';}
       }
+      state.fileError='';
+      if(page==='files'){
+        try{const result=await api('/'+encodeURIComponent(id)+'/files');state.workspaceFiles=result.files||[];}
+        catch(error){state.workspaceFiles=[];state.fileError=error.message||'Workspace files are unavailable.';}
+      }
       state.activityError='';
       if(page==='activity'){
         try{const feed=await api('/'+encodeURIComponent(id)+'/activity?limit=100');state.activityEvents=feed.activities||[];}
@@ -470,6 +480,16 @@
     if(action==='overview'||action==='studio'){return openWorkspace(state.workspace.id,action);}
     if(action==='knowledge'){return openWorkspace(state.workspace.id,'knowledge');}
     if(action==='activity'){return openWorkspace(state.workspace.id,'activity');}
+    if(action.startsWith('link-file:')||action.startsWith('unlink-file:')){
+      const link=action.startsWith('link-file:'),fileId=action.slice(link?10:12);
+      try{
+        await api('/'+encodeURIComponent(state.workspace.id)+'/links'+(link?'':'/file/'+encodeURIComponent(fileId)),{
+          method:link?'POST':'DELETE',...(link?{body:JSON.stringify({kind:'file',resource_id:fileId})}:{})
+        });
+        await openWorkspace(state.workspace.id,'files');
+      }catch(error){state.fileError=error.message||'Workspace file link could not be changed';render();}
+      return;
+    }
     if(action==='settings'&&state.workspace){state.settingsModules=[...(state.workspace.enabled_modules||[])];state.page='settings';render();return;}
     if(action==='files'){return openWorkspace(state.workspace.id,'files');}
     if(action==='agents'){return openWorkspace(state.workspace.id,'agents');}
@@ -695,6 +715,11 @@
       state.query=event.target.value;
       const position=event.target.selectionStart;render();
       const field=root.querySelector('[data-vos-input="workspace-search"]');field?.focus();field?.setSelectionRange(position,position);
+    }
+    if(event.target.dataset.vosInput==='files-search'){
+      state.fileQuery=event.target.value;
+      const position=event.target.selectionStart;render();
+      const field=root.querySelector('[data-vos-input="files-search"]');field?.focus();field?.setSelectionRange(position,position);
     }
     if(event.target.closest('#vosWorkspaceForm')){
       const f=event.target.closest('form');

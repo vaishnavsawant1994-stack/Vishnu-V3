@@ -208,7 +208,7 @@ def test_router_needs_trusted_active_authorized_device(monkeypatch, store):
     }]
     assert client.post(f'/iphone/api/os/workspaces/{ident}/links', json={
         'kind': 'file', 'resource_id': 'unverified-file'
-    }).status_code == 409
+    }).status_code == 404
     assert client.get('/iphone/api/os/workspaces/unknown').status_code == 404
 
 
@@ -340,3 +340,38 @@ def test_command_center_recents_are_allowlisted_owner_scoped_and_persistent(monk
     assert {item['command_id'] for item in reopened.command_recents('owner')}=={'workspace','home'}
     monkeypatch.setattr(os_api,'current_trusted_request',lambda:None)
     assert client.get(endpoint).status_code==401
+
+
+def test_workspace_file_links_are_scoped_to_linked_projects_and_never_copy_content(monkeypatch, store, tmp_path):
+    class Registry:
+        def is_active(self, device_id):
+            return device_id=='device-1'
+
+        def authorize(self, device_id, scope):
+            return device_id=='device-1' and scope=='ai:chat'
+
+    projects=ProjectStore(tmp_path/'projects.sqlite3')
+    project=projects.create(name='File source')
+    project=projects.add_upload(project['id'],title='brief.md',media_type='text/markdown',content=b'Canonical file body')
+    file_id=project['files'][0]['id']
+    app=FastAPI()
+    app.include_router(os_api.workspaces_os_router({'device_registry':Registry(),'project_store':projects},store))
+    client=TestClient(app)
+    monkeypatch.setattr(os_api,'current_trusted_request',lambda:SimpleNamespace(device_id='device-1'))
+    workspace=client.post('/iphone/api/os/workspaces',json={'name':'File workspace'}).json()['workspace']
+    workspace_id=workspace['id']
+    file_link={'kind':'file','resource_id':file_id}
+    assert client.post(f'/iphone/api/os/workspaces/{workspace_id}/links',json=file_link).status_code==404
+    assert client.post(f'/iphone/api/os/workspaces/{workspace_id}/links',json={
+        'kind':'project','resource_id':project['id']
+    }).status_code==200
+    linked=client.post(f'/iphone/api/os/workspaces/{workspace_id}/links',json=file_link)
+    assert linked.status_code==200,linked.text
+    rows=client.get(f'/iphone/api/os/workspaces/{workspace_id}/files').json()['files']
+    assert len(rows)==1 and rows[0]['directly_linked'] is True
+    assert rows[0]['project_id']==project['id'] and 'content' not in rows[0] and 'url' not in rows[0]
+    assert client.delete(f'/iphone/api/os/workspaces/{workspace_id}/links/project/{project["id"]}').status_code==409
+    assert client.delete(f'/iphone/api/os/workspaces/{workspace_id}/links/file/{file_id}').status_code==200
+    assert projects.file_blob(project['id'],file_id)['content']==b'Canonical file body'
+    assert client.delete(f'/iphone/api/os/workspaces/{workspace_id}/links/project/{project["id"]}').status_code==200
+    assert client.get(f'/iphone/api/os/workspaces/{workspace_id}/files').json()['files']==[]
