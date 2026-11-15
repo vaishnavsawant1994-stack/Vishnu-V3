@@ -8,9 +8,15 @@ const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIG
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
+  const forgeApiFailures = [];
   let delayedProjectLoads = 0;
   const statusRequests = [];
   page.on('pageerror', error => errors.push(error.message));
+  page.on('response', response => {
+    if (response.url().includes('/iphone/api/owner/forge/') && response.status() >= 400) {
+      forgeApiFailures.push(`${response.status()} ${response.url()}`);
+    }
+  });
   await page.addInitScript(() => {
     const nativeFetch = window.fetch.bind(window);
     window.fetch = (...args) => {
@@ -81,6 +87,14 @@ try {
   await page.locator('[data-lab-href="/capabilities/forge"]').click();
   await page.waitForURL(/\/capabilities\/forge$/);
   await page.waitForFunction(() => document.title.includes('Capability Forge'));
+  await page.locator('#vishnuForgeLauncher').click();
+  await page.getByText('Governed self-created capabilities').waitFor();
+  for (const tab of ['gaps','build','actions','generated','safety']) {
+    await page.locator(`[data-forge-tab="${tab}"]`).click();
+    assert.equal(await page.locator(`[data-forge-view="${tab}"]`).evaluate(element => getComputedStyle(element).display), 'block',
+      `Capability Forge ${tab} view should open from Direct Home`);
+  }
+  assert.deepEqual(forgeApiFailures, [], 'Direct Home should pass existing owner-device authorization for Forge reads');
 
   await page.goto(`${base}/web/`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.body.classList.contains('home-landing'), { timeout: 20000 });
