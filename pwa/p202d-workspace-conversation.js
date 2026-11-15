@@ -50,7 +50,7 @@ function navigate(s,tab){
  if(tab==='Agents')return s.actions.agents();
  if(tab==='Tasks')return tasksSheet(s);
  if(tab==='Plans')return planSheet(s);
- if(tab==='Knowledge')return confirmSheet(s,'Workspace Knowledge','Standalone Workspace Knowledge linking is not yet available. You can open the canonical Knowledge module.',[['Open Knowledge',()=>s.bridge.openModule('knowledge')]]);
+ if(tab==='Knowledge')return s.actions.knowledge?.()||confirmSheet(s,'Workspace Knowledge','Link or open canonical Knowledge documents for this Workspace.',[['Open Knowledge Library',()=>s.bridge.openModule('knowledge')]]);
  if(tab==='Research'||tab==='Code'){
   const text=tab==='Research'?'Research a question about these linked Workspace Projects: ':'Help with code for an authorized Project in this Workspace: ';
   return setDraft(s,text);

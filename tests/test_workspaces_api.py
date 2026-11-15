@@ -5,10 +5,12 @@ from tempfile import TemporaryDirectory
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from core.sqlite import Migration, connect_sqlite, run_migrations
+from knowledge.store import KnowledgeStore
 from projects.store import ProjectStore
 from security.request_context import TrustedRequestContext, reset_trusted_request, set_trusted_request
 from server.workspaces_api import workspaces_router
-from workspaces.store import WorkspaceStore
+from workspaces.store import WORKSPACE_COMPONENT, WorkspaceStore, _resource_links, _schema
 
 
 class Registry:
@@ -38,11 +40,12 @@ class ContextMiddleware:
                 reset_trusted_request(token)
 
 
-def make_client(path, project_store=None):
+def make_client(path, project_store=None, knowledge_store=None, registry=None):
     app = FastAPI()
     app.add_middleware(ContextMiddleware)
-    runtime={'device_registry': Registry()}
+    runtime={'device_registry': registry or Registry()}
     if project_store is not None:runtime['base_project_store']=project_store
+    if knowledge_store is not None:runtime['knowledge']=knowledge_store
     app.include_router(workspaces_router(runtime, WorkspaceStore(path)))
     client = TestClient(app)
     client.cookies.set('pa_device', 'trusted-1')
@@ -155,3 +158,63 @@ def test_workspace_api_rejects_linking_unknown_project():
         result=client.post(f"/iphone/api/workspaces/{workspace['id']}/resources",json={'resource_type':'project','resource_id':'missing'})
         assert result.status_code==404
         gc.collect()
+
+
+def test_workspace_can_link_and_unlink_permitted_canonical_knowledge_without_copying_it():
+    class KnowledgeRegistry(Registry):
+        def authorize(self, device, scope):
+            return device == 'trusted-1' and scope in {'ai:chat', 'knowledge:read'}
+
+    with TemporaryDirectory() as directory:
+        knowledge = KnowledgeStore(Path(directory) / 'knowledge.sqlite3', Path(directory) / 'objects')
+        public = knowledge.ingest(filename='architecture.md', data=b'Canonical architecture notes', title='Architecture')
+        private = knowledge.ingest(filename='private.md', data=b'Private notes', title='Private notes', access_class='private')
+        client = make_client(Path(directory) / 'workspaces.sqlite3', knowledge_store=knowledge,
+                             registry=KnowledgeRegistry())
+        workspace = client.post('/iphone/api/workspaces', json={'name': 'Main Vishnu'}).json()['workspace']
+
+        picker = client.get('/iphone/api/workspaces/resources/knowledge')
+        assert picker.status_code == 200, picker.text
+        assert [row['id'] for row in picker.json()['documents']] == [public['id']]
+        assert 'chunks' not in picker.json()['documents'][0]
+
+        linked = client.post(f"/iphone/api/workspaces/{workspace['id']}/resources",
+                             json={'resource_type': 'knowledge', 'resource_id': public['id']})
+        assert linked.status_code == 201, linked.text
+        assert knowledge.detail(public['id'])['title'] == 'Architecture'
+        denied = client.post(f"/iphone/api/workspaces/{workspace['id']}/resources",
+                             json={'resource_type': 'knowledge', 'resource_id': private['id']})
+        assert denied.status_code == 404
+
+        without_knowledge_scope = make_client(Path(directory) / 'workspaces.sqlite3', knowledge_store=knowledge)
+        assert without_knowledge_scope.get('/iphone/api/workspaces/resources/knowledge').status_code == 403
+        assert without_knowledge_scope.post(f"/iphone/api/workspaces/{workspace['id']}/resources",
+                                            json={'resource_type': 'knowledge', 'resource_id': public['id']}).status_code == 403
+
+        unlinked = client.delete(f"/iphone/api/workspaces/{workspace['id']}/resources/knowledge/{public['id']}")
+        assert unlinked.status_code == 200, unlinked.text
+        assert knowledge.detail(public['id'])['title'] == 'Architecture'
+        assert WorkspaceStore(Path(directory) / 'workspaces.sqlite3').linked_resources(
+            'owner', workspace['id'], 'knowledge') == []
+        gc.collect()
+
+
+def test_workspace_knowledge_link_migration_preserves_existing_project_references():
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / 'workspaces.sqlite3'
+        con = connect_sqlite(path)
+        try:
+            run_migrations(con, component=WORKSPACE_COMPONENT,
+                           migrations=[Migration(1, 'owner-scoped-workspaces-and-studio-views', _schema),
+                                       Migration(2, 'canonical-resource-links', _resource_links)],
+                           target_version=2)
+            with con:
+                con.execute("INSERT INTO workspaces(id,owner_id,name,created_at,updated_at) VALUES('ws-1','owner','Existing','now','now')")
+                con.execute("INSERT INTO workspace_resource_links(id,owner_id,workspace_id,resource_type,resource_id,created_at) VALUES('link-1','owner','ws-1','project','project-1','now')")
+        finally:
+            con.close()
+
+        migrated = WorkspaceStore(path)
+        assert migrated.linked_projects('owner', 'ws-1') == [{'resource_id': 'project-1', 'created_at': 'now'}]
+        migrated.link_resource('owner', 'ws-1', 'knowledge', 'knowledge-1')
+        assert [row['resource_id'] for row in migrated.linked_resources('owner', 'ws-1', 'knowledge')] == ['knowledge-1']

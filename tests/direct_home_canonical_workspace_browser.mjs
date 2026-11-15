@@ -30,6 +30,10 @@ try {
       method: 'PATCH', body: JSON.stringify({ metadata: { ...document.metadata, project_id: projectId } }),
     });
   }, { projectId: project.id, name: projectName });
+  const workspaceDocument = await page.evaluate(async name => window.vishnuChatBridge.api('/knowledge', {
+    method: 'POST', body: JSON.stringify({ filename: `${name}.md`, title: `${name} direct source`,
+      text: `Canonical Knowledge linked directly to Workspace ${name}.` }),
+  }), workspaceName);
   const otherProject = await page.evaluate(async name => (await window.vishnuChatBridge.api('/projects', {
     method: 'POST', body: JSON.stringify({ name, project_type: 'research' }),
   })).project, unrelatedProjectName);
@@ -70,6 +74,17 @@ try {
   await page.getByText(`${projectName} source`, { exact: true }).waitFor();
   assert.equal(await page.getByText(`${unrelatedProjectName} source`, { exact: true }).count(), 0,
     'Workspace Knowledge must exclude documents from unlinked Projects');
+  await page.locator('[data-workspace-link-knowledge]').click();
+  const knowledgeDialog = page.getByRole('dialog', { name: 'Link existing Knowledge' });
+  await knowledgeDialog.waitFor();
+  await knowledgeDialog.locator('#ws-knowledge-select').selectOption(workspaceDocument.id);
+  await knowledgeDialog.getByRole('button', { name: 'Link Knowledge' }).click();
+  await page.getByText(`${workspaceName} direct source`, { exact: true }).waitFor();
+  await page.locator(`[data-workspace-unlink-knowledge="${workspaceDocument.id}"]`).click();
+  await page.locator(`[data-workspace-unlink-knowledge="${workspaceDocument.id}"]`).waitFor({ state: 'detached' });
+  const canonicalAfterUnlink = await page.evaluate(id => window.vishnuChatBridge.api(`/knowledge/${encodeURIComponent(id)}`), workspaceDocument.id);
+  assert.equal(canonicalAfterUnlink.title, `${workspaceName} direct source`,
+    'removing a Workspace link must preserve its canonical Knowledge document');
 
   await page.locator('.ws-tabs [data-workspace-overview]').click();
   await page.locator(`[data-workspace-pin="${workspace.id}"]`).click();

@@ -10,8 +10,9 @@ const css = await readFile(new URL('../pwa/workspaces-ui.css', import.meta.url),
 const screenshotDir=process.env.WORKSPACES_SCREENSHOT_DIR||fileURLToPath(new URL('../artifacts/',import.meta.url));
 await mkdir(screenshotDir,{recursive:true});
 const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body><div id="moduleTitle"></div><div id="moduleText"></div><div id="moduleBody"></div><script>window.openModule=async()=>{};window.vishnuHistoryBridge={navigate:async name=>{window.__workspaceNavigation=name}};window.vishnuChatBridge={showToast:()=>{},api:async(path,options={})=>{const response=await fetch('/iphone/api'+path,{method:options.method||'GET',headers:{'Content-Type':'application/json'},body:options.body});const data=await response.json();if(!response.ok)throw new Error(data.detail||'request failed');return data}};</script><script>${ui}</script></body></html>`;
-let workspace = null, views = [], nextId = 1, opened = 0;
+let workspace = null, views = [], knowledgeIds = [], nextId = 1, opened = 0;
 const project = { id:'project-1', name:'Canonical Project', description:'Linked fixture', files:[{id:'file-1',title:'Project brief',kind:'document'}], tasks:[] };
+const knowledgeDocument = {id:'knowledge-1',title:'Canonical Workspace Notes',filename:'workspace-notes.md',media_type:'text/markdown',source:'owner-upload',access_class:'owner'};
 const workspaceDocument = () => ({workspace,projects:(workspace?.projectIds||[]).map(()=>({project,linked_at:'2026-11-15T00:00:00Z'}))});
 const json = (response,status,data) => { response.writeHead(status,{'content-type':'application/json'});response.end(JSON.stringify(data)); };
 const server = createServer(async (request, response) => {
@@ -20,6 +21,7 @@ const server = createServer(async (request, response) => {
   if(url.pathname==='/iphone/api/agents'||url.pathname==='/iphone/api/agents/summary'){response.writeHead(200,{'content-type':'application/json'});response.end(JSON.stringify(url.pathname.endsWith('/summary')?{total_agents:1,total_instances:0,active_instances:0,working_now:0,idle:0}:{agents:[{id:'agent-test',name:'Test Agent',description:'Browser test fixture',instance_count:0,active_instance_count:0}]}));return;}
   if(url.pathname==='/iphone/api/projects'&&request.method==='GET'){json(response,200,{projects:[project]});return;}
   if(url.pathname==='/iphone/api/projects/project-1'&&request.method==='GET'){json(response,200,{project});return;}
+  if(url.pathname==='/iphone/api/workspaces/resources/knowledge'&&request.method==='GET'){json(response,200,{documents:[knowledgeDocument]});return;}
   if (!url.pathname.startsWith('/iphone/api/workspaces')) { response.writeHead(404); response.end(); return; }
   let body = {}; if (request.method !== 'GET') { const chunks=[]; for await (const chunk of request) chunks.push(chunk); if(chunks.length)body=JSON.parse(Buffer.concat(chunks).toString()); }
   const base='/iphone/api/workspaces';
@@ -30,7 +32,9 @@ const server = createServer(async (request, response) => {
   const match=url.pathname.slice(base.length).match(/^\/([^/]+)(?:\/(.*))?$/);if(!match){response.writeHead(404);response.end();return;}const id=decodeURIComponent(match[1]),sub=match[2]||'';
   if(!workspace||workspace.id!==id){response.writeHead(404,{'content-type':'application/json'});response.end(JSON.stringify({detail:'Workspace not found'}));return;}
   if(sub==='open'&&request.method==='POST'){opened++;workspace.last_opened_at=new Date().toISOString();json(response,200,workspaceDocument());return;}
-  if(sub==='resources'&&request.method==='POST'){if(body.resource_type!=='project'||body.resource_id!==project.id){json(response,404,{detail:'Canonical Project not found'});return;}workspace.projectIds=[...new Set([...workspace.projectIds,body.resource_id])];json(response,201,workspaceDocument());return;}
+  if(sub==='knowledge'&&request.method==='GET'){json(response,200,{workspace_id:id,projects:[],documents:knowledgeIds.includes(knowledgeDocument.id)?[{...knowledgeDocument,workspace_linked:true}]:[]});return;}
+  if(sub==='resources'&&request.method==='POST'){if(body.resource_type==='project'&&body.resource_id===project.id){workspace.projectIds=[...new Set([...workspace.projectIds,body.resource_id])];json(response,201,workspaceDocument());return;}if(body.resource_type==='knowledge'&&body.resource_id===knowledgeDocument.id){knowledgeIds=[...new Set([...knowledgeIds,body.resource_id])];json(response,201,workspaceDocument());return;}json(response,404,{detail:'Canonical resource not found'});return;}
+  if(sub==='resources/knowledge/knowledge-1'&&request.method==='DELETE'){knowledgeIds=knowledgeIds.filter(item=>item!==knowledgeDocument.id);json(response,200,workspaceDocument());return;}
   if(sub==='resources/projects/project-1'&&request.method==='DELETE'){workspace.projectIds=workspace.projectIds.filter(id=>id!==project.id);json(response,200,workspaceDocument());return;}
   if(!sub&&request.method==='PATCH'){workspace={...workspace,...body};response.writeHead(200,{'content-type':'application/json'});response.end(JSON.stringify({workspace}));return;}
   if(sub==='studio/views'&&request.method==='GET'){response.writeHead(200,{'content-type':'application/json'});response.end(JSON.stringify({views}));return;}
@@ -41,7 +45,7 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const port=server.address().port;const browser=await chromium.launch({headless:true});
 try {
   for(const viewport of [{width:1440,height:960,isMobile:false},{width:390,height:844,isMobile:true}]){
-    workspace=null;views=[];opened=0;
+    workspace=null;views=[];knowledgeIds=[];opened=0;
     const page=await browser.newPage({viewport,deviceScaleFactor:viewport.isMobile?2:1,isMobile:viewport.isMobile,hasTouch:viewport.isMobile});const errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto(`http://127.0.0.1:${port}/`);await page.evaluate(()=>window.openModule('labs'));await page.getByRole('heading',{name:'Workspaces'}).first().waitFor();
     assert.match(await page.locator('#moduleBody').innerText(),/No workspaces here yet/);
@@ -49,6 +53,7 @@ try {
     await page.locator('[data-workspace-template="business"]').click();await page.locator('[name="name"]').fill('My Development Space');await page.locator('[name="description"]').fill('Actual test workspace record');await page.locator('[data-workspace-form] button[type="submit"]').first().click();
     await page.getByRole('heading',{name:'My Development Space'}).waitFor();assert.match(await page.locator('#moduleBody').innerText(),/No Projects are linked/);
     await page.locator('[data-workspace-link-project]').click();await page.getByRole('dialog',{name:'Link an existing Project'}).waitFor();await page.locator('#ws-project-select').selectOption('project-1');await page.getByRole('button',{name:'Link Project'}).click();await page.getByText('Canonical Project',{exact:true}).waitFor();assert.match(await page.locator('#moduleBody').innerText(),/Canonical Project/);
+    await page.locator('[data-workspace-knowledge]').click();await page.getByRole('heading',{name:'No Knowledge linked to this Workspace yet'}).waitFor();await page.locator('[data-workspace-link-knowledge]').first().click();await page.getByRole('dialog',{name:'Link existing Knowledge'}).waitFor();await page.locator('#ws-knowledge-select').selectOption('knowledge-1');await page.getByRole('button',{name:'Link Knowledge'}).click();await page.getByText('Canonical Workspace Notes',{exact:true}).waitFor();assert.match(await page.locator('#moduleBody').innerText(),/Linked directly/);await page.locator('[data-workspace-unlink-knowledge="knowledge-1"]').click();await page.getByRole('heading',{name:'No Knowledge linked to this Workspace yet'}).waitFor();assert.equal(knowledgeIds.length,0,'Removing a Workspace reference leaves the canonical Knowledge document untouched');
     await page.locator('[data-workspace-settings]').click();await page.locator('[data-workspace-settings-form]').waitFor();await page.locator('[data-workspace-settings-form] [name="name"]').fill('Renamed Workspace');await page.locator('[data-workspace-settings-form] button[type="submit"]').click();await page.getByRole('heading',{name:/Renamed Workspace/}).waitFor();assert.equal(workspace.name,'Renamed Workspace');
     await page.locator('[data-workspace-agents]').click();await page.getByRole('heading',{name:'Test Agent'}).waitFor();assert.match(await page.locator('#moduleBody').innerText(),/canonical local Agent Workforce service/);await page.locator('[data-ws-open-agents]').click();assert.equal(await page.evaluate(()=>window.__workspaceNavigation),'agents');
     await page.locator('[data-workspace-assets]').click();await page.getByText('Project brief',{exact:true}).waitFor();

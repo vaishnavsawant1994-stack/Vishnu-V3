@@ -27,7 +27,7 @@ class StudioViewBody(BaseModel):
 
 
 class WorkspaceResourceBody(BaseModel):
-    resource_type: str = Field(pattern='^project$')
+    resource_type: str = Field(pattern='^(project|knowledge)$')
     resource_id: str = Field(min_length=1, max_length=100)
 
 
@@ -93,6 +93,24 @@ def workspaces_router(runtime, store: WorkspaceStore):
         return {'projects': [{key: item.get(key) for key in ('id', 'name', 'description', 'goal', 'status')}
                              for item in rows]}
 
+    @router.get('/resources/knowledge')
+    def list_linkable_knowledge(q: str = Query(default='', max_length=120),
+                                pa_device: str | None = Cookie(default=None),
+                                pa_token: str | None = Cookie(default=None)):
+        authenticate(pa_device, pa_token)
+        if not hasattr(registry, 'authorize') or not registry.authorize(pa_device, 'knowledge:read'):
+            raise HTTPException(403, 'This device cannot access Knowledge')
+        knowledge = runtime.get('knowledge')
+        if knowledge is None:
+            raise HTTPException(503, 'Canonical Knowledge service is unavailable')
+        allowed_classes = {'owner', 'trusted-devices'}
+        if hasattr(registry, 'authorize') and registry.authorize(pa_device, 'knowledge:private'):
+            allowed_classes.add('private')
+        documents = knowledge.list(q, limit=100, access_classes=allowed_classes)
+        return {'documents': [{key: item.get(key) for key in
+                               ('id', 'title', 'filename', 'media_type', 'source', 'access_class', 'updated_at')}
+                              for item in documents if item.get('current', True)]}
+
     @router.post('', status_code=201)
     def create_workspace(body: WorkspaceCreateBody,
                          pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
@@ -140,11 +158,23 @@ def workspaces_router(runtime, store: WorkspaceStore):
         owner_id = authenticate(pa_device, pa_token, write=True)
         owned(owner_id, workspace_id)
         projects = runtime.get('base_project_store')
-        project = projects.get(body.resource_id) if projects is not None else None
-        if body.resource_type == 'project' and project is None:
-            raise HTTPException(404, 'Canonical Project not found')
+        if body.resource_type == 'project':
+            project = projects.get(body.resource_id) if projects is not None else None
+            if project is None:
+                raise HTTPException(404, 'Canonical Project not found')
+        else:
+            if not hasattr(registry, 'authorize') or not registry.authorize(pa_device, 'knowledge:read'):
+                raise HTTPException(403, 'This device cannot access Knowledge')
+            knowledge = runtime.get('knowledge')
+            document = knowledge.detail(body.resource_id, include_history=False) if knowledge is not None else None
+            allowed_classes = {'owner', 'trusted-devices'}
+            if hasattr(registry, 'authorize') and registry.authorize(pa_device, 'knowledge:private'):
+                allowed_classes.add('private')
+            if (not document or not document.get('current', True)
+                    or document.get('access_class') not in allowed_classes):
+                raise HTTPException(404, 'Accessible current Knowledge document not found')
         try:
-            store.link_project(owner_id, workspace_id, body.resource_id)
+            store.link_resource(owner_id, workspace_id, body.resource_type, body.resource_id)
         except LookupError as exc:
             raise HTTPException(404, 'Workspace not found') from exc
         return workspace_document(owner_id, workspace_id)
@@ -155,6 +185,16 @@ def workspaces_router(runtime, store: WorkspaceStore):
         owner_id = authenticate(pa_device, pa_token, write=True)
         owned(owner_id, workspace_id)
         store.unlink_project(owner_id, workspace_id, project_id)
+        return workspace_document(owner_id, workspace_id)
+
+    @router.delete('/{workspace_id}/resources/knowledge/{document_id}')
+    def unlink_workspace_knowledge(workspace_id: str, document_id: str,
+                                   pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
+        owner_id = authenticate(pa_device, pa_token, write=True)
+        owned(owner_id, workspace_id)
+        if not hasattr(registry, 'authorize') or not registry.authorize(pa_device, 'knowledge:read'):
+            raise HTTPException(403, 'This device cannot access Knowledge')
+        store.unlink_resource(owner_id, workspace_id, 'knowledge', document_id)
         return workspace_document(owner_id, workspace_id)
 
     @router.get('/{workspace_id}/studio/views')

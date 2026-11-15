@@ -102,6 +102,28 @@ def test_workspace_knowledge_lists_only_linked_project_documents_allowed_to_devi
     assert no_knowledge_scope.get(f"/iphone/api/workspaces/{workspace['id']}/knowledge").status_code == 403
 
 
+def test_workspace_knowledge_includes_direct_links_and_filters_current_device_access(tmp_path):
+    class KnowledgeRegistry(Registry):
+        def authorize(self, device, scope):
+            return device == 'trusted-1' and scope in {'ai:chat', 'knowledge:read'}
+
+    store = KnowledgeStore(tmp_path / 'knowledge.sqlite3', tmp_path / 'objects')
+    client, workspaces, _, _ = make_client(tmp_path, knowledge=store, registry=KnowledgeRegistry())
+    workspace = workspaces.create('owner', name='Vishnu Workspace')
+    direct = store.ingest(filename='direct.md', data=b'Direct workspace source', title='Direct source')
+    private = store.ingest(filename='private.md', data=b'Private workspace source', title='Private source', access_class='private')
+    workspaces.link_resource('owner', workspace['id'], 'knowledge', direct['id'])
+    # Even a stale or corrupted link cannot bypass current device permissions.
+    workspaces.link_resource('owner', workspace['id'], 'knowledge', private['id'])
+
+    response = client.get(f"/iphone/api/workspaces/{workspace['id']}/knowledge")
+    assert response.status_code == 200, response.text
+    assert [item['id'] for item in response.json()['documents']] == [direct['id']]
+    assert response.json()['documents'][0]['workspace_linked'] is True
+    assert client.get(f"/iphone/api/workspaces/{workspace['id']}/knowledge?q=Direct").json()['documents'][0]['id'] == direct['id']
+    assert client.get(f"/iphone/api/workspaces/{workspace['id']}/knowledge?q=Private").json()['documents'] == []
+
+
 def test_multiple_workspace_chats_persist_and_never_copy_project_records(tmp_path):
     client, store, ledger, projects = make_client(tmp_path)
     a = store.create('owner', name='Design Lab')

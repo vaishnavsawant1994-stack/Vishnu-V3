@@ -61,6 +61,24 @@ def _resource_links(con: sqlite3.Connection) -> None:
     con.execute('CREATE INDEX IF NOT EXISTS idx_workspace_resources ON workspace_resource_links(owner_id,workspace_id,resource_type)')
 
 
+def _knowledge_resource_links(con: sqlite3.Connection) -> None:
+    """Allow Workspaces to reference canonical Knowledge without copying it."""
+    con.execute('ALTER TABLE workspace_resource_links RENAME TO workspace_resource_links_v2')
+    con.execute('''CREATE TABLE workspace_resource_links(
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        resource_type TEXT NOT NULL CHECK(resource_type IN ('project','knowledge')),
+        resource_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(owner_id,workspace_id,resource_type,resource_id)
+    )''')
+    con.execute('''INSERT INTO workspace_resource_links(id,owner_id,workspace_id,resource_type,resource_id,created_at)
+        SELECT id,owner_id,workspace_id,resource_type,resource_id,created_at FROM workspace_resource_links_v2''')
+    con.execute('DROP TABLE workspace_resource_links_v2')
+    con.execute('CREATE INDEX IF NOT EXISTS idx_workspace_resources ON workspace_resource_links(owner_id,workspace_id,resource_type)')
+
+
 class WorkspaceStore:
     """Durable owner-scoped organizational Workspaces, not Project containers."""
 
@@ -72,7 +90,8 @@ class WorkspaceStore:
         try:
             run_migrations(con, component=WORKSPACE_COMPONENT,
                            migrations=[Migration(1, 'owner-scoped-workspaces-and-studio-views', _schema),
-                                       Migration(2, 'canonical-resource-links', _resource_links)])
+                                       Migration(2, 'canonical-resource-links', _resource_links),
+                                       Migration(3, 'canonical-knowledge-resource-links', _knowledge_resource_links)])
         finally:
             con.close()
 
@@ -256,22 +275,33 @@ class WorkspaceStore:
         return [{**dict(row), 'layout': json.loads(row['layout_json'])} for row in rows]
 
     def link_project(self, owner_id: str, workspace_id: str, project_id: str) -> None:
+        self.link_resource(owner_id, workspace_id, 'project', project_id)
+
+    def link_resource(self, owner_id: str, workspace_id: str, resource_type: str, resource_id: str) -> None:
+        if resource_type not in {'project', 'knowledge'}:
+            raise ValueError('Unsupported Workspace resource type')
         if not self.get(owner_id, workspace_id):
             raise LookupError('Workspace not found')
         with self.con() as con:
             con.execute('''INSERT OR IGNORE INTO workspace_resource_links(id,owner_id,workspace_id,resource_type,resource_id,created_at)
-                VALUES(?,?,?,?,?,?)''', (str(uuid.uuid4()), str(owner_id), str(workspace_id), 'project', str(project_id), _now()))
+                VALUES(?,?,?,?,?,?)''', (str(uuid.uuid4()), str(owner_id), str(workspace_id), resource_type, str(resource_id), _now()))
 
     def unlink_project(self, owner_id: str, workspace_id: str, project_id: str) -> bool:
+        return self.unlink_resource(owner_id, workspace_id, 'project', project_id)
+
+    def unlink_resource(self, owner_id: str, workspace_id: str, resource_type: str, resource_id: str) -> bool:
         with self.con() as con:
             result = con.execute('''DELETE FROM workspace_resource_links
-                WHERE owner_id=? AND workspace_id=? AND resource_type='project' AND resource_id=?''',
-                (str(owner_id), str(workspace_id), str(project_id)))
+                WHERE owner_id=? AND workspace_id=? AND resource_type=? AND resource_id=?''',
+                (str(owner_id), str(workspace_id), str(resource_type), str(resource_id)))
         return result.rowcount > 0
 
     def linked_projects(self, owner_id: str, workspace_id: str) -> list[dict]:
+        return self.linked_resources(owner_id, workspace_id, 'project')
+
+    def linked_resources(self, owner_id: str, workspace_id: str, resource_type: str) -> list[dict]:
         with self.con() as con:
             rows = con.execute('''SELECT resource_id,created_at FROM workspace_resource_links
-                WHERE owner_id=? AND workspace_id=? AND resource_type='project' ORDER BY created_at,resource_id''',
-                (str(owner_id), str(workspace_id))).fetchall()
+                WHERE owner_id=? AND workspace_id=? AND resource_type=? ORDER BY created_at,resource_id''',
+                (str(owner_id), str(workspace_id), str(resource_type))).fetchall()
         return [dict(row) for row in rows]

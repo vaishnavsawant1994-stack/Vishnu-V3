@@ -92,7 +92,7 @@ def workspace_conversation_router(runtime, store):
                             pa_token: str | None = Cookie(default=None)):
         owner_id = owner(pa_device, pa_token)
         workspace_or_404(owner_id, workspace_id)
-        if hasattr(registry, 'authorize') and not registry.authorize(pa_device, 'knowledge:read'):
+        if not hasattr(registry, 'authorize') or not registry.authorize(pa_device, 'knowledge:read'):
             raise HTTPException(403, 'Device lacks Knowledge read permission')
         if knowledge is None:
             raise HTTPException(503, 'Canonical Knowledge service is unavailable')
@@ -103,13 +103,34 @@ def workspace_conversation_router(runtime, store):
                          if item and item.get('status') != 'archived'}
         project_ids = list(project_names)
         allowed_classes = {'owner', 'trusted-devices'}
-        if not hasattr(registry, 'authorize') or registry.authorize(pa_device, 'knowledge:private'):
+        if hasattr(registry, 'authorize') and registry.authorize(pa_device, 'knowledge:private'):
             allowed_classes.add('private')
         documents = knowledge.list_for_projects(project_ids, q, limit, access_classes=allowed_classes)
+        direct_ids = {item['resource_id'] for item in store.linked_resources(owner_id, workspace_id, 'knowledge')}
+        if direct_ids:
+            term = str(q or '').strip().casefold()
+            for ident in sorted(direct_ids):
+                item = knowledge.detail(ident, include_history=False)
+                if (not item or not item.get('current', True)
+                        or item.get('access_class') not in allowed_classes):
+                    continue
+                haystack = ' '.join(str(item.get(key) or '') for key in ('title', 'filename', 'source'))
+                haystack += ' ' + ' '.join(str(chunk.get('content') or '') for chunk in item.get('chunks', []))
+                if term and term not in haystack.casefold():
+                    continue
+                documents.append(item)
+        unique = {}
+        for item in documents:
+            ident = str(item.get('id') or '')
+            if ident:
+                unique[ident] = item
+        linked_ids = direct_ids
+        documents = list(unique.values())[:limit]
         return {'workspace_id': workspace_id,
                 'projects': [{'id': ident, 'name': name} for ident, name in project_names.items()],
-                'documents': [{key: item.get(key) for key in
-                               ('id', 'title', 'filename', 'media_type', 'source', 'access_class', 'updated_at', 'indexed_chunk_count')}
+                'documents': [{**{key: item.get(key) for key in
+                                  ('id', 'title', 'filename', 'media_type', 'source', 'access_class', 'updated_at', 'indexed_chunk_count')},
+                               'workspace_linked': str(item.get('id') or '') in linked_ids}
                               for item in documents]}
 
     @router.get('/{workspace_id}/conversations')
