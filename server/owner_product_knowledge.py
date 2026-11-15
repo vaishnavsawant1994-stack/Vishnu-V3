@@ -251,7 +251,7 @@ def create_owner_knowledge_router(runtime, *, authenticate, audit, knowledge_acc
             if collection_id is not None:
                 if collection_id and not knowledge.collection(collection_id):
                     raise KnowledgeError('Knowledge collection not found')
-                metadata = dict(existing.get('metadata') or {})
+                metadata = dict(changes['metadata'] if 'metadata' in changes else existing.get('metadata') or {})
                 if collection_id:
                     metadata['collection_id'] = collection_id
                 else:

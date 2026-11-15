@@ -239,6 +239,14 @@ def test_owner_knowledge_collections_availability_and_unfetched_links(tmp_path):
     })
     assert document.status_code == 200, document.text
     document_id = document.json()['id']
+    source_metadata = {**document.json()['metadata'], 'description': 'Edited while keeping collection assignment'}
+    metadata_update = client.patch(f'/iphone/api/knowledge/{document_id}', json={
+        'metadata': source_metadata, 'collection_id': collection_id,
+    })
+    assert metadata_update.status_code == 200, metadata_update.text
+    assert metadata_update.json()['metadata']['description'] == 'Edited while keeping collection assignment'
+    assert metadata_update.json()['metadata']['collection_id'] == collection_id
+    assert metadata_update.json()['metadata']['knowledge_kind'] == 'note'
     assert client.get('/iphone/api/knowledge/collections').json()['collections'][0]['item_count'] == 1
     assert client.get('/iphone/api/knowledge/search?q=workspace+review').json()['results']
     assert client.patch(f'/iphone/api/knowledge/{document_id}/availability', json={

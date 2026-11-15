@@ -22,15 +22,23 @@ try{
     const response=await fetch('/iphone/api/knowledge',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({filename:'knowledge-metadata-source.txt',title,text:'Content retained while only the source title and description are edited.',source:'owner:browser-qa',metadata:{description:'Original source description'}})});
     const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Knowledge setup failed (${response.status})`);return data;
   },sourceTitle);
+  const collectionTitle='Browser edit collection '+Date.now(),collection=await page.evaluate(async title=>{
+    const response=await fetch('/iphone/api/knowledge/collections',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({title})});
+    const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Collection setup failed (${response.status})`);return data;
+  },collectionTitle);
   const cancelTitle='Knowledge delete cancel '+Date.now(),cancelNote=await createNote(cancelTitle);
   await page.locator('[data-app-module="knowledge"]:visible').first().click();
   await page.locator('#moduleBody .p3kn-page').waitFor();
+  const navigationToggle=page.locator('#referenceSidebarToggle');
+  if(await navigationToggle.getAttribute('aria-expanded')==='true')await navigationToggle.click();
   const sourceRow=page.locator('#moduleBody [data-kn-open="'+sourceDocument.id+'"]');
   await sourceRow.waitFor();await sourceRow.click();
   await page.locator('#moduleBody .p3kn-detail [data-kn-action="edit-details"]').click();
   const editDialog=page.locator('#p3knEditDetailsDialog');await editDialog.waitFor({state:'visible'});
+  assert.equal(await editDialog.getAttribute('aria-labelledby'),'p3knEditDetailsTitle','metadata editor should have an accessible dialog name');
   await editDialog.locator('[name="title"]').fill(sourceTitle+' renamed');
   await editDialog.locator('[name="description"]').fill('Updated description from the visible library editor.');
+  await editDialog.locator('[name="collection_id"]').selectOption(collection.id);
   const metadataSave=page.waitForResponse(response=>response.request().method()==='PATCH'&&new URL(response.url()).pathname.endsWith('/api/knowledge/'+sourceDocument.id));
   await editDialog.getByRole('button',{name:'Save details'}).click();
   const metadataResponse=await metadataSave;assert.equal(metadataResponse.status(),200,'source metadata edit should use canonical Knowledge PATCH');
@@ -38,7 +46,27 @@ try{
   assert.equal(updatedSource.title,sourceTitle+' renamed');
   assert.equal(updatedSource.metadata.description,'Updated description from the visible library editor.');
   assert.equal(updatedSource.checksum,sourceDocument.checksum,'metadata edit must not alter immutable source bytes');
+  assert.equal(updatedSource.metadata.collection_id,collection.id,'source should be assigned to the selected collection');
   await sourceRow.waitFor({state:'detached'});
+  const renamedSourceRow=page.locator('#moduleBody [data-kn-open="'+sourceDocument.id+'"]').filter({hasText:sourceTitle+' renamed'});
+  await renamedSourceRow.waitFor();
+  await page.locator('#moduleBody [data-kn-collection-filter="'+collection.id+'"]').click();
+  await renamedSourceRow.waitFor();
+  assert.equal(await page.locator('#moduleBody [data-kn-open="'+cancelNote.id+'"]').count(),0,'collection filter should hide unrelated notes');
+  await renamedSourceRow.click();
+  await page.locator('#moduleBody .p3kn-detail [data-kn-action="edit-details"]').click();
+  const removeCollectionDialog=page.locator('#p3knEditDetailsDialog');await removeCollectionDialog.waitFor({state:'visible'});
+  await removeCollectionDialog.locator('[name="collection_id"]').selectOption('');
+  const removeCollectionSave=page.waitForResponse(response=>response.request().method()==='PATCH'&&new URL(response.url()).pathname.endsWith('/api/knowledge/'+sourceDocument.id));
+  await removeCollectionDialog.getByRole('button',{name:'Save details'}).click();
+  const removedCollectionResponse=await removeCollectionSave;assert.equal(removedCollectionResponse.status(),200);
+  const unassignedSource=await removedCollectionResponse.json();
+  assert.equal(unassignedSource.metadata.description,'Updated description from the visible library editor.','unassigning must preserve other metadata');
+  assert.equal(unassignedSource.checksum,sourceDocument.checksum);
+  assert.equal(Object.hasOwn(unassignedSource.metadata,'collection_id'),false,'clearing collection should remove the membership');
+  const collectionState=await page.evaluate(async id=>(await window.api('/knowledge/collections')).collections.find(item=>item.id===id),collection.id);
+  assert.equal(collectionState.item_count,0,'collection count should reflect removing its last item');
+  await page.locator('#moduleBody [data-kn-collection-filter="all"]').click();
   await page.locator('#moduleBody [data-kn-open="'+sourceDocument.id+'"]').filter({hasText:sourceTitle+' renamed'}).waitFor();
   const cancelRow=page.locator('#moduleBody [data-kn-open="'+cancelNote.id+'"]').filter({hasText:cancelTitle});
   await cancelRow.waitFor();
@@ -155,5 +183,5 @@ try{
   const duplicateResult=await duplicateImport.json();
   assert.equal(duplicateResult.imported_count,0,'archive import should be idempotent for content already present');
   assert.deepEqual(errors,[],'Knowledge library delete journey should not produce browser errors');
-  console.log('Direct Home Knowledge library passed: source title/description edits with checksum preservation, confirmed and cancel deletion, version rollback, Markdown import, ZIP archive export/import, and idempotent archive re-import.');
+  console.log('Direct Home Knowledge library passed: source title/description edits, collection assignment/filter/removal with checksum preservation, confirmed and cancel deletion, version rollback, Markdown import, ZIP archive export/import, and idempotent archive re-import.');
 }finally{await browser.close();}

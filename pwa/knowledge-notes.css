@@ -5,8 +5,8 @@
 .kn-header h2{margin:4px 0 0;font-size:24px}.kn-eyebrow{color:#85bdf5;font-size:11px;letter-spacing:.12em;text-transform:uppercase}
 .kn-close{width:40px;height:40px;border:1px solid rgba(130,161,198,.2);border-radius:50%;background:#111d2a;color:#dcecff;font-size:25px;cursor:pointer}
 .kn-field{display:grid;gap:7px;color:#aebfd2;font-size:13px;font-weight:600}
-.kn-field input,.kn-field textarea{width:100%;box-sizing:border-box;border:1px solid rgba(117,151,189,.27);border-radius:12px;background:#070d15;color:#eff6ff;padding:12px 14px;font:inherit;font-weight:400;outline:none}
-.kn-field input:focus,.kn-field textarea:focus{border-color:#63aef2;box-shadow:0 0 0 3px rgba(74,154,232,.17)}
+.kn-field input,.kn-field textarea,.kn-field select{width:100%;box-sizing:border-box;border:1px solid rgba(117,151,189,.27);border-radius:12px;background:#070d15;color:#eff6ff;padding:12px 14px;font:inherit;font-weight:400;outline:none}
+.kn-field input:focus,.kn-field textarea:focus,.kn-field select:focus{border-color:#63aef2;box-shadow:0 0 0 3px rgba(74,154,232,.17)}
 .kn-content-label textarea{min-height:clamp(250px,43dvh,520px);resize:vertical;font:14px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;tab-size:2}
 .kn-editor-tabs{display:flex;gap:7px;border-bottom:1px solid rgba(117,151,189,.18)}
 .kn-editor-tabs button{padding:9px 13px;border:0;border-bottom:2px solid transparent;background:transparent;color:#9aacc1;cursor:pointer}
