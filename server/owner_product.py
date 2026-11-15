@@ -35,6 +35,7 @@ from server.owner_product_schemas import (
     QualificationFinishBody,
     WorkflowCreateBody,
     WorkflowPauseBody,
+    WorkflowEnableBody,
     WorkflowRunBody,
     EmergencyStopBody,
     OwnerPermissionsBody,
@@ -59,7 +60,7 @@ __all__ = [
     'KnowledgeAvailabilityBody', 'KnowledgeCollectionBody', 'KnowledgeCollectionUpdateBody',
     'KnowledgeUploadBody', 'KnowledgeUpdateBody', 'DevicePermissionsBody', 'ConfirmBody',
     'DeleteAccountBody', 'QualificationSessionBody', 'QualificationTrialBody',
-    'QualificationFinishBody', 'WorkflowCreateBody', 'WorkflowPauseBody', 'WorkflowRunBody',
+    'QualificationFinishBody', 'WorkflowCreateBody', 'WorkflowPauseBody', 'WorkflowEnableBody', 'WorkflowRunBody',
     'EmergencyStopBody', 'OwnerPermissionsBody', 'OwnerDefaultProviderBody',
     'OwnerProviderConnectBody', 'OwnerProviderTestBody', 'OwnerProviderModelBody',
     'UiPreferencesBody', 'ProfileAvatarBody', 'ProfileUpdateBody',
@@ -760,6 +761,16 @@ def owner_product_router(runtime):
         except KeyError as exc:
             raise HTTPException(404, 'Workflow not found') from exc
         audit('workflow.paused' if body.paused else 'workflow.resumed', device_id=device_id, workflow_id=body.workflow_id)
+        return result
+
+    @router.post('/workflows/enable')
+    def workflow_enable(body: WorkflowEnableBody, pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
+        device_id = authenticate(pa_device, pa_token, 'workflow:write')
+        try:
+            result = runtime['automations'].enable_workflow(body.workflow_id, body.enabled)
+        except KeyError as exc:
+            raise HTTPException(404, 'Workflow not found') from exc
+        audit('workflow.enabled' if body.enabled else 'workflow.disabled', device_id=device_id, workflow_id=body.workflow_id)
         return result
 
     @router.post('/workflows/{workflow_id}/run')

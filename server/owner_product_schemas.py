@@ -142,6 +142,11 @@ class WorkflowPauseBody(BaseModel):
     paused: bool
 
 
+class WorkflowEnableBody(BaseModel):
+    workflow_id: str = Field(min_length=1, max_length=200)
+    enabled: bool
+
+
 class WorkflowRunBody(BaseModel):
     context: dict = Field(default_factory=dict)
     idempotency_key: str = Field(min_length=16, max_length=160)

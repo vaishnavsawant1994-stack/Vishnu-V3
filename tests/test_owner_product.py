@@ -749,6 +749,17 @@ def test_owner_workflow_edit_pause_and_resume_are_authorized_and_persisted(tmp_p
     assert resumed.status_code == 200
     assert resumed.json()['paused'] is False
 
+    disabled = client.post('/iphone/api/workflows/enable', json={'workflow_id': workflow_id, 'enabled': False})
+    assert disabled.status_code == 200
+    assert disabled.json()['enabled'] is False
+    disabled_run = client.post(f'/iphone/api/workflows/{workflow_id}/run', json={
+        'context': {}, 'idempotency_key': 'disabled-workflow-run-0001',
+    })
+    assert disabled_run.status_code == 409
+    enabled = client.post('/iphone/api/workflows/enable', json={'workflow_id': workflow_id, 'enabled': True})
+    assert enabled.status_code == 200
+    assert enabled.json()['enabled'] is True
+
     client.cookies.clear()
     assert client.put(f'/iphone/api/workflows/{workflow_id}', json={
         'title': 'Unauthorized edit', 'trigger': {'type': 'manual'},
@@ -756,6 +767,9 @@ def test_owner_workflow_edit_pause_and_resume_are_authorized_and_persisted(tmp_p
     }).status_code == 401
     assert client.post('/iphone/api/workflows/pause', json={
         'workflow_id': workflow_id, 'paused': True,
+    }).status_code == 401
+    assert client.post('/iphone/api/workflows/enable', json={
+        'workflow_id': workflow_id, 'enabled': True,
     }).status_code == 401
 
 

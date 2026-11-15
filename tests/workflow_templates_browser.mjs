@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const require=createRequire(import.meta.url);const {chromium}=require('playwright');
 const source=await readFile(new URL('../pwa/index.html',import.meta.url),'utf8');
-const start=source.indexOf('function renderWorkflowPage('),end=source.indexOf('\nasync function loadWorkflows()',start);
+const start=source.indexOf('function renderWorkflowPage('),end=source.indexOf('\nlet workflowRefreshTimer',start);
 assert.ok(start>=0&&end>start,'canonical Workflows renderer must be present');
 const render=source.slice(start,end);
 const browser=await chromium.launch({headless:true});
@@ -11,13 +11,13 @@ try{
  const page=await browser.newPage({viewport:{width:390,height:844}});
  await page.setContent(`<main id="moduleBody"></main>`);
  await page.evaluate(render=>{
-  window.calls=[];window.notices=[];window.failCreate=false;window.failReject=false;window.failActions=new Set();window.failWorkflowRead=false;window.textQueue=[];window.saved=[];window.runs=[];
+  window.calls=[];window.notices=[];window.confirmations=[];window.failCreate=false;window.failReject=false;window.failActions=new Set();window.failWorkflowRead=false;window.textQueue=[];window.saved=[];window.runs=[];
   window.$=id=>document.getElementById(id);
   window.sectionIcon=()=>'<svg></svg>';window.sectionEscape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   window.sectionHeader=(title)=>`<header><h1>${title}</h1></header>`;window.sectionSearchMarkup=(id,label,value)=>`<input id="${id}" value="${value}">`;
   window.sectionFilterMarkup=()=>'';window.sectionCap=value=>value;window.sectionStamp=()=>'';window.sectionIcon=()=>'<svg></svg>';window.bindSectionHeader=()=>{};
-  window.showToast=message=>window.notices.push(message);window.requestText=async()=>window.textQueue.shift()||null;window.requestConfirmation=async()=>true;
-  window.api=async(path,options={})=>{window.calls.push({path,options});if(path==='/workflows'&&options.method!=='POST'&&window.failWorkflowRead){window.failWorkflowRead=false;throw Error('Workflow refresh unavailable')}if(path.includes('/reject')&&window.failReject)throw Error('Approval service unavailable');if(window.failActions.has(path))throw Error('Action service unavailable: '+path);if(path==='/workflows'&&options.method==='POST'){if(window.failCreate)throw Error('Workflow storage unavailable');const item=JSON.parse(options.body);window.saved.push({...item,id:'saved-'+window.saved.length,enabled:true,paused:false});return{};}if(path==='/workflows/pause'){const body=JSON.parse(options.body),item=window.saved.find(workflow=>workflow.id===body.workflow_id);item.paused=body.paused;return {workflow_id:body.workflow_id,paused:body.paused};}if(path.startsWith('/workflows/')&&options.method==='PUT'){const id=decodeURIComponent(path.split('/').pop()),item=window.saved.find(workflow=>workflow.id===id),body=JSON.parse(options.body);Object.assign(item,body);return item;}if(path==='/workflows')return {workflows:window.saved,runs:window.runs};return{};};
+  window.showToast=message=>window.notices.push(message);window.requestText=async()=>window.textQueue.shift()||null;window.requestConfirmation=async message=>{window.confirmations.push(message);return true};
+  window.api=async(path,options={})=>{window.calls.push({path,options});if(path==='/workflows'&&options.method!=='POST'&&window.failWorkflowRead){window.failWorkflowRead=false;throw Error('Workflow refresh unavailable')}if(path.includes('/reject')&&window.failReject)throw Error('Approval service unavailable');if(window.failActions.has(path))throw Error('Action service unavailable: '+path);if(path==='/workflows'&&options.method==='POST'){if(window.failCreate)throw Error('Workflow storage unavailable');const item=JSON.parse(options.body);window.saved.push({...item,id:'saved-'+window.saved.length,enabled:true,paused:false});return{};}if(path==='/workflows/pause'){const body=JSON.parse(options.body),item=window.saved.find(workflow=>workflow.id===body.workflow_id);item.paused=body.paused;return {workflow_id:body.workflow_id,paused:body.paused};}if(path==='/workflows/enable'){const body=JSON.parse(options.body),item=window.saved.find(workflow=>workflow.id===body.workflow_id);item.enabled=body.enabled;return {workflow_id:body.workflow_id,enabled:body.enabled};}if(path.startsWith('/workflows/')&&options.method==='PUT'){const id=decodeURIComponent(path.split('/').pop()),item=window.saved.find(workflow=>workflow.id===id),body=JSON.parse(options.body);Object.assign(item,body);return item;}if(path==='/workflows')return {workflows:window.saved,runs:window.runs};return{};};
   window.workflowPageFilter='templates';window.workflowPageQuery='';window.renderWorkflowPage=eval('('+render+')');window.loadWorkflows=async()=>{const data=await api('/workflows');window.renderWorkflowPage(data.workflows||[],data.runs||[])};
   window.renderWorkflowPage([],[]);
  },render);
@@ -84,6 +84,13 @@ try{
  await page.locator('[data-workflow-resume="saved-0"]').click();
  await page.waitForFunction(()=>window.saved.find(item=>item.id==='saved-0')?.paused===false);
  assert.equal(await page.locator('[data-workflow-run="saved-0"]').isDisabled(),false,'resumed workflows can be run again');
+ await page.evaluate(()=>{const item=window.saved.find(workflow=>workflow.id==='saved-1');item.enabled=false;window.renderWorkflowPage(window.saved,window.runs)});
+ assert.equal(await page.locator('[data-workflow-enable="saved-1"]').count(),1,'disabled workflows expose Enable');
+ assert.equal(await page.locator('[data-workflow-run="saved-1"]').isDisabled(),true,'disabled workflows cannot be run');
+ await page.locator('[data-workflow-enable="saved-1"]').click();
+ await page.waitForFunction(()=>window.saved.find(item=>item.id==='saved-1')?.enabled===true);
+ assert.ok(await page.evaluate(()=>window.confirmations.includes('Enable this workflow? It may run when its trigger matches.')),'enabling should explain that matching triggers may run the workflow');
+ assert.equal(await page.locator('[data-workflow-run="saved-1"]').isDisabled(),false,'enabled workflows can be run');
  await page.evaluate(()=>{window.workflowPageFilter='templates';window.renderWorkflowPage(window.saved,window.runs);window.failWorkflowRead=true});
  const refreshFailureTemplate=page.locator('[data-workflow-template="2"]');
  const savedBeforeRefreshFailure=await page.evaluate(()=>window.saved.length);
@@ -91,5 +98,5 @@ try{
  await page.waitForFunction(()=>window.notices.includes('Workflow template was added, but the list could not refresh. Use Refresh to check its current state.'));
  assert.equal(await page.evaluate(()=>window.saved.length),savedBeforeRefreshFailure+1,'a refresh failure must not hide the successful template save');
  assert.equal(await refreshFailureTemplate.isDisabled(),true,'a successful template save with failed refresh must not invite duplicate submission');
- console.log('Workflow browser checks passed: create/edit/pause/resume/run/cancel/approval actions call canonical routes, communicate errors, and preserve retry and duplicate safeguards.');
+ console.log('Workflow browser checks passed: create/edit/pause/resume/enable/run/cancel/approval actions call canonical routes, communicate errors, and preserve retry and duplicate safeguards.');
 }finally{await browser.close();}
