@@ -9,15 +9,15 @@ const render=source.slice(start,end);
 const browser=await chromium.launch({headless:true});
 try{
  const page=await browser.newPage({viewport:{width:390,height:844}});
- await page.setContent(`<main id="moduleBody"></main><input id="workflowSearch"><button id="workflowRefresh"></button><button id="workflowAdd"></button>`);
+ await page.setContent(`<main id="moduleBody"></main>`);
  await page.evaluate(render=>{
-  window.calls=[];window.notices=[];window.failCreate=false;window.failReject=false;window.failActions=new Set();window.saved=[];window.runs=[];
+  window.calls=[];window.notices=[];window.failCreate=false;window.failReject=false;window.failActions=new Set();window.failWorkflowRead=false;window.textQueue=[];window.saved=[];window.runs=[];
   window.$=id=>document.getElementById(id);
   window.sectionIcon=()=>'<svg></svg>';window.sectionEscape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   window.sectionHeader=(title)=>`<header><h1>${title}</h1></header>`;window.sectionSearchMarkup=(id,label,value)=>`<input id="${id}" value="${value}">`;
   window.sectionFilterMarkup=()=>'';window.sectionCap=value=>value;window.sectionStamp=()=>'';window.sectionIcon=()=>'<svg></svg>';window.bindSectionHeader=()=>{};
-  window.showToast=message=>window.notices.push(message);window.requestText=async()=>null;window.requestConfirmation=async()=>true;
-  window.api=async(path,options={})=>{window.calls.push({path,options});if(path.includes('/reject')&&window.failReject)throw Error('Approval service unavailable');if(window.failActions.has(path))throw Error('Action service unavailable: '+path);if(path==='/workflows'&&options.method==='POST'){if(window.failCreate)throw Error('Workflow storage unavailable');const item=JSON.parse(options.body);window.saved.push({...item,id:'saved-'+window.saved.length,enabled:true,paused:false});return{};}if(path==='/workflows')return {workflows:window.saved,runs:window.runs};return{};};
+  window.showToast=message=>window.notices.push(message);window.requestText=async()=>window.textQueue.shift()||null;window.requestConfirmation=async()=>true;
+  window.api=async(path,options={})=>{window.calls.push({path,options});if(path==='/workflows'&&options.method!=='POST'&&window.failWorkflowRead){window.failWorkflowRead=false;throw Error('Workflow refresh unavailable')}if(path.includes('/reject')&&window.failReject)throw Error('Approval service unavailable');if(window.failActions.has(path))throw Error('Action service unavailable: '+path);if(path==='/workflows'&&options.method==='POST'){if(window.failCreate)throw Error('Workflow storage unavailable');const item=JSON.parse(options.body);window.saved.push({...item,id:'saved-'+window.saved.length,enabled:true,paused:false});return{};}if(path==='/workflows')return {workflows:window.saved,runs:window.runs};return{};};
   window.workflowPageFilter='templates';window.workflowPageQuery='';window.renderWorkflowPage=eval('('+render+')');window.loadWorkflows=async()=>{const data=await api('/workflows');window.renderWorkflowPage(data.workflows||[],data.runs||[])};
   window.renderWorkflowPage([],[]);
  },render);
@@ -61,5 +61,20 @@ try{
   await page.locator(action.selector).click();
   await page.waitForFunction(({path,before})=>window.calls.filter(call=>call.path===path).length===before+1, {path:action.path,before});
  }
- console.log('Workflow browser checks passed: templates save through the API; Run, Cancel, Resume, Approve, and Reject report mutation errors and remain retryable.');
+ await page.evaluate(()=>{window.textQueue=['Review workflow','Draft updates for review'];window.failCreate=true});
+ await page.locator('#workflowAdd').click();
+ await page.waitForFunction(()=>window.notices.includes('Workflow storage unavailable'));
+ assert.equal(await page.locator('#workflowAdd').isEnabled(),true,'failed manual creation should stay retryable');
+ await page.evaluate(()=>{window.failCreate=false;window.textQueue=['Review workflow','Draft updates for review']});
+ await page.locator('#workflowAdd').click();
+ await page.waitForFunction(()=>window.saved.some(item=>item.title==='Review workflow'));
+ assert.equal(await page.locator('.workflow-record').count(),2,'manual creation persists and refreshes the saved workflow list');
+ await page.evaluate(()=>{window.workflowPageFilter='templates';window.renderWorkflowPage(window.saved,window.runs);window.failWorkflowRead=true});
+ const refreshFailureTemplate=page.locator('[data-workflow-template="2"]');
+ const savedBeforeRefreshFailure=await page.evaluate(()=>window.saved.length);
+ await refreshFailureTemplate.click();
+ await page.waitForFunction(()=>window.notices.includes('Workflow template was added, but the list could not refresh. Use Refresh to check its current state.'));
+ assert.equal(await page.evaluate(()=>window.saved.length),savedBeforeRefreshFailure+1,'a refresh failure must not hide the successful template save');
+ assert.equal(await refreshFailureTemplate.isDisabled(),true,'a successful template save with failed refresh must not invite duplicate submission');
+ console.log('Workflow browser checks passed: templates and manual creation report mutation/refresh outcomes; Run, Cancel, Resume, Approve, and Reject report mutation errors and remain retryable.');
 }finally{await browser.close();}
