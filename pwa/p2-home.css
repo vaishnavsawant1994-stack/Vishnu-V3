@@ -199,6 +199,17 @@ body.v-ref.p2-home-ready .p2-lower {
 html body.v-ref.p2-home-ready.home-landing #homeRecentSection {
   display:block!important;margin:0!important
 }
+body.v-ref.p2-home-ready.home-landing #homeProjectsSection.p2-home-projects {
+  display:block!important;margin:14px 0 0!important;padding:12px 0 0!important;
+  border-top:1px solid var(--p2-line)
+}
+body.v-ref.p2-home-ready.home-landing #homeProjectsSection.p2-home-projects .v-recent-head {margin:0 1px 8px}
+body.v-ref.p2-home-ready.home-landing #homeProjectsSection.p2-home-projects .v-recent-head h2 {font-size:12px}
+body.v-ref.p2-home-ready.home-landing #homeProjectsSection.p2-home-projects .v-project-list {gap:6px}
+body.v-ref.p2-home-ready.home-landing #homeProjectsSection.p2-home-projects .v-project {
+  width:100%;min-height:52px;padding:8px 10px;border:1px solid rgba(47,119,209,.2);
+  border-radius:10px;background:rgba(4,24,51,.55);text-align:left
+}
 body.v-ref.p2-home-ready.home-landing .p2-lower > * {
   min-width:0;min-height:235px;margin:0!important;padding:14px!important;
   border:1px solid var(--p2-line)!important;border-radius:16px!important;

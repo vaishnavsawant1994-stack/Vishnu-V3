@@ -218,7 +218,8 @@
       choices.querySelector('input')?.focus();
     };
     lower.append(tools);
-    $('homeProjectsSection')?.classList.add('p2-secondary-projects');
+    const projects=$('homeProjectsSection');
+    if(projects&&recent){projects.classList.remove('p2-secondary-projects');projects.classList.add('p2-home-projects');recent.append(projects)}
     intro.querySelector('.today-panel')?.classList.add('p2-secondary-today');
     installNavigation();
     paintClock();

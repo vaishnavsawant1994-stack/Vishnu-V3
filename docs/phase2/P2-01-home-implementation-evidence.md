@@ -17,6 +17,7 @@
 | Approval summary | `GET /iphone/api/work/attention` read-only projection | Approvals remain under their original approval authority |
 | Work count and active WorkOrders | `GET /iphone/api/work/summary` read-only projection | No fabricated percentage or ETA; opens original Work/project views |
 | Recent Activity | Existing conversation cache, `renderHomeRecent`, conversation system | Shows real recent conversations, not a union of unrelated records |
+| Recent Projects | Existing `GET /iphone/api/projects` and per-Project detail API; P2 Home displays the existing Home Project projection below Recent Activity, with a Create a project action when empty | The isolated `tests/direct_home_project_card_browser.mjs` journey verifies the empty-state CTA, canonical Project creation, retry after list failure, live Project status, desktop/phone fit and workspace opening; this remains a bounded four-item projection, not a replacement for Projects |
 | Message composer | Original `#composer`, `/voice/turn`, conversation APIs | Existing transport, duplicate guards, voice and Knowledge-upload behavior preserved |
 | Attachments | Existing `#attachmentInput` and Knowledge-upload flow | No new preview/cancel interaction is claimed; broader multimodal acceptance still open |
 | Quick cards | Six P2-01 buttons reusing Today, Workflows, Labs, Knowledge and canonical Chat | Implemented in the PWA shell; each route requires browser confirmation |
@@ -35,7 +36,7 @@
 
 ## Tests
 
-The existing `tests/vishnu_home_responsive.mjs` still checks owner identity, project hydration, navigation drawer, conversation binding and send behavior, with layout assertions updated to six approved cards and scrollable phone Home. Separate `tests/p2_01_home_browser.mjs` validates Live Today, Work, approvals, status, mobile and desktop breakpoints, original neural canvas, guided tools, preserved conversation, backend failure, and locked UI.
+The existing `tests/vishnu_home_responsive.mjs` still checks owner identity, project hydration, navigation drawer, conversation binding and send behavior, with layout assertions updated to six approved cards and scrollable phone Home. `tests/direct_home_project_card_browser.mjs` requires a fresh isolated Direct Home runtime; it exercises the empty-state create action, canonical Project creation, an injected one-time list failure and retry, live card content at desktop and phone widths, and opening the saved Project workspace. Separate `tests/p2_01_home_browser.mjs` validates Live Today, Work, approvals, status, mobile and desktop breakpoints, original neural canvas, guided tools, preserved conversation, backend failure, and locked UI.
 
 The PWA preview GitHub workflow now runs **both** browser files under its HTTP fixture server. The workflow should capture PNG artifacts for 320, 390, and 1440 widths. These rendered screenshots are not pixel-difference proof against the owner's composite board, and should not be characterized as 100% accuracy.
 
