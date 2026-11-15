@@ -10,7 +10,7 @@ const modules = [
   'memory', 'file-preview', 'knowledge', 'tools', 'devices', 'activities', 'work', 'search',
   'dashboard', 'settings', 'workflows', 'system',
 ];
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined });
 
 try {
   for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {

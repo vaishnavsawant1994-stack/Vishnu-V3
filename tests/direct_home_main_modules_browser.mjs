@@ -13,7 +13,7 @@ const modules=[
   ['dashboard','Overview'],['settings','Settings'],['workflows','Workflows'],
   ['system','System Status']
 ];
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined});
 try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}});
   const errors=[];

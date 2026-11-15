@@ -177,6 +177,10 @@
 #vishnuOs1620 .vos-studio-panel p{font-size:12px}
 #vishnuOs1620 .vos-diagram-preview{width:100%;overflow:hidden;border:1px solid var(--vos-border);border-radius:10px;background:rgba(3,13,24,.75);margin:10px 0}
 #vishnuOs1620 .vos-diagram-preview svg{display:block;width:100%;height:auto;max-height:360px}
+#vishnuOs1620 .vos-diagram-tools{display:flex;align-items:end;gap:7px;flex-wrap:wrap;padding:9px;border:1px solid var(--vos-border);border-radius:9px;background:rgba(3,13,24,.58)}
+#vishnuOs1620 .vos-diagram-tools label{flex:1 1 180px;display:grid;gap:4px;margin:0;color:var(--vos-muted);font-size:11px}
+#vishnuOs1620 .vos-diagram-tools input{width:100%;min-height:34px;padding:6px 9px;border:1px solid var(--vos-border);border-radius:7px;background:#061625;color:var(--vos-text)}
+#vishnuOs1620 .vos-diagram-tools .vos-btn:disabled{opacity:.45;cursor:not-allowed}
 #vishnuOs1620 .vos-diagram-edges path{stroke:#66a8cc;stroke-width:2;fill:none}
 #vishnuOs1620 .vos-diagram-edges marker path{fill:#66a8cc}
 #vishnuOs1620 .vos-diagram-edges text{fill:var(--vos-muted);font-size:13px;text-anchor:middle}

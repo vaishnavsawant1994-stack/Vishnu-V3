@@ -4,6 +4,14 @@ import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 const {chromium}=require('playwright');
 const base=(process.env.PWA_PREVIEW_URL||'http://127.0.0.1:8771').replace(/\/$/,'');
+async function clickDiagramNode(page,id,modifiers=[]){
+  const node=page.locator('#vosDiagramEditorForm [data-vos-node="'+id+'"]');
+  await node.scrollIntoViewIfNeeded();
+  const point=await node.evaluate(element=>{const box=element.getBBox(),svg=element.ownerSVGElement,p=svg.createSVGPoint();p.x=box.x+box.width/2;p.y=box.y+box.height/2;const screen=p.matrixTransform(element.getScreenCTM());return{x:screen.x,y:screen.y};});
+  if(modifiers.includes('Shift'))await page.keyboard.down('Shift');
+  await page.mouse.click(point.x,point.y);
+  if(modifiers.includes('Shift'))await page.keyboard.up('Shift');
+}
 const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:900}});
@@ -189,6 +197,47 @@ try{
   graphV1=JSON.parse(await page.locator('#vosDiagramEditorForm [name="content"]').inputValue());
   assert.ok(graphV1.nodes.find(node=>node.id==='output').x>=draggedX+10,
     'keyboard arrow movement should reposition a focused node and update the canonical diagram source');
+  await page.locator('#vosDiagramEditorForm [data-vos="diagram-add-node"]').click();
+  const addedNode=page.locator('#vosDiagramEditorForm [data-vos-node^="node-"]').first();
+  const addedNodeId=await addedNode.getAttribute('data-vos-node');
+  await clickDiagramNode(page,addedNodeId);
+  await page.locator('#vosDiagramEditorForm [data-vos-input="diagram-label"]').fill('Cache');
+  await page.locator('#vosDiagramEditorForm [data-vos="diagram-apply-label"]').click();
+  await page.locator('#vosDiagramEditorForm [data-vos-node="'+addedNodeId+'"] text').getByText('Cache').waitFor();
+  await clickDiagramNode(page,'input',['Shift']);
+  const diagramSelection=await page.locator('#vosDiagramEditorForm [data-vos-node]').evaluateAll(nodes=>nodes.map(node=>({id:node.dataset.vosNode,selected:node.getAttribute('aria-pressed')})));
+  assert.equal(await page.locator('#vosDiagramEditorForm [data-vos="diagram-connect-nodes"]').isEnabled(),true,
+    'selecting two nodes should enable connection creation: '+JSON.stringify(diagramSelection));
+  await page.locator('#vosDiagramEditorForm [data-vos="diagram-connect-nodes"]').click();
+  await page.waitForFunction(id=>{const graph=JSON.parse(document.querySelector('#vosDiagramEditorForm [name="content"]').value);return graph.edges.some(edge=>edge.from===id&&edge.to==='input');},addedNodeId);
+  let connectedGraph=JSON.parse(await page.locator('#vosDiagramEditorForm [name="content"]').inputValue());
+  assert.ok(connectedGraph.nodes.some(node=>node.id===addedNodeId&&node.label==='Cache')&&connectedGraph.edges.some(edge=>edge.from===addedNodeId&&edge.to==='input'),
+    'node creation, rename, and connection controls should update the diagram source');
+  await clickDiagramNode(page,addedNodeId);
+  await page.locator('#vosDiagramEditorForm [data-vos="diagram-delete-node"]').click();
+  const cascadeDeletedGraph=JSON.parse(await page.locator('#vosDiagramEditorForm [name="content"]').inputValue());
+  assert.equal(cascadeDeletedGraph.nodes.some(node=>node.id===addedNodeId),false,'deleting a node should remove that node');
+  assert.equal(cascadeDeletedGraph.edges.some(edge=>edge.from===addedNodeId||edge.to===addedNodeId),false,
+    'deleting a node should also remove its attached connections');
+  await page.locator('#vosDiagramEditorForm [data-vos="diagram-add-node"]').click();
+  const replacementNode=page.locator('#vosDiagramEditorForm [data-vos-node^="node-"]').first();
+  const replacementNodeId=await replacementNode.getAttribute('data-vos-node');
+  await clickDiagramNode(page,replacementNodeId);
+  await page.locator('#vosDiagramEditorForm [data-vos-input="diagram-label"]').fill('Cache');
+  await page.locator('#vosDiagramEditorForm [data-vos="diagram-apply-label"]').click();
+  await clickDiagramNode(page,'input',['Shift']);
+  await page.locator('#vosDiagramEditorForm [data-vos="diagram-connect-nodes"]').click();
+  await page.waitForFunction(id=>{const graph=JSON.parse(document.querySelector('#vosDiagramEditorForm [name="content"]').value);return graph.edges.some(edge=>edge.from===id&&edge.to==='input');},replacementNodeId);
+  await page.locator('#vosDiagramEditorForm [data-vos="diagram-add-node"]').click();
+  const temporaryNode=page.locator('#vosDiagramEditorForm [data-vos-node^="node-"]').filter({hasText:'New node'}).first();
+  await clickDiagramNode(page,await temporaryNode.getAttribute('data-vos-node'));
+  await page.locator('#vosDiagramEditorForm [data-vos="diagram-delete-node"]').click();
+  graphV1=JSON.parse(await page.locator('#vosDiagramEditorForm [name="content"]').inputValue());
+  assert.equal(graphV1.nodes.length,3,'adding a node and deleting a selected node should update the diagram source');
+  assert.ok(graphV1.nodes.some(node=>node.id===replacementNodeId&&node.label==='Cache'),
+    'the visual node rename should persist in the diagram source');
+  assert.ok(graphV1.edges.some(edge=>edge.from===replacementNodeId&&edge.to==='input'),
+    'connecting selected nodes should create a directed relationship in the diagram source');
   await page.locator('#vosDiagramEditorForm [name="content"]').fill('{"schema_version":1,"nodes":[],"edges":[]}');
   assert.match(await page.locator('[data-vos-diagram-error]').innerText(),/1–50 nodes/,
     'invalid diagram structure should show a clear validation error');
@@ -266,5 +315,5 @@ try{
   await page.locator('#moduleBody h2').filter({hasText:'Work plan'}).waitFor();
   await page.locator('#moduleBody').getByText('Generate Vishnu’s canonical WorkPlan',{exact:true}).waitFor();
   assert.deepEqual(errors,[],'live Direct Home Studio should not produce browser errors');
-  console.log('Direct Home Workspace integration passed: canonical Knowledge notes, versioned Code and Diagram editors, safe graph previews, pointer and keyboard diagram repositioning, read-only Visualize 3D panel, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
+  console.log('Direct Home Workspace integration passed: canonical Knowledge notes, versioned Code and Diagram editors, node move/add/rename/delete, directed connections and cascade cleanup, read-only Visualize 3D panel, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
 }finally{await browser.close();}
