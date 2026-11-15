@@ -12,7 +12,7 @@ try{
  await page.setContent(`<main id="moduleBody"></main>`);
  await page.evaluate(render=>{
   window.calls=[];window.notices=[];window.confirmations=[];window.failCreate=false;window.failReject=false;window.failActions=new Set();window.failWorkflowRead=false;window.textQueue=[];window.saved=[];window.runs=[];
-  window.$=id=>document.getElementById(id);
+  window.$=id=>document.getElementById(id);window.openWorkflowEditor=workflow=>{window.editorOpened=workflow?.id||'new'};
   window.sectionIcon=()=>'<svg></svg>';window.sectionEscape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   window.sectionHeader=(title)=>`<header><h1>${title}</h1></header>`;window.sectionSearchMarkup=(id,label,value)=>`<input id="${id}" value="${value}">`;
   window.sectionFilterMarkup=()=>'';window.sectionCap=value=>value;window.sectionStamp=()=>'';window.sectionIcon=()=>'<svg></svg>';window.bindSectionHeader=()=>{};
@@ -61,21 +61,11 @@ try{
   await page.locator(action.selector).click();
   await page.waitForFunction(({path,before})=>window.calls.filter(call=>call.path===path).length===before+1, {path:action.path,before});
  }
- await page.evaluate(()=>{window.textQueue=['Review workflow','Draft updates for review'];window.failCreate=true});
- await page.locator('#workflowAdd').click();
- await page.waitForFunction(()=>window.notices.includes('Workflow storage unavailable'));
- assert.equal(await page.locator('#workflowAdd').isEnabled(),true,'failed manual creation should stay retryable');
- await page.evaluate(()=>{window.failCreate=false;window.textQueue=['Review workflow','Draft updates for review']});
- await page.locator('#workflowAdd').click();
- await page.waitForFunction(()=>window.saved.some(item=>item.title==='Review workflow'));
- assert.equal(await page.locator('.workflow-record').count(),2,'manual creation persists and refreshes the saved workflow list');
- await page.evaluate(()=>{window.workflowPageFilter='all';window.renderWorkflowPage(window.saved,window.runs);window.textQueue=['Research workflow updated','Use only approved material and request review before sharing.']});
+ await page.evaluate(()=>{window.workflowPageFilter='all';window.renderWorkflowPage(window.saved,window.runs)});
  const editWorkflow=page.locator('[data-workflow-edit="saved-0"]');
- assert.equal(await editWorkflow.count(),1,'supported single-prompt manual workflows expose Edit');
+ assert.equal(await editWorkflow.count(),1,'manual workflows expose the full editor');
  await editWorkflow.click();
- await page.waitForFunction(()=>window.calls.some(call=>call.path==='/workflows/saved-0'&&call.options.method==='PUT'));
- const updateCall=await page.evaluate(()=>window.calls.find(call=>call.path==='/workflows/saved-0'&&call.options.method==='PUT'));
- const updateBody=JSON.parse(updateCall.options.body);assert.equal(updateBody.title,'Research workflow updated');assert.match(updateBody.steps[0].prompt,/approved material/);
+ assert.equal(await page.evaluate(()=>window.editorOpened),'saved-0','Edit opens the selected workflow editor');
  assert.equal(await page.locator('[data-workflow-pause="saved-0"]').count(),1,'enabled workflows expose Pause');
  await page.locator('[data-workflow-pause="saved-0"]').click();
  await page.waitForFunction(()=>window.saved.find(item=>item.id==='saved-0')?.paused===true);
@@ -84,19 +74,19 @@ try{
  await page.locator('[data-workflow-resume="saved-0"]').click();
  await page.waitForFunction(()=>window.saved.find(item=>item.id==='saved-0')?.paused===false);
  assert.equal(await page.locator('[data-workflow-run="saved-0"]').isDisabled(),false,'resumed workflows can be run again');
- await page.evaluate(()=>{const item=window.saved.find(workflow=>workflow.id==='saved-1');item.enabled=false;window.renderWorkflowPage(window.saved,window.runs)});
+ await page.evaluate(()=>{window.saved.push({...window.saved[0],id:'saved-1',title:'Disabled workflow',enabled:false,paused:false});window.renderWorkflowPage(window.saved,window.runs)});
  assert.equal(await page.locator('[data-workflow-enable="saved-1"]').count(),1,'disabled workflows expose Enable');
  assert.equal(await page.locator('[data-workflow-run="saved-1"]').isDisabled(),true,'disabled workflows cannot be run');
  await page.locator('[data-workflow-enable="saved-1"]').click();
  await page.waitForFunction(()=>window.saved.find(item=>item.id==='saved-1')?.enabled===true);
  assert.ok(await page.evaluate(()=>window.confirmations.includes('Enable this workflow? It may run when its trigger matches.')),'enabling should explain that matching triggers may run the workflow');
  assert.equal(await page.locator('[data-workflow-run="saved-1"]').isDisabled(),false,'enabled workflows can be run');
- await page.evaluate(()=>{window.workflowPageFilter='templates';window.renderWorkflowPage(window.saved,window.runs);window.failWorkflowRead=true});
+ await page.evaluate(()=>{window.failCreate=false;window.workflowPageFilter='templates';window.renderWorkflowPage(window.saved,window.runs);window.failWorkflowRead=true});
  const refreshFailureTemplate=page.locator('[data-workflow-template="2"]');
  const savedBeforeRefreshFailure=await page.evaluate(()=>window.saved.length);
  await refreshFailureTemplate.click();
  await page.waitForFunction(()=>window.notices.includes('Workflow template was added, but the list could not refresh. Use Refresh to check its current state.'));
  assert.equal(await page.evaluate(()=>window.saved.length),savedBeforeRefreshFailure+1,'a refresh failure must not hide the successful template save');
  assert.equal(await refreshFailureTemplate.isDisabled(),true,'a successful template save with failed refresh must not invite duplicate submission');
- console.log('Workflow browser checks passed: create/edit/pause/resume/enable/run/cancel/approval actions call canonical routes, communicate errors, and preserve retry and duplicate safeguards.');
+ console.log('Workflow browser checks passed: templates and edit/pause/resume/enable/run/cancel/approval actions call canonical routes, communicate errors, and preserve retry and duplicate safeguards.');
 }finally{await browser.close();}

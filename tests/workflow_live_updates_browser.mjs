@@ -12,7 +12,7 @@ try{
  const page=await browser.newPage();
  await page.setContent('<main id="moduleBody"></main>');
  await page.evaluate(loader=>{
-  window.activeModule='workflows';window.status='running';window.reads=0;window.rendered=[];window.notices=[];window.pendingResolve=null;window.deferRead=false;
+  window.activeModule='workflows';window.workflowPageFilter='all';window.status='running';window.reads=0;window.rendered=[];window.notices=[];window.pendingResolve=null;window.deferRead=false;
   window.$=id=>document.getElementById(id);window.showToast=message=>window.notices.push(message);
   window.renderWorkflowPage=(workflows,runs)=>window.rendered.push(runs.map(run=>run.status));
   window.api=async path=>{if(path!=='/workflows')throw Error('unexpected API route');window.reads++;if(window.deferRead)return new Promise(resolve=>{window.pendingResolve=()=>{window.pendingResolve=null;resolve({workflows:[],runs:[{id:'run-1',status:window.status}]})}});return {workflows:[],runs:[{id:'run-1',status:window.status}]}};

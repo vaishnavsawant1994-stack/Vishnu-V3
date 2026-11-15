@@ -709,7 +709,7 @@ def owner_product_router(runtime):
         )
 
     @router.get('/workflows')
-    def workflows(pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
+    def workflows(include_archived: bool = False, pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
         device_id = authenticate(pa_device, pa_token, 'workflow:read')
         engine = runtime['automations']
         auth = workflow_authority(device_id)
@@ -717,7 +717,7 @@ def owner_product_router(runtime):
             row for row in engine.runs(limit=100)
             if workflow_binding_matches(engine, row.get('id'), auth)
         ]
-        return {'workflows': engine.workflows(), 'runs': runs}
+        return {'workflows': engine.workflows(include_archived=include_archived), 'runs': runs}
 
     @router.post('/workflows')
     def workflow_create(body: WorkflowCreateBody, pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
@@ -753,6 +753,28 @@ def owner_product_router(runtime):
         audit('workflow.updated', device_id=device_id, workflow_id=workflow_id)
         return result
 
+    @router.delete('/workflows/{workflow_id}')
+    def workflow_archive(workflow_id: str, pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
+        device_id = authenticate(pa_device, pa_token, 'workflow:write')
+        try:
+            result = runtime['automations'].archive_workflow(workflow_id)
+        except KeyError as exc:
+            raise HTTPException(404, 'Workflow not found') from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        audit('workflow.archived', device_id=device_id, workflow_id=workflow_id)
+        return result
+
+    @router.post('/workflows/{workflow_id}/restore')
+    def workflow_restore(workflow_id: str, pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
+        device_id = authenticate(pa_device, pa_token, 'workflow:write')
+        try:
+            result = runtime['automations'].restore_workflow(workflow_id)
+        except KeyError as exc:
+            raise HTTPException(404, 'Workflow not found') from exc
+        audit('workflow.restored', device_id=device_id, workflow_id=workflow_id)
+        return result
+
     @router.post('/workflows/pause')
     def workflow_pause(body: WorkflowPauseBody, pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
         device_id = authenticate(pa_device, pa_token, 'workflow:write')
@@ -760,6 +782,8 @@ def owner_product_router(runtime):
             result = runtime['automations'].pause_workflow(body.workflow_id, body.paused)
         except KeyError as exc:
             raise HTTPException(404, 'Workflow not found') from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
         audit('workflow.paused' if body.paused else 'workflow.resumed', device_id=device_id, workflow_id=body.workflow_id)
         return result
 
@@ -770,6 +794,8 @@ def owner_product_router(runtime):
             result = runtime['automations'].enable_workflow(body.workflow_id, body.enabled)
         except KeyError as exc:
             raise HTTPException(404, 'Workflow not found') from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
         audit('workflow.enabled' if body.enabled else 'workflow.disabled', device_id=device_id, workflow_id=body.workflow_id)
         return result
 

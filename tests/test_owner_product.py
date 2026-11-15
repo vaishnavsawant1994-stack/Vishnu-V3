@@ -729,12 +729,27 @@ def test_owner_workflow_edit_pause_and_resume_are_authorized_and_persisted(tmp_p
 
     updated = client.put(f'/iphone/api/workflows/{workflow_id}', json={
         'title': 'Updated title',
-        'trigger': {'type': 'manual'},
-        'steps': [{'kind': 'prompt', 'prompt': 'Updated instruction'}],
+        'trigger': {'type': 'schedule', 'repeat': 'weekly', 'timezone': 'Asia/Kolkata', 'local_time': '09:15', 'weekday': 1, 'policy': {'max_runtime_seconds': 1200, 'max_steps': 25, 'max_retries': 5, 'max_concurrent_runs': 3, 'max_model_calls': 70, 'max_tool_calls': 30, 'approval_threshold': 'read_only'}},
+        'next_run_at': '2026-11-17T03:45:00+00:00',
+        'interval_seconds': 3600,
+        'steps': [
+            {'kind': 'prompt', 'prompt': 'Updated instruction', 'review_scope': 'linked-project-only'},
+            {'kind': 'condition', 'condition': {'path': 'project.ready', 'op': 'truthy'}},
+            {'kind': 'set', 'key': 'reviewed', 'value': True},
+            {'kind': 'emit', 'event': 'project.reviewed', 'payload': {'source': 'workflow'}},
+        ],
     })
     assert updated.status_code == 200
     assert updated.json()['title'] == 'Updated title'
+    assert updated.json()['trigger']['repeat'] == 'weekly'
+    assert updated.json()['trigger']['timezone'] == 'Asia/Kolkata'
+    assert updated.json()['policy']['max_runtime_seconds'] == 1200
+    assert updated.json()['policy']['max_steps'] == 25
+    assert updated.json()['policy']['approval_threshold'] == 'read_only'
+    assert updated.json()['next_run_at'] == '2026-11-17T03:45:00+00:00'
+    assert [step['kind'] for step in updated.json()['steps']] == ['prompt', 'condition', 'set', 'emit']
     assert updated.json()['steps'][0]['prompt'] == 'Updated instruction'
+    assert updated.json()['steps'][0]['review_scope'] == 'linked-project-only'
     assert runtime['automations'].workflow(workflow_id)['title'] == 'Updated title'
 
     paused = client.post('/iphone/api/workflows/pause', json={'workflow_id': workflow_id, 'paused': True})
@@ -771,6 +786,60 @@ def test_owner_workflow_edit_pause_and_resume_are_authorized_and_persisted(tmp_p
     assert client.post('/iphone/api/workflows/enable', json={
         'workflow_id': workflow_id, 'enabled': True,
     }).status_code == 401
+
+
+def test_owner_workflow_archive_and_restore_are_reversible_and_authorized(tmp_path):
+    client, runtime, _ = make_client(tmp_path)
+    created = client.post('/iphone/api/workflows', json={
+        'title': 'Keep my workflow',
+        'trigger': {'type': 'manual'},
+        'steps': [{'kind': 'prompt', 'prompt': 'Preserve this workflow definition.'}],
+    })
+    assert created.status_code == 200
+    workflow_id = created.json()['id']
+
+    archived = client.delete(f'/iphone/api/workflows/{workflow_id}')
+    assert archived.status_code == 200
+    assert archived.json()['archived_at']
+    assert archived.json()['enabled'] == 0
+    assert archived.json()['paused'] == 1
+    assert client.get('/iphone/api/workflows').json()['workflows'] == []
+    listed = client.get('/iphone/api/workflows?include_archived=true')
+    assert listed.status_code == 200
+    assert listed.json()['workflows'][0]['id'] == workflow_id
+    assert listed.json()['workflows'][0]['steps'][0]['prompt'] == 'Preserve this workflow definition.'
+    assert client.post(f'/iphone/api/workflows/{workflow_id}/run', json={'context': {}, 'idempotency_key': 'archive-run-blocked-0001'}).status_code == 409
+
+    restored = client.post(f'/iphone/api/workflows/{workflow_id}/restore', json={})
+    assert restored.status_code == 200
+    assert restored.json()['archived_at'] is None
+    assert restored.json()['enabled'] == 1
+    assert restored.json()['paused'] == 0
+    assert restored.json()['steps'][0]['prompt'] == 'Preserve this workflow definition.'
+    assert [item['id'] for item in client.get('/iphone/api/workflows').json()['workflows']] == [workflow_id]
+
+    client.cookies.clear()
+    assert client.delete(f'/iphone/api/workflows/{workflow_id}').status_code == 401
+    assert client.post(f'/iphone/api/workflows/{workflow_id}/restore', json={}).status_code == 401
+
+
+def test_owner_workflow_archive_refuses_active_or_recoverable_runs(tmp_path):
+    client, runtime, _ = make_client(tmp_path)
+    created = client.post('/iphone/api/workflows', json={
+        'title': 'Do not archive a running workflow',
+        'trigger': {'type': 'manual'},
+        'steps': [{'kind': 'prompt', 'prompt': 'Still running.'}],
+    })
+    workflow_id = created.json()['id']
+    with runtime['automations']._con() as con:
+        con.execute(
+            "INSERT INTO workflow_runs(id,workflow_id,status,started_at,updated_at) VALUES(?,?,?,?,?)",
+            ('run-in-progress', workflow_id, 'running', '2026-11-16T00:00:00+00:00', '2026-11-16T00:00:00+00:00'),
+        )
+    response = client.delete(f'/iphone/api/workflows/{workflow_id}')
+    assert response.status_code == 409
+    assert 'active or recoverable run' in response.json()['detail']
+    assert runtime['automations'].workflow(workflow_id)['archived_at'] is None
 
 
 def test_stage8_owner_manual_workflow_retry_reuses_one_durable_run(tmp_path):

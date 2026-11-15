@@ -47,7 +47,7 @@ class AutomationEngine:
         self._stop = threading.Event(); self._thread = None
         self._workflow_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix='personal-ai-workflow')
         self._step_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix='personal-ai-workflow-step')
-        self._run_locks: dict[str, threading.Lock] = {}; self._run_cancel_events: dict[str, threading.Event] = {}
+        self._run_locks: dict[str, threading.Lock] = {}; self._run_cancel_events: dict[str, threading.Event] = {}; self._workflow_lifecycle_lock = threading.RLock()
         self._init_db()
         audit = getattr(getattr(executor, 'memory', None), 'audit', None)
         self.budgets = WorkflowBudgetManager(self.path.with_name('workflow-budgets.sqlite3'), events=events, audit=audit)
@@ -71,6 +71,9 @@ class AutomationEngine:
                 interval_seconds INTEGER,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,last_run_at TEXT)''')
             workflow_cols={r['name'] for r in con.execute('PRAGMA table_info(workflows)')}
             if 'policy_json' not in workflow_cols: con.execute("ALTER TABLE workflows ADD COLUMN policy_json TEXT NOT NULL DEFAULT '{}'")
+            workflow_cols={r['name'] for r in con.execute('PRAGMA table_info(workflows)')}
+            for name,definition in {'archived_at':'TEXT','archived_enabled':'INTEGER','archived_paused':'INTEGER'}.items():
+                if name not in workflow_cols: con.execute(f'ALTER TABLE workflows ADD COLUMN {name} {definition}')
             con.execute('''CREATE TABLE IF NOT EXISTS workflow_runs(
                 id TEXT PRIMARY KEY,workflow_id TEXT NOT NULL,status TEXT NOT NULL,trigger_json TEXT,context_json TEXT,
                 current_step INTEGER NOT NULL DEFAULT 0,completed_steps_json TEXT NOT NULL DEFAULT '[]',result_json TEXT,
@@ -204,8 +207,9 @@ class AutomationEngine:
                 return candidate.astimezone(timezone.utc).isoformat()
         return None
 
-    def workflows(self):
-        with self._con() as con: rows=[dict(r) for r in con.execute('SELECT * FROM workflows ORDER BY created_at DESC')]
+    def workflows(self,*,include_archived=False):
+        query='SELECT * FROM workflows' + ('' if include_archived else ' WHERE archived_at IS NULL') + ' ORDER BY created_at DESC'
+        with self._con() as con: rows=[dict(r) for r in con.execute(query)]
         for r in rows: r['trigger']=json.loads(r.pop('trigger_json') or '{}'); r['steps']=json.loads(r.pop('steps_json') or '[]'); r['policy']=normalize_policy(json.loads(r.pop('policy_json') or '{}'))
         return rows
     def workflow(self,workflow_id):
@@ -213,14 +217,41 @@ class AutomationEngine:
         if not row: raise KeyError('workflow not found')
         d=dict(row); d['trigger']=json.loads(d.pop('trigger_json') or '{}'); d['steps']=json.loads(d.pop('steps_json') or '[]'); d['policy']=normalize_policy(json.loads(d.pop('policy_json') or '{}')); return d
     def pause_workflow(self,workflow_id,paused=True):
+        if self.workflow(workflow_id).get('archived_at'): raise RuntimeError('workflow is archived; restore it before changing its state')
         with self._con() as con: cur=con.execute('UPDATE workflows SET paused=?,updated_at=? WHERE id=?',(int(paused),now(),workflow_id))
         if cur.rowcount!=1: raise KeyError('workflow not found')
         self._emit('workflow.paused' if paused else 'workflow.resumed',workflow_id=workflow_id); return {'workflow_id':workflow_id,'paused':bool(paused)}
+    def archive_workflow(self,workflow_id):
+        with self._workflow_lifecycle_lock:
+            with self._con() as con:
+                row=con.execute('SELECT archived_at FROM workflows WHERE id=?',(workflow_id,)).fetchone()
+                if not row: raise KeyError('workflow not found')
+                if row['archived_at']: return self.workflow(workflow_id)
+                active=con.execute("SELECT id,status FROM workflow_runs WHERE workflow_id=? AND status NOT IN ('completed','failed','cancelled','interrupted','budget_exceeded') LIMIT 1",(workflow_id,)).fetchone()
+                if active: raise RuntimeError('workflow has an active or recoverable run; finish or cancel it before archiving')
+                stamp=now()
+                cur=con.execute('UPDATE workflows SET archived_at=?,archived_enabled=enabled,archived_paused=paused,enabled=0,paused=1,updated_at=? WHERE id=? AND archived_at IS NULL',(stamp,stamp,workflow_id))
+                if cur.rowcount!=1: raise KeyError('workflow not found')
+        self._emit('workflow.archived',workflow_id=workflow_id)
+        return self.workflow(workflow_id)
+
+    def restore_workflow(self,workflow_id):
+        with self._workflow_lifecycle_lock:
+            with self._con() as con:
+                cur=con.execute('UPDATE workflows SET enabled=COALESCE(archived_enabled,0),paused=COALESCE(archived_paused,1),archived_at=NULL,archived_enabled=NULL,archived_paused=NULL,updated_at=? WHERE id=? AND archived_at IS NOT NULL',(now(),workflow_id))
+                if cur.rowcount!=1:
+                    exists=con.execute('SELECT 1 FROM workflows WHERE id=?',(workflow_id,)).fetchone()
+                    if not exists: raise KeyError('workflow not found')
+                    return self.workflow(workflow_id)
+        self._emit('workflow.restored',workflow_id=workflow_id)
+        return self.workflow(workflow_id)
+
     def update_workflow(self,workflow_id,*,title,trigger,steps,next_run_at=None,interval_seconds=None):
         title=str(title or '').strip()
         if not title or len(title)>200: raise ValueError('workflow title must be between 1 and 200 characters')
         trigger=dict(trigger or {}); embedded_policy=trigger.pop('policy',None)
         current=self.workflow(workflow_id)
+        if current.get('archived_at'): raise ValueError('workflow is archived; restore it before editing')
         policy=normalize_policy(embedded_policy) if embedded_policy is not None else current['policy']
         if policy['approval_threshold'] not in {'read_only','consequential'}:
             raise ValueError('workflow approval threshold may only be read_only or consequential')
@@ -238,6 +269,7 @@ class AutomationEngine:
         self._emit('workflow.updated',workflow_id=workflow_id,title=title)
         return self.workflow(workflow_id)
     def enable_workflow(self,workflow_id,enabled=True):
+        if self.workflow(workflow_id).get('archived_at'): raise RuntimeError('workflow is archived; restore it before changing its state')
         with self._con() as con: cur=con.execute('UPDATE workflows SET enabled=?,updated_at=? WHERE id=?',(int(enabled),now(),workflow_id))
         if cur.rowcount!=1: raise KeyError('workflow not found')
         return {'workflow_id':workflow_id,'enabled':bool(enabled)}
@@ -258,24 +290,26 @@ class AutomationEngine:
         if name: self.trigger(name,dict(event.get('payload') or {}))
 
     def run_workflow(self,workflow_id,*,trigger_payload=None,context=None,background=False,owner_id=None,device_id=None,session_id=None,reauthenticated_at=None,idempotency_key=None):
-        wf=self.workflow(workflow_id)
-        if not wf['enabled']: raise RuntimeError('workflow is disabled')
-        if wf['paused']: raise RuntimeError('workflow is paused')
-        run_context={**(self.context_provider() or {}),**(context or {})}; key=idempotency_key or run_context.pop('idempotency_key',None)
-        if key:
-            key=str(key)[:160]
-            with self._con() as con: existing=con.execute('SELECT id FROM workflow_runs WHERE workflow_id=? AND idempotency_key=?',(workflow_id,key)).fetchone()
-            if existing: return existing['id']
-        run_id=str(uuid.uuid4()); stamp=now()
-        try: self.budgets.reserve_run(run_id,workflow_id,wf['policy'])
-        except WorkflowBudgetError: self._emit('workflow.budget_exceeded',workflow_id=workflow_id,run_id=run_id,reason='Concurrent run limit reached'); raise
-        try:
-            with self._con() as con: con.execute('''INSERT INTO workflow_runs(id,workflow_id,status,trigger_json,context_json,current_step,completed_steps_json,result_json,error,pending_approval_id,started_at,updated_at,completed_at,owner_id,device_id,session_id,reauthenticated_at,idempotency_key) VALUES(?,?, 'queued', ?, ?, 0, '[]', NULL, NULL, NULL, ?, ?, NULL, ?, ?, ?, ?, ?)''',(run_id,workflow_id,json.dumps(trigger_payload or {}),json.dumps(run_context,default=str),stamp,stamp,owner_id,device_id,session_id,reauthenticated_at,key))
-        except sqlite3.IntegrityError:
-            self.budgets.release(run_id,reason='duplicate idempotent run request')
-            with self._con() as con: existing=con.execute('SELECT id FROM workflow_runs WHERE workflow_id=? AND idempotency_key=?',(workflow_id,key)).fetchone()
-            if existing: return existing['id']
-            raise
+        with self._workflow_lifecycle_lock:
+            wf=self.workflow(workflow_id)
+            if wf.get('archived_at'): raise RuntimeError('workflow is archived')
+            if not wf['enabled']: raise RuntimeError('workflow is disabled')
+            if wf['paused']: raise RuntimeError('workflow is paused')
+            run_context={**(self.context_provider() or {}),**(context or {})}; key=idempotency_key or run_context.pop('idempotency_key',None)
+            if key:
+                key=str(key)[:160]
+                with self._con() as con: existing=con.execute('SELECT id FROM workflow_runs WHERE workflow_id=? AND idempotency_key=?',(workflow_id,key)).fetchone()
+                if existing: return existing['id']
+            run_id=str(uuid.uuid4()); stamp=now()
+            try: self.budgets.reserve_run(run_id,workflow_id,wf['policy'])
+            except WorkflowBudgetError: self._emit('workflow.budget_exceeded',workflow_id=workflow_id,run_id=run_id,reason='Concurrent run limit reached'); raise
+            try:
+                with self._con() as con: con.execute('''INSERT INTO workflow_runs(id,workflow_id,status,trigger_json,context_json,current_step,completed_steps_json,result_json,error,pending_approval_id,started_at,updated_at,completed_at,owner_id,device_id,session_id,reauthenticated_at,idempotency_key) VALUES(?,?, 'queued', ?, ?, 0, '[]', NULL, NULL, NULL, ?, ?, NULL, ?, ?, ?, ?, ?)''',(run_id,workflow_id,json.dumps(trigger_payload or {}),json.dumps(run_context,default=str),stamp,stamp,owner_id,device_id,session_id,reauthenticated_at,key))
+            except sqlite3.IntegrityError:
+                self.budgets.release(run_id,reason='duplicate idempotent run request')
+                with self._con() as con: existing=con.execute('SELECT id FROM workflow_runs WHERE workflow_id=? AND idempotency_key=?',(workflow_id,key)).fetchone()
+                if existing: return existing['id']
+                raise
         if background: self._workflow_pool.submit(self._continue_run,run_id)
         else: self._continue_run(run_id)
         return run_id
@@ -548,10 +582,11 @@ class AutomationEngine:
                 for row in due: self._run_one(row)
             self._run_due_workflows()
     def _run_due_workflows(self):
-        with self._con() as con: rows=con.execute('SELECT * FROM workflows WHERE enabled=1 AND paused=0 AND next_run_at IS NOT NULL AND next_run_at<=? ORDER BY next_run_at',(now(),)).fetchall()
+        with self._con() as con: rows=con.execute('SELECT * FROM workflows WHERE archived_at IS NULL AND enabled=1 AND paused=0 AND next_run_at IS NOT NULL AND next_run_at<=? ORDER BY next_run_at',(now(),)).fetchall()
         for row in rows:
             try: self.run_workflow(row['id'],trigger_payload={'type':'schedule'},background=True)
             except WorkflowBudgetError as exc: self._emit('workflow.skipped',workflow_id=row['id'],reason=exc.user_message)
+            except RuntimeError as exc: self._emit('workflow.skipped',workflow_id=row['id'],reason=str(exc))
             if row['interval_seconds']:
                 nxt=datetime.fromtimestamp(now_ts()+int(row['interval_seconds']),timezone.utc).isoformat()
                 with self._con() as con: con.execute('UPDATE workflows SET next_run_at=?,updated_at=? WHERE id=?',(nxt,now(),row['id']))
