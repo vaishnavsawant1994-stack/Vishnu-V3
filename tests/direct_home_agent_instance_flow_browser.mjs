@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+
+const require=createRequire(import.meta.url);
+const {chromium}=require('playwright');
+const base=(process.env.PWA_PREVIEW_URL||'http://127.0.0.1:8771').replace(/\/$/,'');
+const browser=await chromium.launch({headless:true});
+try{
+  const page=await browser.newPage({viewport:{width:1440,height:1000}});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(base+'/web/',{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
+  await page.waitForFunction(()=>document.querySelector('#devicePill')?.textContent==='Trusted device');
+  const projectName='Agent instance '+Date.now();
+  const project=await page.evaluate(async name=>{
+    const response=await fetch('/iphone/api/projects',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({name,goal:'Verify an idle Agent instance stays bound to one Project.'})});
+    const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Project setup failed (${response.status})`);return data.project;
+  },projectName);
+  assert.ok(project?.id);
+  await page.evaluate(()=>window.openModule('labs-directory'));
+  const catalogResponsePromise=page.waitForResponse(response=>response.request().method()==='GET'&&new URL(response.url()).pathname.endsWith('/api/agents'));
+  await page.getByRole('button',{name:'Open Agents'}).click();
+  await page.waitForURL(/\/web\/agents\.html$/);
+  const catalogResponse=await catalogResponsePromise;
+  const catalog=await catalogResponse.json();
+  const template=(catalog.agents||[]).find(agent=>agent.preferred_version?.id);
+  assert.ok(template,'the authenticated catalog should provide a versioned Agent template');
+  const card=page.locator(`.aw-agent-card[data-agent-id="${template.id}"]`);
+  await card.waitFor();
+  await card.focus();
+  await page.keyboard.press('Enter');
+  await page.locator('[data-detail-tab="instances"]').click();
+  await page.getByRole('heading',{name:'Runtime instances'}).waitFor();
+  await page.locator('#createInstanceInline').click();
+  const dialog=page.locator('#instanceDialog');
+  await dialog.getByRole('heading',{name:`Create ${template.name} Instance`}).waitFor();
+  await dialog.locator('select[name="project_id"]').selectOption(project.id);
+  const instancePromise=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.includes(`/api/agents/${template.id}/instances`));
+  await dialog.getByRole('button',{name:'Create Instance'}).click();
+  const response=await instancePromise;
+  const instance=await response.json();
+  assert.equal(response.status(),201,`idle Agent instance should be created: ${JSON.stringify(instance)}`);
+  assert.equal(instance.project_id,project.id,'the Agent must be permanently scoped to the selected canonical Project');
+  assert.equal(instance.state,'idle','creating an instance must not start work');
+  await page.locator('#detailBody .aw-table tbody tr').filter({hasText:projectName}).waitFor();
+  await page.locator('#detailBody .aw-table tbody tr').getByText('idle',{exact:true}).waitFor();
+  assert.deepEqual(errors,[],'Agent instance creation should not raise browser errors');
+  console.log('Direct Home Agent instance flow passed: the real UI creates an idle worker bound to the selected Project without starting work.');
+}finally{await browser.close();}
