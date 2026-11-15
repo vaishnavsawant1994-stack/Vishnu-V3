@@ -41,6 +41,27 @@ def test_web_alias_serves_existing_pwa_and_rewrites_visible_paths_and_length():
     assert b'etag' not in headers
 
 
+def test_web_alias_rewrites_streamed_response_across_multiple_body_chunks():
+    async def app(scope, receive, send):
+        await send({'type': 'http.response.start', 'status': 200, 'headers': [
+            (b'content-type', b'application/javascript; charset=utf-8'),
+            (b'content-length', b'31'), (b'etag', b'old'),
+        ]})
+        await send({'type': 'http.response.body', 'body': b"const first='/iphone", 'more_body': True})
+        await send({'type': 'http.response.body', 'body': b"/asset.js';", 'more_body': False})
+
+    messages = run_asgi(CanonicalWebPathMiddleware(app), {
+        'type': 'http', 'method': 'GET', 'path': '/web/campaign-demo.js',
+        'raw_path': b'/web/campaign-demo.js', 'query_string': b'', 'headers': [],
+    })
+
+    assert len(messages) == 2
+    assert messages[-1]['body'] == b"const first='/web/asset.js';"
+    headers = dict(messages[0]['headers'])
+    assert headers[b'content-length'] == str(len(messages[-1]['body'])).encode()
+    assert b'etag' not in headers
+
+
 def test_web_alias_receives_connector_controls_after_path_normalization():
     async def app(scope, receive, send):
         await send({'type': 'http.response.start', 'status': 200, 'headers': [

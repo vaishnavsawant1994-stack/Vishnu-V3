@@ -81,10 +81,11 @@ class CanonicalWebPathMiddleware:
                 return
 
             if message_type == 'http.response.body' and response_start is not None:
-                rewrite = response_start.pop('_canonical_web_rewrite', False)
+                rewrite = response_start.get('_canonical_web_rewrite', False)
                 response_body.extend(message.get('body', b''))
                 if message.get('more_body', False):
                     return
+                response_start.pop('_canonical_web_rewrite', None)
                 body = bytes(response_body)
                 if rewrite:
                     body = body.replace(b'/iphone', b'/web')
