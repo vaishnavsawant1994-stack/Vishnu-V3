@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const ui = await readFile(new URL('../pwa/workspaces-ui.js', import.meta.url), 'utf8');
 const css = await readFile(new URL('../pwa/workspaces-ui.css', import.meta.url), 'utf8');
+const screenshotDir=process.env.WORKSPACES_SCREENSHOT_DIR||fileURLToPath(new URL('../artifacts/',import.meta.url));
+await mkdir(screenshotDir,{recursive:true});
 const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body><div id="moduleTitle"></div><div id="moduleText"></div><div id="moduleBody"></div><script>window.openModule=async()=>{};window.vishnuHistoryBridge={navigate:async name=>{window.__workspaceNavigation=name}};window.vishnuChatBridge={showToast:()=>{},api:async(path,options={})=>{const response=await fetch('/iphone/api'+path,{method:options.method||'GET',headers:{'Content-Type':'application/json'},body:options.body});const data=await response.json();if(!response.ok)throw new Error(data.detail||'request failed');return data}};</script><script>${ui}</script></body></html>`;
 let workspace = null, views = [], nextId = 1, opened = 0;
 const project = { id:'project-1', name:'Canonical Project', description:'Linked fixture', files:[{id:'file-1',title:'Project brief',kind:'document'}], tasks:[] };
@@ -52,8 +55,8 @@ try {
     await page.locator('[data-workspace-overview]').first().click();await page.getByRole('heading',{name:'Renamed Workspace'}).first().waitFor();await page.locator('[data-workspace-unlink-project="project-1"]').click();await page.getByText('No Projects are linked yet. Link an existing canonical Project; no copy will be made.').waitFor();
     await page.locator('[data-workspace-studio]').first().click();await page.locator('[data-studio-canvas]').waitFor();await page.locator('[data-studio-add]').click();await page.locator('[data-studio-save]').click();await page.getByText(/Studio layout saved/).waitFor({timeout:1000}).catch(()=>{});
     assert.equal(views.length,1);assert.equal(views[0].layout.panels[0].resource_id,workspace.id);
-    if(viewport.isMobile){const geometry=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(geometry.scroll<=geometry.width+2,JSON.stringify(geometry));await page.screenshot({path:fileURLToPath(new URL('../artifacts/workspaces-mobile.png',import.meta.url)),fullPage:true});}
-    else await page.screenshot({path:fileURLToPath(new URL('../artifacts/workspaces-desktop.png',import.meta.url)),fullPage:true});
+    if(viewport.isMobile){const geometry=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(geometry.scroll<=geometry.width+2,JSON.stringify(geometry));await page.screenshot({path:join(screenshotDir,'workspaces-mobile.png'),fullPage:true});}
+    else await page.screenshot({path:join(screenshotDir,'workspaces-desktop.png'),fullPage:true});
     assert.equal(opened,1);assert.deepEqual(errors,[],errors.join(' | '));await page.close();
   }
 } finally { await browser.close(); await new Promise(resolve=>server.close(resolve)); }

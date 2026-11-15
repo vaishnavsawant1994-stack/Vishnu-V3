@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+
+const screenshotDir=process.env.TODAY_COMMAND_SCREENSHOT_DIR||fileURLToPath(new URL('../artifacts/',import.meta.url));
+await mkdir(screenshotDir,{recursive:true});
 
 const html = await readFile(new URL('../pwa/index.html', import.meta.url), 'utf8');
 const styleStart = html.indexOf('/* Screen 25 — Today command view.');
@@ -54,12 +58,12 @@ try {
       assert.ok(mobileText.indexOf('Needs Your Attention') < mobileText.indexOf('Today Summary'), 'Mobile-first priority items precede the desktop summary rail');
       const geometry = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
       assert.ok(geometry.scroll <= geometry.width + 2, JSON.stringify(geometry));
-      await page.screenshot({ path: fileURLToPath(new URL('../artifacts/today-command-mobile.png', import.meta.url)), fullPage: true });
+      await page.screenshot({ path: join(screenshotDir,'today-command-mobile.png'), fullPage: true });
       await page.getByRole('button', { name: /Spaces/ }).click();
       assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), ['module', 'labs']);
     } else {
       await page.locator('.today-board-nav').waitFor();
-      await page.screenshot({ path: fileURLToPath(new URL('../artifacts/today-command-desktop.png', import.meta.url)), fullPage: true });
+      await page.screenshot({ path: join(screenshotDir,'today-command-desktop.png'), fullPage: true });
       await page.locator('.today-board-nav [data-today-nav="Workspaces"]').click();
       assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), ['module', 'labs']);
     }

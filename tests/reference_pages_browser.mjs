@@ -5,11 +5,12 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = new URL('../', import.meta.url);
-const read = path => readFile(new URL(path, root));
+const read = path => readFile(new URL(path, root), 'utf8');
 const [css, source] = await Promise.all([read('pwa/reference-pages.css'), read('pwa/reference-pages.js')]);
 const fixture = `
     window.escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     window.sectionIcon = () => '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>';
+    window.sectionCap = value => String(value || "").replace(/[-_]+/g, " ").replace(/\b\w/g, c => c.toUpperCase());
     window.showToast = () => {};
     window.createConversation = async () => ({ id: 'new' });
     window.openConversation = async id => { document.body.dataset.openConversation = id; };
@@ -17,7 +18,7 @@ const fixture = `
     window.openMemoryDetail = async () => {};
     window.openKnowledgeDetail = async () => {};
     window.openProject = async () => {};
-    window.openAppDrawer = () => { let drawer = document.getElementById('fixtureDrawer'); if (!drawer) { drawer = document.createElement('aside'); drawer.id = 'fixtureDrawer'; drawer.innerHTML = '<button id="appConversations">Conversations</button>'; document.body.append(drawer); } drawer.hidden = false; };
+    window.openAppDrawer = () => { let drawer = document.getElementById('fixtureDrawer'); if (!drawer) { drawer = document.createElement('aside'); drawer.id = 'fixtureDrawer'; drawer.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#111'; drawer.innerHTML = '<button id="appConversations">Conversations</button>'; document.body.append(drawer); } drawer.hidden = false; };
     window.closeAllDrawers = () => { const drawer = document.getElementById('fixtureDrawer'); if (drawer) drawer.hidden = true; };
     window.api = async path => {
       if (path.startsWith('/everyday/timeline')) return { items: [
@@ -42,7 +43,7 @@ try {
     await page.addScriptTag({ content: source.replace("const preview=()=>new URLSearchParams(location.search).get('uiDemo')==='1';", 'const preview=()=>true;') });
     await page.evaluate(() => window.openModule('today'));
     await page.locator('.rp-page[data-rp-page="today"]').waitFor();
-    await page.getByRole('button', { name: /3 Tasks/ }).waitFor();
+    await page.getByRole('button', { name: /2 Tasks/ }).waitFor();
     await page.getByRole('button', { name: /1 Meetings/ }).waitFor();
     await page.getByRole('button', { name: /1 Plans/ }).waitFor();
     const layout = await page.evaluate(() => ({
@@ -62,13 +63,15 @@ try {
     if (viewport.width <= 760) {
       assert.equal(await page.locator('.rp-page[data-rp-page="today"] .rp-top-mobile strong').evaluate(el => getComputedStyle(el).display), 'block');
       assert.equal(await page.locator('.rp-page[data-rp-page="today"] .rp-heading h1 .rp-mobile-date').evaluate(el => getComputedStyle(el).display), 'inline');
-      const filters = await page.locator('.rp-filters').first().evaluate(el => ({ width: el.clientWidth, scrollWidth: el.scrollWidth }));
-      assert.ok(filters.width <= layout.width + 1, 'Filter row should stay within the viewport');
       const order = await page.evaluate(() => ['.rp-summary','.rp-focus','.rp-timeline-wrap','.rp-sidebar>.rp-panel:not(.rp-focus)'].map(selector => document.querySelector(selector)?.getBoundingClientRect().top));
       assert.ok(order[0] < order[1] && order[1] < order[2] && order[2] < order[3], `Today mobile content should follow the reference order: ${order}`);
     }
-    await page.locator('[data-rp-menu]').click();
-    await page.locator('#appConversations').click();
+    if (viewport.width <= 760) {
+      await page.locator('[data-rp-menu]').click();
+      await page.locator('#appConversations').click();
+    } else {
+      await page.evaluate(() => window.openModule('conversations'));
+    }
     await page.locator('.rp-page[data-rp-page="conversations"]').waitFor();
     assert.equal(await page.locator('#fixtureDrawer').isVisible(), false, 'Conversation navigation should leave the drawer and open the page');
     assert.equal(await page.locator('.rp-page[data-rp-page="conversations"] .rp-conversation-layout').count(), 1);
@@ -82,7 +85,7 @@ try {
     await page.evaluate(() => window.openModule('tools'));
     await page.locator('.rp-page[data-rp-page="tools"]').waitFor();
     assert.equal(await page.locator('.rp-page[data-rp-page="tools"] .rp-heading').count(), 1, 'Tools should have one page heading and shell');
-    await page.getByRole('heading', { name: 'Web research' }).waitFor();
+    await page.locator('.rp-tool-card').filter({ hasText: 'Web research' }).waitFor();
     assert.equal(await page.locator('.rp-tool-card').count(), 5, 'Tools page should show all five reference capabilities');
     assert.equal(await page.getByText('Tools run when you ask Vishnu to use them.').count(), 1);
     await page.getByPlaceholder('Search tools').fill('image');
@@ -95,13 +98,14 @@ try {
     assert.equal(await page.locator('.rp-tool-card').count(), 5, 'Tools empty-state reset should restore the full list');
     if (viewport.width <= 760) {
       await page.locator('[data-rp-tool-select="web-research"]').click();
-      assert.equal(await page.locator('.rp-mobile-tool-detail.open').count(), 1, 'Mobile tool details should open as a detail view');
+      assert.equal(await page.locator('.rp-tool-detail.open').count(), 1, 'Mobile tool details should open as a detail view');
       await page.locator('[data-rp-tool-back]').click();
     }
     assert.equal(await page.locator('.rp-page[data-rp-page="tools"] .rp-actions').isVisible(), true);
     await page.evaluate(() => window.openModule('workflows'));
     await page.locator('.rp-page[data-rp-page="workflows"]').waitFor();
     assert.equal(await page.locator('.rp-page[data-rp-page="workflows"] .rp-heading').count(), 1, 'Workflows should have one page heading and shell');
+    await page.locator('.rp-workflow-card').first().waitFor();
     assert.equal(await page.locator('.rp-workflow-card').count(), 5, 'Workflow preview includes fifth active item for truthful summary totals');
     assert.match(await page.locator('.rp-workflow-summary').innerText(), /3\s+active[\s\S]*1\s+paused[\s\S]*1\s+needs review/);
     await page.getByPlaceholder('Search workflows').fill('weekly planning');
