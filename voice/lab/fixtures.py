@@ -42,10 +42,13 @@ class VoiceFixture:
         if len(set(self.languages)) != len(self.languages):
             raise ValueError("languages must be unique")
         if self.local_audio_path:
-            parsed = urlparse(self.local_audio_path)
-            if parsed.scheme or parsed.netloc:
+            raw_path = str(self.local_audio_path).strip()
+            parsed = urlparse(raw_path)
+            windows_drive_path = (len(raw_path) >= 3 and raw_path[0].isalpha()
+                                  and raw_path[1] == ":" and raw_path[2] in {"/", "\\"})
+            if (parsed.scheme and not windows_drive_path) or parsed.netloc:
                 raise ValueError("Voice Lab fixtures must reference local paths, never remote URLs")
-            if not Path(self.local_audio_path).expanduser().is_absolute():
+            if not Path(raw_path).expanduser().is_absolute():
                 raise ValueError("audio fixture paths must be absolute")
         if self.sensitive and (not self.local_audio_path or not self.consent_reference):
             raise ValueError("sensitive voice fixtures require a local path and explicit consent reference")

@@ -9,6 +9,7 @@ from PIL import Image
 import pytest
 
 from vision.screen_understanding import ScreenUnderstanding
+from _path_test_helpers import create_directory_link, remove_directory_link
 
 
 class _MSS:
@@ -65,7 +66,7 @@ def test_retention_removes_old_sanitized_evidence(tmp_path, monkeypatch):
 
 
 def test_evidence_directory_symlink_and_bad_identifier_are_rejected(tmp_path, monkeypatch):
-    _install(monkeypatch); target=tmp_path/'target'; target.mkdir(); (tmp_path/'screenshots').symlink_to(target,target_is_directory=True); screen=ScreenUnderstanding(None,tmp_path)
+    _install(monkeypatch); target=tmp_path/'target'; target.mkdir(); link=tmp_path/'screenshots'; create_directory_link(link,target); screen=ScreenUnderstanding(None,tmp_path)
     with pytest.raises(PermissionError): screen.observe_record(redactions=[])
-    (tmp_path/'screenshots').unlink()
+    remove_directory_link(link)
     with pytest.raises(ValueError): screen._secure_write(b'x','bad/path')

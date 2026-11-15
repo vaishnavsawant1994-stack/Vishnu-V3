@@ -49,18 +49,22 @@ def validate_qualification_environment(*, environ=None, mount_points=None, requi
     if missing:
         raise QualificationPreflightError('Missing required qualification variables: ' + ', '.join(sorted(set(missing))))
 
-    data_dir = Path(env['PERSONAL_AI_DATA_DIR']).expanduser().resolve()
-    durable_root = Path(env['PERSONAL_AI_DURABLE_ROOT']).expanduser().resolve()
-    if data_dir != Path('/data'):
+    data_dir_value = str(env['PERSONAL_AI_DATA_DIR']).strip()
+    durable_root_value = str(env['PERSONAL_AI_DURABLE_ROOT']).strip()
+    if data_dir_value != '/data':
         raise QualificationPreflightError('Qualification service requires PERSONAL_AI_DATA_DIR=/data')
-    if durable_root != Path('/data'):
+    if durable_root_value != '/data':
         raise QualificationPreflightError('Qualification service requires PERSONAL_AI_DURABLE_ROOT=/data')
+    data_dir = Path('/data')
 
     callback = _callback(env['OAUTH_REDIRECT_URI'])
     if env.get('PERSONAL_AI_IPHONE_ALLOW_INSECURE', '').strip().lower() in {'1', 'true', 'yes', 'on'}:
         raise QualificationPreflightError('Insecure iPhone/PWA mode must remain disabled for connector qualification')
 
-    settings = SimpleNamespace(data_dir=data_dir, hosted_runtime=True, cloud_runtime_enabled=False)
+    # The required value is a Linux container mount. Preserve its POSIX spelling
+    # for injected validators when preflight tests run on Windows.
+    settings = SimpleNamespace(data_dir='/data' if os.name == 'nt' else data_dir,
+                               hosted_runtime=True, cloud_runtime_enabled=False)
     validator = storage_validator or validate_runtime_storage
     try:
         storage = validator(settings, environ=env, mount_points=mount_points)

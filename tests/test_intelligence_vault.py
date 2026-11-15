@@ -6,6 +6,7 @@ import pytest
 
 from models.intelligence_restore import RestoreArtifact, RestoreArtifactKind
 from models.intelligence_vault import FilesystemIntelligenceVault
+from _path_test_helpers import create_directory_link
 
 
 def _artifact(path, *, artifact_id: str = "recovery-1", private: bool = True) -> RestoreArtifact:
@@ -50,6 +51,27 @@ def test_owner_identifier_is_not_used_as_directory_name(tmp_path):
     assert all("private-owner-email@example.test" not in path for path in paths)
 
 
+def test_vault_keeps_existing_full_digest_records_readable(tmp_path):
+    source = tmp_path / "source.vdr"
+    source.write_bytes(b"encrypted")
+    vault = FilesystemIntelligenceVault(tmp_path / "vault")
+    record = vault.put("owner-1", _artifact(source), source)
+    current_path = vault._record_path("owner-1", "recovery-1")
+    legacy_path = (
+        vault.owners
+        / sha256(b"vishnu-owner:owner-1").hexdigest()
+        / "records"
+        / (sha256(b"artifact:recovery-1").hexdigest() + ".json")
+    )
+    legacy_path.parent.mkdir(parents=True, exist_ok=True)
+    current_path.replace(legacy_path)
+
+    assert vault.verify("owner-1", "recovery-1") == record
+    assert vault.put("owner-1", _artifact(source), source) == record
+    assert legacy_path.exists()
+    assert not current_path.exists()
+
+
 def test_different_owner_cannot_resolve_private_record(tmp_path):
     source = tmp_path / "source.vdr"
     source.write_bytes(b"encrypted")
@@ -69,6 +91,19 @@ def test_vault_rejects_source_digest_mismatch(tmp_path):
 
     with pytest.raises(RuntimeError, match="digest"):
         vault.put("owner-1", artifact, source)
+
+
+def test_vault_rejects_source_inside_symlink_or_junction(tmp_path):
+    target = tmp_path / "actual-source"
+    target.mkdir()
+    source = target / "source.vdr"
+    source.write_bytes(b"encrypted")
+    linked = tmp_path / "linked-source"
+    create_directory_link(linked, target)
+    vault = FilesystemIntelligenceVault(tmp_path / "vault")
+
+    with pytest.raises(ValueError, match="symlink or junction"):
+        vault.put("owner-1", _artifact(source), linked / source.name)
 
 
 def test_artifact_id_is_immutable_for_owner(tmp_path):

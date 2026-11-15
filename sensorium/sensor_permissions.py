@@ -4,7 +4,7 @@ import time
 import uuid
 from pathlib import Path
 
-from core.sqlite import Migration, connect_sqlite, run_migrations
+from core.sqlite import Migration, connect_sqlite, run_migrations, sqlite_connection
 
 
 class SensorPermissionStore:
@@ -41,7 +41,7 @@ class SensorPermissionStore:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.events = events
-        with self._con() as con:
+        with sqlite_connection(self._con()) as con:
             run_migrations(
                 con,
                 component=self.COMPONENT,
@@ -164,7 +164,7 @@ class SensorPermissionStore:
         requested_by_device_id: str | None = None,
     ) -> None:
         requester = self._optional_device(requested_by_device_id)
-        with self._con() as con:
+        with sqlite_connection(self._con()) as con:
             con.execute(
                 """INSERT INTO sensor_permission_audit(
                     created_at,device_id,sensor,resource_id,action,mode,session_id,expires_at,reason,requested_by_device_id
@@ -176,7 +176,7 @@ class SensorPermissionStore:
             )
 
     def _row(self, device_id: str, sensor: str, resource_id: str):
-        with self._con() as con:
+        with sqlite_connection(self._con()) as con:
             exact = con.execute(
                 "SELECT * FROM sensor_permissions WHERE device_id=? AND sensor=? AND resource_id=?",
                 (device_id, sensor, resource_id),
@@ -211,7 +211,7 @@ class SensorPermissionStore:
         if mode == "session" and (expires_at is None or float(expires_at) <= time.time()):
             fallback = self.DEFAULTS[kind]
             requester = row["requested_by_device_id"]
-            with self._con() as con:
+            with sqlite_connection(self._con()) as con:
                 con.execute(
                     "UPDATE sensor_permissions SET mode=?,session_id=NULL,expires_at=NULL,requested_by_device_id=NULL,updated_at=? "
                     "WHERE device_id=? AND sensor=? AND resource_id=?",
@@ -256,7 +256,7 @@ class SensorPermissionStore:
         selected = str(mode or "").strip().lower()
         if selected not in self.PERSISTENT_MODES:
             raise ValueError("sensor policy must be never or ask; permanent allow is forbidden")
-        with self._con() as con:
+        with sqlite_connection(self._con()) as con:
             con.execute(
                 """INSERT INTO sensor_permissions(
                     device_id,sensor,resource_id,mode,session_id,expires_at,updated_at,requested_by_device_id
@@ -310,7 +310,7 @@ class SensorPermissionStore:
         if len(grant) < 8 or len(grant) > 200:
             raise ValueError("invalid sensor session ID")
         expires_at = time.time() + ttl
-        with self._con() as con:
+        with sqlite_connection(self._con()) as con:
             con.execute(
                 """INSERT INTO sensor_permissions(
                     device_id,sensor,resource_id,mode,session_id,expires_at,updated_at,requested_by_device_id
@@ -374,7 +374,7 @@ class SensorPermissionStore:
         fallback = self.DEFAULTS[kind]
         if state["mode"] == "session":
             requester = state.get("requested_by_device_id")
-            with self._con() as con:
+            with sqlite_connection(self._con()) as con:
                 con.execute(
                     "UPDATE sensor_permissions SET mode=?,session_id=NULL,expires_at=NULL,requested_by_device_id=NULL,updated_at=? "
                     "WHERE device_id=? AND sensor=? AND resource_id=?",
@@ -417,7 +417,7 @@ class SensorPermissionStore:
     def list_device(self, device_id: str, *, sensor: str | None = None) -> list[dict]:
         device = self._device(device_id)
         kind = self._sensor(sensor) if sensor is not None else None
-        with self._con() as con:
+        with sqlite_connection(self._con()) as con:
             if kind:
                 rows = con.execute(
                     "SELECT sensor,resource_id FROM sensor_permissions WHERE device_id=? AND sensor=? ORDER BY resource_id",
@@ -443,7 +443,7 @@ class SensorPermissionStore:
     def audit(self, device_id: str, *, limit: int = 200) -> list[dict]:
         device = self._device(device_id)
         bounded = max(1, min(int(limit), 1000))
-        with self._con() as con:
+        with sqlite_connection(self._con()) as con:
             rows = con.execute(
                 """SELECT created_at,sensor,resource_id,action,mode,session_id,expires_at,reason,requested_by_device_id
                    FROM sensor_permission_audit WHERE device_id=? ORDER BY id DESC LIMIT ?""",

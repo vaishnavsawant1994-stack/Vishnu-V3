@@ -12,6 +12,7 @@ from PIL import Image
 from browser.session import PersistentBrowser
 from desktop.evidence_geometry import COORDINATE_SPACE_VERSION, CoordinateSpace, GeometryContext, GeometryError, Rect, clip_rect, transform_sensitive_rectangles
 from vision.screen_understanding import EvidenceGuardError, SanitizedEvidenceGuard, ScreenUnderstanding
+from _path_test_helpers import create_directory_link
 
 
 def geometry(**overrides):
@@ -163,7 +164,7 @@ def test_evidence_retention_deletes_expired_files(tmp_path,monkeypatch):
 
 
 def test_symlink_and_path_traversal_resistance(tmp_path,monkeypatch):
-    install_fake_mss(monkeypatch); target=tmp_path/'elsewhere'; target.mkdir(); (tmp_path/'screenshots').symlink_to(target,target_is_directory=True)
+    install_fake_mss(monkeypatch); target=tmp_path/'elsewhere'; target.mkdir(); create_directory_link(tmp_path/'screenshots',target)
     with pytest.raises(PermissionError): ScreenUnderstanding(None,tmp_path).observe_record(redactions=[])
 
 

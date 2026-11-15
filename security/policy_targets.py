@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
+from core.filesystem_safety import is_reparse_point
 
 class TargetValidationError(ValueError):
     def __init__(self, reason_code: str, message: str):
@@ -161,7 +162,12 @@ def canonical_path(path: str, roots: list[str] | tuple[str, ...], *, allow_netwo
     if not raw: raise TargetValidationError('path_outside_allowed_root', 'File path is missing.')
     if path_is_mounted and not allow_mounted: raise TargetValidationError('path_outside_allowed_root', 'Mounted/removable drive access requires an explicit owner policy.')
     if _looks_windows_path(raw) or any(_looks_windows_path(str(root)) for root in roots):
-        candidate = _windows_path_checks(raw, allow_network=allow_network, path_is_reparse=path_is_reparse); allowed=[]
+        reparse = path_is_reparse
+        if os.name == 'nt' and not reparse:
+            candidate_path = Path(raw).expanduser()
+            reparse = any(is_reparse_point(parent) for parent in (candidate_path, *candidate_path.parents))
+        candidate = _windows_path_checks(raw, allow_network=allow_network, path_is_reparse=reparse)
+        allowed=[]
         for root in roots:
             normalized = _windows_path_checks(str(root), allow_network=allow_network, path_is_reparse=False)
             try:

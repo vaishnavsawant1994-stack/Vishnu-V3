@@ -10,6 +10,7 @@ import time
 import uuid
 
 from desktop.evidence_geometry import COORDINATE_SPACE_VERSION, CoordinateSpace, GeometryContext, GeometryError, Rect, transform_sensitive_rectangles
+from core.filesystem_safety import is_reparse_point
 
 
 class EvidenceGuardError(PermissionError):
@@ -52,13 +53,17 @@ class ScreenUnderstanding:
 
     def _evidence_dir(self) -> Path:
         root = self.data_dir
+        if any(is_reparse_point(parent) for parent in (root, *root.parents)):
+            raise PermissionError('evidence data root cannot be a symlink or junction')
         root.mkdir(parents=True, exist_ok=True)
-        if root.is_symlink():
-            raise PermissionError('evidence data root cannot be a symlink')
+        if is_reparse_point(root):
+            raise PermissionError('evidence data root cannot be a symlink or junction')
         directory = root / 'screenshots'
-        if directory.exists() and directory.is_symlink():
-            raise PermissionError('evidence directory cannot be a symlink')
+        if is_reparse_point(directory):
+            raise PermissionError('evidence directory cannot be a symlink or junction')
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if is_reparse_point(directory):
+            raise PermissionError('evidence directory cannot be a symlink or junction')
         if directory.resolve().parent != root.resolve():
             raise PermissionError('evidence directory escapes data root')
         try: os.chmod(directory, 0o700)
@@ -120,7 +125,7 @@ class ScreenUnderstanding:
         if not re.fullmatch(r'[A-Za-z0-9_-]{1,96}', str(evidence_id or '')):
             raise ValueError('invalid observation evidence identifier')
         directory = self._evidence_dir(); final_path = directory / f'observation-{evidence_id}.png'
-        if final_path.exists() or final_path.is_symlink():
+        if final_path.exists() or is_reparse_point(final_path):
             raise PermissionError('observation evidence destination collision')
         fd = os.open(final_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
         try:
@@ -134,7 +139,7 @@ class ScreenUnderstanding:
 
     def _prune(self, directory: Path):
         now = time.time()
-        files = sorted((p for p in directory.glob('observation-*.png') if p.is_file() and not p.is_symlink()), key=lambda p: p.stat().st_mtime, reverse=True)
+        files = sorted((p for p in directory.glob('observation-*.png') if p.is_file() and not is_reparse_point(p)), key=lambda p: p.stat().st_mtime, reverse=True)
         for index, path in enumerate(files):
             try:
                 if index >= self.max_evidence_files or now - path.stat().st_mtime > self.retention_seconds:

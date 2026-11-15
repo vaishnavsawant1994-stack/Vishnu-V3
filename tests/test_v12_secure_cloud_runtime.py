@@ -74,7 +74,7 @@ def test_event_bus_unsubscribe_stops_delivery():
     assert len(seen)==1 and seen[0]['state']=='thinking'
 
 def test_web_companion_never_embeds_privileged_secret():
-    root=Path(__file__).resolve().parents[1];text=(root/'web-companion'/'app.js').read_text()+(root/'web-companion'/'index.html').read_text()
+    root=Path(__file__).resolve().parents[1];text=(root/'web-companion'/'app.js').read_text(encoding='utf-8')+(root/'web-companion'/'index.html').read_text(encoding='utf-8')
     forbidden=['OPENAI_API_KEY','PERSONAL_AI_CLOUD_OWNER_SECRET','device-secret','APPLE_TEAM_ID','PRIVATE_KEY_B64']
     assert all(x not in text for x in forbidden)
     assert 'sessionStorage' in text

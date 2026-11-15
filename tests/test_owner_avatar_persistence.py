@@ -6,6 +6,7 @@ import json
 
 import pytest
 from PIL import Image
+from _platform_permissions import assert_private_file
 
 from onboarding.owner_avatar import read_owner_avatar, store_owner_avatar
 
@@ -23,8 +24,8 @@ def test_preset_avatar_is_durable_and_owner_bound(tmp_path):
     stored = store_owner_avatar(tmp_path, OWNER, source="preset", preset_id="forest")
     assert stored == {"saved": True, "source": "preset", "preset_id": "forest"}
     assert read_owner_avatar(tmp_path, OWNER) == ({"source": "preset", "preset_id": "forest"}, None)
-    assert (tmp_path / "owner-profile" / "avatar.json").stat().st_mode & 0o077 == 0
-    assert (tmp_path / "owner-profile").stat().st_mode & 0o077 == 0
+    assert_private_file(tmp_path / "owner-profile" / "avatar.json")
+    assert_private_file(tmp_path / "owner-profile")
     with pytest.raises(ValueError, match="another owner"):
         read_owner_avatar(tmp_path, OTHER_OWNER)
 
@@ -40,7 +41,7 @@ def test_upload_reencodes_pixels_and_is_retry_safe(tmp_path):
         assert img.format == "PNG"
         assert img.size == (24, 24)
         assert not img.info.get("exif")
-    assert (tmp_path / "owner-profile" / "avatar.png").stat().st_mode & 0o077 == 0
+    assert_private_file(tmp_path / "owner-profile" / "avatar.png")
     store_owner_avatar(tmp_path, OWNER, source="none")
     assert read_owner_avatar(tmp_path, OWNER) == ({"source": "none", "preset_id": ""}, None)
     assert not (tmp_path / "owner-profile" / "avatar.png").exists()

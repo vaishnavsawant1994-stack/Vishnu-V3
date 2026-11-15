@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from devices.local_gateway import create_local_device_app
 from devices.local_identity import ensure_local_device_identity
+from _platform_permissions import assert_private_file
 
 
 class _Registry:
@@ -44,8 +45,7 @@ def test_local_tls_identity_is_persistent_and_private(tmp_path: Path):
     assert len(first.cert_sha256) == 64
     assert first.cert_path.exists()
     assert first.key_path.exists()
-    if hasattr(first.key_path.stat(), 'st_mode'):
-        assert first.key_path.stat().st_mode & 0o077 == 0
+    assert_private_file(first.key_path)
 
 
 def test_local_gateway_exposes_only_pairing_device_health_and_websocket(tmp_path: Path):

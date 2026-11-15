@@ -15,6 +15,7 @@ from desktop.observation_policy import ObservationSafetyError, build_observation
 from desktop.operator_transactions import OperatorBinding, OperatorTransactionStore
 from security.approvals import ApprovalManager
 from vision.screen_understanding import ScreenUnderstanding
+from _path_test_helpers import create_directory_link
 
 
 BINDING = OperatorBinding('owner','device-1','session-1',11,'conversation-1','workflow-1')
@@ -143,7 +144,7 @@ def test_screenshot_redaction_occurs_before_checksum_and_persistence(tmp_path, m
 
 
 def test_symlink_evidence_directory_is_rejected(tmp_path, monkeypatch):
-    target=tmp_path/'target'; target.mkdir(); (tmp_path/'screenshots').symlink_to(target,target_is_directory=True)
+    target=tmp_path/'target'; target.mkdir(); create_directory_link(tmp_path/'screenshots',target)
     install_fake_mss(monkeypatch)
     with pytest.raises(PermissionError,match='symlink'): ScreenUnderstanding(None,tmp_path).observe_record()
 

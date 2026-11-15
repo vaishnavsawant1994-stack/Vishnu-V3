@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
 
+from core.sqlite import sqlite_connection
+
 
 @dataclass(frozen=True)
 class DatabaseQualificationResult:
@@ -81,10 +83,10 @@ class SqliteMigrationSandbox:
         with tempfile.TemporaryDirectory(prefix="vishnu-db-qualification-") as tmp:
             clone = Path(tmp) / "candidate.sqlite3"
             source_uri = f"file:{source_path.as_posix()}?mode=ro"
-            with sqlite3.connect(source_uri, uri=True, timeout=self.timeout_seconds) as source_connection:
-                with sqlite3.connect(clone, timeout=self.timeout_seconds) as clone_connection:
+            with sqlite_connection(sqlite3.connect(source_uri, uri=True, timeout=self.timeout_seconds)) as source_connection:
+                with sqlite_connection(sqlite3.connect(clone, timeout=self.timeout_seconds)) as clone_connection:
                     source_connection.backup(clone_connection)
-            with sqlite3.connect(clone, timeout=self.timeout_seconds) as connection:
+            with sqlite_connection(sqlite3.connect(clone, timeout=self.timeout_seconds)) as connection:
                 connection.execute("PRAGMA foreign_keys = ON")
                 schema_before = self._schema_hash(connection)
                 migrate(connection)

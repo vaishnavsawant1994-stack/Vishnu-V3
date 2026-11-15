@@ -10,6 +10,7 @@ import shutil
 from typing import Any, Protocol
 from uuid import uuid4
 
+from core.filesystem_safety import is_reparse_point
 from models.intelligence_restore import RestoreArtifact
 
 
@@ -38,12 +39,23 @@ def _artifact_record_name(artifact_id: str) -> str:
     value = str(artifact_id or "").strip()
     if not value or len(value) > 256:
         raise ValueError("artifact_id is required and must be at most 256 characters")
+    # A 160-bit filename digest remains collision-resistant while keeping the
+    # full record path below Windows MAX_PATH for nested local data roots.
+    return sha256(("artifact:" + value).encode("utf-8")).hexdigest()[:40] + ".json"
+
+
+def _legacy_artifact_record_name(artifact_id: str) -> str:
+    value = str(artifact_id or "").strip()
+    if not value or len(value) > 256:
+        raise ValueError("artifact_id is required and must be at most 256 characters")
     return sha256(("artifact:" + value).encode("utf-8")).hexdigest() + ".json"
 
 
 def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+    # Keep the temporary leaf short: Windows may enforce MAX_PATH even when
+    # the final record path is otherwise valid under a nested pytest/AppData root.
+    temporary = path.with_name(f".tmp-{uuid4().hex}")
     try:
         with temporary.open("w", encoding="utf-8") as handle:
             try:
@@ -143,7 +155,11 @@ class FilesystemIntelligenceVault:
         self.persistent = bool(persistent)
 
     def _record_path(self, owner_id: str, artifact_id: str) -> Path:
-        return self.owners / _owner_namespace(owner_id) / "records" / _artifact_record_name(artifact_id)
+        namespace = _owner_namespace(owner_id)
+        return self.owners / namespace[:40] / "records" / _artifact_record_name(artifact_id)
+
+    def _legacy_record_path(self, owner_id: str, artifact_id: str) -> Path:
+        return self.owners / _owner_namespace(owner_id) / "records" / _legacy_artifact_record_name(artifact_id)
 
     def _object_path(self, digest: str) -> Path:
         if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
@@ -152,8 +168,11 @@ class FilesystemIntelligenceVault:
 
     @staticmethod
     def _safe_source(path: str | Path) -> Path:
-        source = Path(path).expanduser().resolve()
-        if not source.is_file() or source.is_symlink():
+        raw_source = Path(path).expanduser()
+        if any(is_reparse_point(parent) for parent in (raw_source, *raw_source.parents)):
+            raise ValueError("vault source must not traverse a symlink or junction")
+        source = raw_source.resolve()
+        if not source.is_file():
             raise ValueError("vault source must be a real regular file")
         return source
 
@@ -175,7 +194,7 @@ class FilesystemIntelligenceVault:
             if existing_digest != digest or existing_size != size:
                 raise RuntimeError("immutable vault object was modified")
         else:
-            staging = object_path.with_name(f".{object_path.name}.{uuid4().hex}.tmp")
+            staging = object_path.with_name(f".tmp-{uuid4().hex}")
             try:
                 with source_path.open("rb") as src, staging.open("wb") as dst:
                     try:
@@ -217,6 +236,11 @@ class FilesystemIntelligenceVault:
             immutable=True,
         )
         record_path = self._record_path(owner_id, artifact.artifact_id)
+        legacy_path = self._legacy_record_path(owner_id, artifact.artifact_id)
+        if not record_path.exists() and legacy_path.exists():
+            # Keep existing vault records in place when upgrading from the
+            # original full-digest directory layout.
+            record_path = legacy_path
         if record_path.exists():
             existing = self.verify(owner_id, artifact.artifact_id)
             if existing.artifact.sha256 != canonical.sha256:
@@ -227,7 +251,11 @@ class FilesystemIntelligenceVault:
 
     def verify(self, owner_id: str, artifact_id: str) -> VaultArtifactRecord:
         record_path = self._record_path(owner_id, artifact_id)
-        if not record_path.is_file() or record_path.is_symlink():
+        if not record_path.is_file():
+            legacy_path = self._legacy_record_path(owner_id, artifact_id)
+            if legacy_path.is_file():
+                record_path = legacy_path
+        if not record_path.is_file() or is_reparse_point(record_path):
             raise FileNotFoundError(artifact_id)
         try:
             payload = json.loads(record_path.read_text(encoding="utf-8"))
@@ -266,7 +294,7 @@ class FilesystemIntelligenceVault:
             if destination.is_symlink() or not destination.is_file():
                 raise ValueError("vault materialization target must be a regular file")
         destination.parent.mkdir(parents=True, exist_ok=True)
-        temporary = destination.with_name(f".{destination.name}.{uuid4().hex}.tmp")
+        temporary = destination.with_name(f".tmp-{uuid4().hex}")
         try:
             with source.open("rb") as src, temporary.open("wb") as dst:
                 try:

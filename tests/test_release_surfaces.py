@@ -9,8 +9,8 @@ def test_android_release_surface_fails_closed_without_internal_target():
     activity = (
         ROOT
         / "android-companion/app/src/main/java/ai/personal/companion/MainActivity.kt"
-    ).read_text()
-    gradle = (ROOT / "android-companion/app/build.gradle.kts").read_text()
+    ).read_text(encoding="utf-8")
+    gradle = (ROOT / "android-companion/app/build.gradle.kts").read_text(encoding="utf-8")
     assert CLOUD_URL not in activity
     assert 'const val API_BASE = ""' in activity
     assert 'const val NATIVE_AUTH_URL = ""' in activity
@@ -21,20 +21,20 @@ def test_android_release_surface_fails_closed_without_internal_target():
 
 
 def test_android_workflow_retains_installable_apk():
-    workflow = (ROOT / ".github/workflows/android.yml").read_text()
+    workflow = (ROOT / ".github/workflows/android.yml").read_text(encoding="utf-8")
     assert "app-debug.apk" in workflow
     assert "actions/upload-artifact@v4" in workflow
     assert "SHA256SUMS.txt" in workflow
 
 
 def test_windows_and_ios_offer_internal_only_capability_surface():
-    desktop = (ROOT / "ui/main_window.py").read_text()
+    desktop = (ROOT / "ui/main_window.py").read_text(encoding="utf-8")
     ios = (
         ROOT / "ios-companion/PersonalAICompanion/PersonalAICompanionApp.swift"
-    ).read_text()
+    ).read_text(encoding="utf-8")
     ios_capabilities = (
         ROOT / "ios-companion/PersonalAICompanion/NativeCapabilities.swift"
-    ).read_text()
+    ).read_text(encoding="utf-8")
     assert CLOUD_URL in desktop
     assert "QDesktopServices.openUrl" in desktop
     assert CLOUD_URL not in ios
@@ -43,6 +43,6 @@ def test_windows_and_ios_offer_internal_only_capability_surface():
 
 
 def test_ios_ci_builds_unsigned_artifact_without_claiming_distribution():
-    workflow = (ROOT / ".github/workflows/ios.yml").read_text()
+    workflow = (ROOT / ".github/workflows/ios.yml").read_text(encoding="utf-8")
     assert "CODE_SIGNING_ALLOWED=NO" in workflow
     assert "personal-ai-iOS-unsigned-simulator" in workflow

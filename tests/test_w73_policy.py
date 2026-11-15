@@ -62,6 +62,7 @@ def test_priority_cannot_override_explicit_deny(tmp_path):
     g=PolicyGateway(tmp_path/'db.sqlite3');add(g,priority=999);add(g,priority=1,denied_operations=['read']);assert g.evaluate(op()).reason_code=='explicit_policy_deny'
 
 from security.policy_targets import TargetValidationError,application_rule_matches,canonical_path,classify_clipboard,domain_rule_matches,normalize_domain_rule,normalize_origin,redirect_allowed,validate_file_metadata
+from _path_test_helpers import create_directory_link
 
 @pytest.mark.parametrize('bad',['https://user:pass@example.com','ftp://example.com'])
 def test_url_credentials_and_scheme_blocked(bad):
@@ -91,7 +92,7 @@ def test_windows_traversal_unc_ads_reserved_and_case():
 def test_posix_symlink_and_prefix_confusion(tmp_path):
     root=tmp_path/'safe';root.mkdir();outside=tmp_path/'safe-evil';outside.mkdir()
     with pytest.raises(TargetValidationError):canonical_path(str(outside/'x'),[str(root)])
-    target=tmp_path/'target';target.mkdir();link=root/'link';link.symlink_to(target,target_is_directory=True)
+    target=tmp_path/'target';target.mkdir();link=root/'link';create_directory_link(link,target)
     with pytest.raises(TargetValidationError):canonical_path(str(link/'x'),[str(root)])
 
 def test_mime_signature_and_oversize(tmp_path):
