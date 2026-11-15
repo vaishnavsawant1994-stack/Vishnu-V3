@@ -36,8 +36,8 @@ const detail={...coding,versions:[
   {id:'coding-06',version_id:'ver-coding-12',project_id:'project-a',state:'working',current_work_order_id:'work-fix',model_provider:'anthropic',model_id:'claude'}],observations:[{id:'obs-1',kind:'verification_success',summary:'Regression suite passed.',score:1,project_id:'project-a',created_at:'2026-10-10T10:00:00Z'}],conversations:[]};
 
 async function mockApi(page){
-  await page.route('**/iphone/api/projects*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({projects})}));
-  await page.route('**/iphone/api/agents**',async r=>{const req=r.request(),path=new URL(req.url()).pathname,method=req.method();let body;
+  await page.route('**/api/projects*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({projects})}));
+  await page.route('**/api/agents**',async r=>{const req=r.request(),path=new URL(req.url()).pathname.replace(/^\/web\/api/, '/iphone/api'),method=req.method();let body;
     if(path==='/iphone/api/agents/summary')body={total_agents:templates.length,total_instances:129,active_instances:96,working_now:76,idle:33,projects_using_agents:4,running_tasks:37,success_rate:94.7};
     else if(path==='/iphone/api/agents'&&method==='GET')body={agents:templates};
     else if(path==='/iphone/api/agents/agent-coding'&&method==='GET')body=detail;
