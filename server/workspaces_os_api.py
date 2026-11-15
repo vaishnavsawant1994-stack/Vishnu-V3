@@ -6,14 +6,18 @@ authorities retain ownership of their resources. Nothing executes here.
 from __future__ import annotations
 
 import json
+import base64
+import binascii
+import os
 import uuid
+from io import BytesIO
 from datetime import datetime, timezone
 from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from core.sqlite import Migration, connect_sqlite, run_migrations
@@ -73,6 +77,11 @@ class WorkspacePatch(BaseModel):
     description: str | None = Field(default=None, max_length=2000)
     status: Literal['active', 'paused', 'archived'] | None = None
     pinned: bool | None = None
+
+
+class WorkspaceCoverBody(BaseModel):
+    media_type: Literal['image/jpeg', 'image/png', 'image/webp']
+    data_base64: str = Field(min_length=1, max_length=2_800_000)
 
 
 class WorkspaceLink(BaseModel):
@@ -180,6 +189,13 @@ class WorkspaceStore:
             )
         return self.get(ident, owner_id)
 
+    def set_cover(self, ident: str, owner_id: str, extension: str | None):
+        with self.lock, self._con() as con:
+            self._row(con, ident, owner_id)
+            con.execute('UPDATE os_workspaces SET cover=?,updated_at=? WHERE id=? AND owner_id=?',
+                        (extension or '', _now(), ident, owner_id))
+        return self.get(ident, owner_id)
+
     def link(self, ident: str, owner_id: str, kind: str, resource_id: str, remove=False):
         with self.lock, self._con() as con:
             self._row(con, ident, owner_id)
@@ -263,6 +279,13 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
+    def cover_path(workspace_id: str, extension: str):
+        try:
+            safe_id = str(uuid.UUID(workspace_id))
+        except (ValueError, AttributeError) as exc:
+            raise HTTPException(404, 'Workspace cover is unavailable') from exc
+        return store.path.parent / 'workspace-covers' / (safe_id + extension)
+
     @router.get('')
     def list_workspaces():
         identity = owner_id()
@@ -300,6 +323,69 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
     def update_workspace(workspace_id: str, body: WorkspacePatch):
         identity = owner_id()
         return {'workspace': read(lambda: store.patch(workspace_id, identity, body))}
+
+    @router.put('/{workspace_id}/cover')
+    def upload_workspace_cover(workspace_id: str, body: WorkspaceCoverBody):
+        identity = owner_id()
+        workspace = read(lambda: store.get(workspace_id, identity))
+        try:
+            image = base64.b64decode(body.data_base64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(422, 'Cover image must be valid base64 data') from exc
+        if len(image) > 2 * 1024 * 1024:
+            raise HTTPException(413, 'Workspace covers must be 2 MB or smaller')
+        signatures = {
+            'image/png': image.startswith(b'\x89PNG\r\n\x1a\n'),
+            'image/jpeg': image.startswith(b'\xff\xd8\xff'),
+            'image/webp': len(image) >= 12 and image[:4] == b'RIFF' and image[8:12] == b'WEBP',
+        }
+        if not signatures.get(body.media_type, False):
+            raise HTTPException(415, 'The selected file does not match a supported image type')
+        try:
+            from PIL import Image
+            with Image.open(BytesIO(image)) as decoded:
+                if decoded.format not in {'PNG', 'JPEG', 'WEBP'} or decoded.width < 1 or decoded.height < 1 or decoded.width * decoded.height > 16_000_000:
+                    raise HTTPException(415, 'The selected image dimensions or format are not supported')
+                decoded.verify()
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(415, 'The selected file is not a valid supported image') from exc
+        extension = {'image/png': '.png', 'image/jpeg': '.jpeg', 'image/webp': '.webp'}[body.media_type]
+        directory = store.path.parent / 'workspace-covers'
+        directory.mkdir(parents=True, exist_ok=True)
+        target = cover_path(workspace['id'], extension)
+        temporary = target.with_suffix(target.suffix + '.tmp')
+        temporary.write_bytes(image)
+        os.chmod(temporary, 0o600)
+        temporary.replace(target)
+        for suffix in ('.png', '.jpeg', '.webp'):
+            old = cover_path(workspace['id'], suffix)
+            if old != target:
+                old.unlink(missing_ok=True)
+        return {'workspace': store.set_cover(workspace_id, identity, extension)}
+
+    @router.delete('/{workspace_id}/cover')
+    def remove_workspace_cover(workspace_id: str):
+        identity = owner_id()
+        workspace = read(lambda: store.get(workspace_id, identity))
+        extension = workspace.get('cover')
+        if extension in {'.png', '.jpeg', '.webp'}:
+            cover_path(workspace['id'], extension).unlink(missing_ok=True)
+        return {'workspace': store.set_cover(workspace_id, identity, None)}
+
+    @router.get('/{workspace_id}/cover')
+    def get_workspace_cover(workspace_id: str):
+        identity = owner_id()
+        workspace = read(lambda: store.get(workspace_id, identity))
+        extension = workspace.get('cover')
+        media_type = {'.png': 'image/png', '.jpeg': 'image/jpeg', '.webp': 'image/webp'}.get(extension)
+        path = cover_path(workspace['id'], str(extension or '')) if media_type else None
+        if not media_type or path is None or not path.is_file():
+            raise HTTPException(404, 'Workspace cover is unavailable')
+        return Response(path.read_bytes(), media_type=media_type, headers={
+            'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff'
+        })
 
     @router.post('/{workspace_id}/links')
     def add_link(workspace_id: str, body: WorkspaceLink):

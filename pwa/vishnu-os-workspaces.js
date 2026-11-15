@@ -9,6 +9,17 @@
     if (!bridge()?.api) return Promise.reject(new Error('Vishnu session is not ready'));
     return bridge().api('/os/workspaces' + path, options);
   };
+  async function uploadCover(workspaceId,file){
+    if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw new Error('Choose a PNG, JPEG or WebP cover image.');
+    if(!file.size||file.size>2*1024*1024)throw new Error('Workspace covers must be between 1 byte and 2 MB.');
+    const dataUrl=await new Promise((resolve,reject)=>{
+      const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));
+      reader.onerror=()=>reject(new Error('The selected cover image could not be read.'));
+      reader.readAsDataURL(file);
+    });
+    const dataBase64=dataUrl.slice(dataUrl.indexOf(',')+1);
+    await api('/'+encodeURIComponent(workspaceId)+'/cover',{method:'PUT',body:JSON.stringify({media_type:file.type,data_base64:dataBase64})});
+  }
   const newRequestId = () => {
     if(globalThis.crypto?.randomUUID)return globalThis.crypto.randomUUID();
     const random = new Uint8Array(16);
@@ -34,7 +45,7 @@
     workspace:null, summary:null, views:[], view:null, template:'blank',
     query:'', filter:'all', draft:{name:'',description:''}, createRequestId:null, loading:false, error:'', command:false,
     commandText:'', commandFilter:'all', focusPanel:null,
-    layoutMode:'grid', createBusy:false, workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
+    layoutMode:'grid', createBusy:false, pendingCover:null, workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
   };
   const root=document.createElement('div');
   root.id='vishnuOs1620';
@@ -80,25 +91,33 @@
   function workspaceCard(ws){
     const selected=state.selected===ws.id;
     return '<article class="vos-workspace-card '+(selected?'selected':'')+'">'+
+      (ws.cover?'<img class="vos-workspace-cover" src="/iphone/api/os/workspaces/'+encodeURIComponent(ws.id)+'/cover" alt="" loading="lazy">':'')+
       '<button type="button" data-vos="select:'+esc(ws.id)+'" class="vos-card-select" aria-pressed="'+selected+'">'+
       icon(esc(ws.icon||initials(ws.name)))+badge(ws.status)+
       '<strong>'+esc(ws.name)+'</strong><span class="vos-muted">'+esc(tpl(ws.template_id)[1])+'</span>'+
       '<p>'+esc(ws.description||'Your workspace for everything you are building.')+'</p>'+metrics(ws)+
       '</button><div class="vos-card-actions">'+btn('open:'+ws.id,'Open Workspace →','vos-link')+
-      btn('pin:'+ws.id,ws.pinned?'Unpin':'Pin','vos-link')+'</div></article>';
+      btn('pin:'+ws.id,ws.pinned?'Unpin':'Pin','vos-link')+
+      btn('choose-cover:'+ws.id,'Change cover','vos-link')+
+      (ws.cover?btn('clear-cover:'+ws.id,'Remove cover','vos-link'):'')+
+      '<input type="file" data-vos-cover="workspace:'+esc(ws.id)+'" accept="image/png,image/jpeg,image/webp" hidden></div></article>';
   }
   function inspector(){
     const ws=state.workspaces.find(w=>w.id===state.selected);
     if(!ws)return '<aside class="vos-inspector">'+section('Workspace Details','<p class="vos-muted">Select a Workspace to inspect it.</p>')+'</aside>';
     return '<aside class="vos-inspector"><h2>Workspace Details</h2>'+
       '<div class="vos-detail-heading">'+icon(esc(ws.icon||initials(ws.name)))+'<div><h3>'+esc(ws.name)+'</h3>'+badge(ws.status)+'</div></div>'+
+      (ws.cover?'<img class="vos-inspector-cover" src="/iphone/api/os/workspaces/'+encodeURIComponent(ws.id)+'/cover" alt="Cover for '+esc(ws.name)+'">':'')+
       '<p class="vos-muted">'+esc(ws.description||tpl(ws.template_id)[2])+'</p>'+
       '<div class="vos-detail-rows">'+Object.entries(ws.linked_counts||{}).filter(([k,v])=>v).map(([k,v])=>
         '<div><span>'+esc(k)+'</span><strong>'+count(v)+'</strong></div>').join('')+'</div>'+
       btn('open:'+ws.id,'Open Workspace →','vos-primary vos-full')+
       '<div class="vos-divider"></div>'+
       btn('pin:'+ws.id,ws.pinned?'Unpin workspace':'Pin workspace','vos-full')+
-      btn('archive:'+ws.id,ws.status==='archived'?'Restore Workspace':'Archive Workspace','vos-full')+'</aside>';
+      btn('archive:'+ws.id,ws.status==='archived'?'Restore Workspace':'Archive Workspace','vos-full')+
+      btn('choose-cover:'+ws.id,'Change cover image','vos-full')+
+      (ws.cover?btn('clear-cover:'+ws.id,'Remove cover image','vos-full'):'')+
+      '<input type="file" data-vos-cover="selected:'+esc(ws.id)+'" accept="image/png,image/jpeg,image/webp" hidden><p data-vos-cover-status class="vos-muted"></p></aside>';
   }
   function workspacesPage(){
     const query=state.query.toLowerCase().trim();
@@ -131,6 +150,7 @@
       '<form id="vosWorkspaceForm" class="vos-create-form"><h2>2. Workspace details</h2>'+
       '<label>Workspace name *<input name="name" value="'+esc(state.draft?.name||'')+'" maxlength="120" required placeholder="My new Workspace"></label>'+
       '<label>Description (optional)<textarea name="description" maxlength="2000" placeholder="What will you build here?">'+esc(state.draft?.description||'')+'</textarea></label>'+
+      '<label>Cover image (optional)<input type="file" data-vos-cover="pending" accept="image/png,image/jpeg,image/webp"><small data-vos-cover-status>PNG, JPEG or WebP · maximum 2 MB</small></label>'+
       '<p class="vos-muted">Template: '+esc(tpl(state.template)[1])+'</p>'+
       '<button class="vos-btn vos-primary" type="submit" '+(state.createBusy?'disabled':'')+'>'+
       (state.createBusy?'Creating…':'Create Workspace →')+'</button></form></div>'+
@@ -390,6 +410,16 @@
       bridge()?.setDraft?.('Help me choose a Vishnu Workspace template and structure for: '+text);
       return;
     }
+    if(action.startsWith('choose-cover:')){
+      const workspaceId=action.slice(13),input=[...root.querySelectorAll('[data-vos-cover]')].find(item=>item.dataset.vosCover==='workspace:'+workspaceId||item.dataset.vosCover==='selected:'+workspaceId);
+      input?.click();return;
+    }
+    if(action.startsWith('clear-cover:')){
+      const workspaceId=action.slice(12);if(!workspaceId)return;
+      try{await api('/'+encodeURIComponent(workspaceId)+'/cover',{method:'DELETE'});await refresh();}
+      catch(error){state.error=error.message||'Cover image could not be removed';render();}
+      return;
+    }
     if(action==='add-panel'){
       const projects=state.summary?.projects||[];
       if(!projects.length){state.error='Link a Project to this Workspace before adding a Project panel.';render();return;}
@@ -508,7 +538,11 @@
         name:state.draft.name,description:state.draft.description,
         template_id:state.template,request_id:state.createRequestId
       })});
-      state.createRequestId=null;await refresh();await openWorkspace(created.workspace.id);
+      state.createRequestId=null;
+      let coverError='';
+      if(state.pendingCover){try{await uploadCover(created.workspace.id,state.pendingCover);}catch(error){coverError=error.message||'Cover image could not be saved';}}
+      state.pendingCover=null;await refresh();await openWorkspace(created.workspace.id);
+      if(coverError){state.error='Workspace created, but its cover could not be saved: '+coverError;render();}
     }catch(error){state.error=error.message||'Workspace could not be created';state.createBusy=false;render();}
     finally{state.createBusy=false;}
   });
@@ -527,6 +561,24 @@
       const position=event.target.selectionStart;render();
       const field=root.querySelector('[data-vos-input="command"]');field?.setSelectionRange(position,position);
     }
+  });
+  root.addEventListener('change',async event=>{
+    const input=event.target.closest('[data-vos-cover]');
+    if(!input)return;
+    const file=input.files?.[0];if(!file)return;
+    if(input.dataset.vosCover==='pending'){
+      state.pendingCover=file;
+      const status=root.querySelector('[data-vos-cover-status]');if(status)status.textContent=file.name+' selected';
+      return;
+    }
+    const workspaceId=input.dataset.vosCover.replace(/^(workspace|selected):/,'');
+    if(!workspaceId)return;
+    const status=root.querySelector('[data-vos-cover-status]');if(status)status.textContent='Saving cover…';
+    try{
+      await uploadCover(workspaceId,file);await refresh();
+      if(status)status.textContent='Cover image saved.';
+    }catch(error){state.error=error.message||'Cover image could not be saved';render();}
+    finally{input.value='';}
   });
   document.addEventListener('keydown',event=>{
     if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){

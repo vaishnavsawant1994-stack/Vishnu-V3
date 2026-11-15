@@ -1,11 +1,14 @@
 """Regression tests for the first Vishnu OS Workspace/Studio foundation."""
 from __future__ import annotations
 
+import base64
+from io import BytesIO
 from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from server import workspaces_os_api as os_api
 
@@ -139,6 +142,31 @@ def test_router_needs_trusted_active_authorized_device(monkeypatch, store):
     })
     assert created.status_code == 201, created.text
     ident = created.json()['workspace']['id']
+    image = BytesIO()
+    Image.new('RGB', (2, 2), color='navy').save(image, format='PNG')
+    cover = client.put(f'/iphone/api/os/workspaces/{ident}/cover', json={
+        'media_type': 'image/png', 'data_base64': base64.b64encode(image.getvalue()).decode('ascii')
+    })
+    assert cover.status_code == 200, cover.text
+    assert cover.json()['workspace']['cover'] == '.png'
+    cover_response = client.get(f'/iphone/api/os/workspaces/{ident}/cover')
+    assert cover_response.status_code == 200
+    assert cover_response.headers['content-type'] == 'image/png'
+    assert cover_response.content == image.getvalue()
+    assert client.put(f'/iphone/api/os/workspaces/{ident}/cover', json={
+        'media_type': 'image/png', 'data_base64': base64.b64encode(b'<svg></svg>').decode('ascii')
+    }).status_code == 415
+    too_large = base64.b64encode(b'x' * (2 * 1024 * 1024 + 1)).decode('ascii')
+    assert client.put(f'/iphone/api/os/workspaces/{ident}/cover', json={
+        'media_type': 'image/png', 'data_base64': too_large
+    }).status_code == 413
+    monkeypatch.setattr(os_api, 'current_trusted_request', lambda: None)
+    assert client.get(f'/iphone/api/os/workspaces/{ident}/cover').status_code == 401
+    monkeypatch.setattr(os_api, 'current_trusted_request', lambda: SimpleNamespace(device_id='device-1'))
+    removed = client.delete(f'/iphone/api/os/workspaces/{ident}/cover')
+    assert removed.status_code == 200
+    assert removed.json()['workspace']['cover'] == ''
+    assert client.get(f'/iphone/api/os/workspaces/{ident}/cover').status_code == 404
     assert client.get('/iphone/api/os/workspaces').json()['workspaces'][0]['id'] == ident
     assert client.get(f'/iphone/api/os/workspaces/{ident}/summary').json()['projects'] == []
     assert client.post(f'/iphone/api/os/workspaces/{ident}/links', json={

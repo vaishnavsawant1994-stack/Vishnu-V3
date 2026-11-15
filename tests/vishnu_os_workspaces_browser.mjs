@@ -50,6 +50,8 @@ try{
      const w=f.rows.find(x=>x.id===match[1]);
      if(!w)throw Error('Workspace not found '+match[1]);
      const tail=match[2];
+     if(tail==='/cover'&&method==='PUT'){w.cover=body.media_type==='image/png'?'.png':'.jpeg';return {workspace:expanded(w)};}
+     if(tail==='/cover'&&method==='DELETE'){w.cover='';return {workspace:expanded(w)};}
      if(tail==='/summary'&&method==='GET')return {workspace:expanded(w),
       projects:w.links.some(l=>l.resource_id==='project-1')?[f.project]:[]};
      if(tail==='/links'&&method==='POST'){w.links.push(body);return {workspace:expanded(w)};}
@@ -76,11 +78,15 @@ try{
   if(outputDir)await page.screenshot({path:outputDir+'/screen18-create-'+viewport.width+'.png',fullPage:false});
   await page.locator('#vosWorkspaceForm [name="name"]').fill('Vishnu Character');
   await page.locator('#vosWorkspaceForm [name="description"]').fill('Sources and revisions');
+  await page.locator('#vosWorkspaceForm [data-vos-cover="pending"]').setInputFiles({
+   name:'character.png',mimeType:'image/png',buffer:Buffer.from('test-cover-image')
+  });
   await page.locator('#vosWorkspaceForm button[type="submit"]').click();
   await page.locator('#vishnuOs1620 h1').getByText('Vishnu Character').waitFor();
   const created=await page.evaluate(()=>window.osFixture.rows[0]);
   assert.equal(created.template_id,'3d');
   assert.equal(created.description,'Sources and revisions');
+  assert.equal(created.cover,'.png');
   if(outputDir)await page.screenshot({path:outputDir+'/screen19-overview-'+viewport.width+'.png',fullPage:false});
   await page.locator('#vishnuOs1620 [data-vos="link-project"]').click();
   await page.locator('#vosLinkProjectTitle').waitFor();
@@ -90,6 +96,12 @@ try{
   await page.locator('#vishnuOs1620 [data-vos="workspace-list"]').click();
   await page.locator('#vishnuOs1620 [data-vos-input="workspace-search"]').fill('Patient CRM');
   await page.locator('#vishnuOs1620 .vos-workspace-card').getByText('Vishnu Character').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos-cover="workspace:space-1"]').setInputFiles({
+   name:'replacement.jpg',mimeType:'image/jpeg',buffer:Buffer.from('replacement-cover-image')
+  });
+  await page.waitForFunction(()=>window.osFixture.rows[0].cover==='.jpeg');
+  await page.locator('#vishnuOs1620 [data-vos="clear-cover:space-1"]').first().click();
+  await page.waitForFunction(()=>window.osFixture.rows[0].cover==='');
   await page.locator('#vishnuOs1620 [data-vos="open:space-1"]').first().click();
   await page.locator('#vishnuOs1620 [data-vos="studio"]').first().click();
   await page.locator('#vishnuOs1620').getByText('Open panels (0)').waitFor();
