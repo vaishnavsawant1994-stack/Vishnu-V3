@@ -57,7 +57,7 @@
     workspace:null, summary:null, views:[], view:null, template:'blank',
     query:'', filter:'all', draft:{name:'',description:''}, createRequestId:null, loading:false, error:'', command:false,
     commandText:'', commandFilter:'all', focusPanel:null,
-    layoutMode:'grid', createBusy:false, pendingCover:null, enabledModules:[...templateModules.blank], settingsModules:null, knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
+    layoutMode:'grid', createBusy:false, pendingCover:null, enabledModules:[...templateModules.blank], settingsModules:null, knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
   };
   const root=document.createElement('div');
   root.id='vishnuOs1620';
@@ -179,7 +179,7 @@
   function workspaceTabs(){
     const enabled=state.workspace?.enabled_modules||workspaceModules.map(([id])=>id);
     return '<div class="vos-tabs">'+[['overview','Overview'],...workspaceModules,['settings','Settings']].filter(([id])=>id==='overview'||id==='settings'||enabled.includes(id)).map(([id,label])=>
-      btn(['overview','studio','files','agents','knowledge','settings'].includes(id)?id:'external:'+id,esc(label),state.page===id?'is-active':'')).join('')+'</div>';
+      btn(['overview','studio','files','agents','knowledge','activity','settings'].includes(id)?id:'external:'+id,esc(label),state.page===id?'is-active':'')).join('')+'</div>';
   }
   function workspaceHeader(){
     const ws=state.workspace;
@@ -214,7 +214,7 @@
       section('Files & Knowledge','<p class="vos-muted">Files and Knowledge remain with their canonical authorities.</p>'+
       btn('files','Open Workspace Files')+btn('knowledge','Open Workspace Knowledge'))+
       section('Activity','<p class="vos-muted">View verified system activity in the Activity section.</p>'+
-      btn('external:activities','Open Activity'))+'</div>';
+      btn('activity','Open Workspace Activity'))+'</div>';
   }
   function filesPage(){
     const projects=state.summary?.projects||[];
@@ -226,6 +226,11 @@
     const rows=state.knowledgeDocuments.map(document=>'<article class="vos-list-row"><strong>'+esc(document.title||document.filename||'Knowledge document')+'</strong>'+badge(document.access_class||'owner')+'<span>'+esc(document.filename||document.media_type||'Canonical Knowledge')+'</span>'+btn('unlink-knowledge:'+document.id,'Unlink','vos-link')+'</article>').join('');
     return workspaceHeader()+section('Canonical Knowledge',state.knowledgeError?'<p class="vos-error" role="alert">'+esc(state.knowledgeError)+'</p>':rows||'<p class="vos-muted">No Knowledge documents are linked to this Workspace yet.</p>',btn('link-knowledge','＋ Link Knowledge','vos-primary'))+
       '<p class="vos-muted">Links reference existing Knowledge records. Content and access rules remain in the canonical Knowledge service.</p>'+btn('external:knowledge','Open Knowledge Library');
+  }
+  function activityPage(){
+    const rows=state.activityEvents.map(item=>'<article class="vos-list-row"><strong>'+esc(item.action||'Project activity')+'</strong>'+badge(item.target_type||'recorded')+'<span>'+esc(item.project_name||'Linked Project')+'</span><span>'+esc(item.detail||'')+'</span><small>'+esc(item.actor||'owner')+' · '+esc(item.created_at||'')+'</small></article>').join('');
+    return workspaceHeader()+section('Linked Project activity',state.activityError?'<p class="vos-error" role="alert">'+esc(state.activityError)+'</p>':rows||'<p class="vos-muted">No canonical activity has been recorded for this Workspace’s linked Projects yet.</p>')+
+      '<p class="vos-muted">Events come from the canonical Project activity log and are limited to Projects linked to this Workspace.</p>';
   }
   function agentsPage(){
     const rows=state.agentTeams.flatMap(team=>team.members.map(member=>({project:team.project,member})));
@@ -322,7 +327,7 @@
   function render(){
     if(root.classList.contains('vos-hidden'))return;
     const content=state.page==='workspaces'?workspacesPage():state.page==='create'?createPage():
-      state.page==='overview'?summaryPage():state.page==='files'?filesPage():state.page==='agents'?agentsPage():state.page==='knowledge'?knowledgePage():state.page==='settings'?workspaceSettingsPage():studioPage();
+      state.page==='overview'?summaryPage():state.page==='files'?filesPage():state.page==='agents'?agentsPage():state.page==='knowledge'?knowledgePage():state.page==='activity'?activityPage():state.page==='settings'?workspaceSettingsPage():studioPage();
     root.innerHTML=nav()+'<div class="vos-main">'+
       '<div class="vos-mobile-header">'+btn('menu','☰','vos-icon-btn')+'<strong>V I S H N U</strong>'+
       btn('command','⌕','vos-icon-btn')+'</div>'+
@@ -398,6 +403,11 @@
         try{const linked=await api('/'+encodeURIComponent(id)+'/knowledge');state.knowledgeDocuments=linked.documents||[];}
         catch(error){state.knowledgeDocuments=[];state.knowledgeError=error.message||'Workspace Knowledge is unavailable.';}
       }
+      state.activityError='';
+      if(page==='activity'){
+        try{const feed=await api('/'+encodeURIComponent(id)+'/activity?limit=100');state.activityEvents=feed.activities||[];}
+        catch(error){state.activityEvents=[];state.activityError=error.message||'Workspace activity is unavailable.';}
+      }
 
       if(page==='studio'){
         const loaded=await api('/'+encodeURIComponent(id)+'/studio/views');
@@ -409,13 +419,14 @@
     finally{state.loading=false;render();}
   }
   async function perform(action){
-    if(action==='reload'){if(['studio','overview','files','agents'].includes(state.page)&&state.workspace)return openWorkspace(state.workspace.id,state.page);return refresh();}
+    if(action==='reload'){if(['studio','overview','files','agents','knowledge','activity'].includes(state.page)&&state.workspace)return openWorkspace(state.workspace.id,state.page);return refresh();}
     if(action==='command'){openCommand();return;}
     if(action==='close-command'){closeCommand();return;}
     if(action==='back'||action==='workspace-list'||action==='workspaces'){state.command=false;show('workspaces');return refresh();}
     if(action==='create'){state.command=false;state.template='blank';state.enabledModules=[...templateModules.blank];state.draft={name:'',description:''};state.createRequestId=null;show('create');return;}
     if(action==='overview'||action==='studio'){return openWorkspace(state.workspace.id,action);}
     if(action==='knowledge'){return openWorkspace(state.workspace.id,'knowledge');}
+    if(action==='activity'){return openWorkspace(state.workspace.id,'activity');}
     if(action==='settings'&&state.workspace){state.settingsModules=[...(state.workspace.enabled_modules||[])];state.page='settings';render();return;}
     if(action==='files'){return openWorkspace(state.workspace.id,'files');}
     if(action==='agents'){return openWorkspace(state.workspace.id,'agents');}

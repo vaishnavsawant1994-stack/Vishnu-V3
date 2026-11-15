@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from core.sqlite import Migration, connect_sqlite, run_migrations
+from projects.store import ProjectStore
 from server import workspaces_os_api as os_api
 
 
@@ -281,3 +282,32 @@ def test_os_workspace_knowledge_links_enforce_scopes_and_reference_canonical_rec
     assert client.get(f'/iphone/api/os/workspaces/{workspace_id}/knowledge').json()['documents']==[]
     assert client.delete(f'/iphone/api/os/workspaces/{workspace_id}/links/knowledge/doc-private').status_code==200
     assert FakeKnowledge.docs['doc-owner']['content']=='canonical body'
+
+
+def test_os_workspace_activity_contains_only_canonical_events_from_linked_projects(monkeypatch, store, tmp_path):
+    class Registry:
+        def is_active(self, device_id):
+            return device_id == 'device-1'
+
+        def authorize(self, device_id, scope):
+            return device_id == 'device-1' and scope == 'ai:chat'
+
+    projects=ProjectStore(tmp_path/'projects.sqlite3')
+    linked=projects.create(name='Linked Project')
+    unrelated=projects.create(name='Unrelated Project')
+    app=FastAPI()
+    app.include_router(os_api.workspaces_os_router({'device_registry':Registry(),'project_store':projects},store))
+    client=TestClient(app)
+    monkeypatch.setattr(os_api,'current_trusted_request',lambda:SimpleNamespace(device_id='device-1'))
+    workspace=client.post('/iphone/api/os/workspaces',json={'name':'Scoped Activity'}).json()['workspace']
+    workspace_id=workspace['id']
+    assert client.post(f'/iphone/api/os/workspaces/{workspace_id}/links',json={
+        'kind':'project','resource_id':linked['id']
+    }).status_code==200
+    feed=client.get(f'/iphone/api/os/workspaces/{workspace_id}/activity?limit=20')
+    assert feed.status_code==200,feed.text
+    rows=feed.json()['activities']
+    assert rows and {row['project_id'] for row in rows}=={linked['id']}
+    assert {row['project_name'] for row in rows}=={'Linked Project'}
+    assert unrelated['id'] not in {row['project_id'] for row in rows}
+    assert client.get(f'/iphone/api/os/workspaces/{workspace_id}/activity?limit=201').status_code==422

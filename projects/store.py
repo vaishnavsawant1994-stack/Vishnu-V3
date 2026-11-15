@@ -88,6 +88,28 @@ class ProjectStore:
                 (max(1, min(int(limit), 500)),)).fetchall()
         return [dict(row) for row in rows]
 
+    def activity_feed_for_projects(self, project_ids, *, limit: int = 100):
+        """Return canonical activity only for the requested Project IDs."""
+        ids = list(dict.fromkeys(str(item or '').strip() for item in project_ids if str(item or '').strip()))
+        if not ids:
+            return []
+        bounded = max(1, min(int(limit), 500))
+        rows = []
+        # Keep each IN clause below SQLite's conservative variable limit.
+        for offset in range(0, len(ids), 500):
+            group = ids[offset:offset + 500]
+            marks = ','.join('?' for _ in group)
+            with sqlite_connection(self.con()) as con:
+                rows.extend(dict(row) for row in con.execute(
+                    f'''SELECT a.*,p.name AS project_name
+                        FROM project_activity a JOIN projects p ON p.id=a.project_id
+                        WHERE p.status!='archived' AND a.project_id IN ({marks})
+                        ORDER BY a.created_at DESC,a.id DESC LIMIT ?''',
+                    (*group, bounded),
+                ).fetchall())
+        rows.sort(key=lambda item: (str(item.get('created_at') or ''), str(item.get('id') or '')), reverse=True)
+        return rows[:bounded]
+
     def create(self, *, name, goal='', description='', target_date=None, project_type='software', success_criteria='', instructions='', context_notes='', tasks=None, milestones=None):
         project_id, stamp = str(uuid.uuid4()), _now()
         with self.lock, sqlite_connection(self.con()) as con:

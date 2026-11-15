@@ -498,7 +498,6 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
     def workspace_summary(workspace_id: str):
         identity = owner_id()
         workspace = read(lambda: store.get(workspace_id, identity))
-        ctx = current_trusted_request()
         project_store = runtime.get('project_store')
         projects = []
         if project_store:
@@ -529,6 +528,19 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
         workspace = read(lambda: store.get(workspace_id, identity))
         ctx = current_trusted_request()
         return {'documents': linked_knowledge(workspace, ctx.device_id)}
+
+    @router.get('/{workspace_id}/activity')
+    def workspace_activity(workspace_id: str, limit: int = Query(default=100, ge=1, le=200)):
+        identity = owner_id()
+        workspace = read(lambda: store.get(workspace_id, identity))
+        project_ids = [link['resource_id'] for link in workspace['links'] if link['kind'] == 'project']
+        if not project_ids:
+            return {'activities': [], 'available': True}
+        project_store = runtime.get('project_store')
+        if project_store is None or not hasattr(project_store, 'activity_feed_for_projects'):
+            raise HTTPException(503, 'Canonical Project activity service is unavailable')
+        activities = project_store.activity_feed_for_projects(project_ids, limit=limit)
+        return {'activities': activities, 'available': True}
 
     @router.get('/{workspace_id}/studio/views')
     def list_views(workspace_id: str):

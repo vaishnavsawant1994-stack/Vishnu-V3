@@ -20,7 +20,7 @@ This PR adds a real vertical slice for the supplied visual references. Reference
 | 16 Command Center | Keyboard entry, responsive modal/sheet, command filtering, Workspace search, safe navigation | NLP intent and governed command execution, persisted recents, voice |
 | 17 Workspaces Library | Owner-scoped listing, cards and uploaded covers, query across Workspace and linked canonical Project name/description/goal, pinned/status filters, select/inspect, pin/archive, file/agent counts | Full resource graph, broader resource-type search |
 | 18 Workspace Creation | Nine templates, name/description, reviewable template-based section recommendations, persisted section choices, optional validated cover upload, persistent create, idempotent request retry, contextual AI prompt | AI-generated setup recommendations; automatic modules beyond the reviewed template configuration |
-| 19 Workspace Overview | Linked real Projects and Knowledge references; read-only canonical Work and Attention; Files and Agent memberships from linked Projects; context and navigation | Canonical Workspace activity feed and broader direct resource linking |
+| 19 Workspace Overview | Linked real Projects and Knowledge references; read-only canonical Work and Attention; Files and Agent memberships from linked Projects; Activity feed scoped to linked Projects; context and navigation | Activity from other linked resource types and broader direct resource linking |
 | 20 2D Studio | Panel reference layout, add/close/reorder/focus, saved view persistence, responsive layout | Real document/code/diagram editors, dock/drag/split, 3D preview and collaboration |
 
 ## Platform truth

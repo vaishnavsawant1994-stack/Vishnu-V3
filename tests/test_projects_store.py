@@ -6,6 +6,21 @@ from projects.store import ProjectStore
 
 
 class ProjectStoreTests(unittest.TestCase):
+    def test_activity_feed_can_be_scoped_to_linked_projects(self):
+        with TemporaryDirectory() as folder:
+            store = ProjectStore(Path(folder) / 'projects.sqlite3')
+            first = store.create(name='First workspace')
+            second = store.create(name='Second workspace')
+            store.add_task(first['id'], title='Scoped task')
+
+            rows = store.activity_feed_for_projects([first['id']], limit=100)
+            self.assertTrue(rows)
+            self.assertEqual({row['project_id'] for row in rows}, {first['id']})
+            self.assertEqual({row['project_name'] for row in rows}, {'First workspace'})
+            self.assertEqual(len(store.activity_feed_for_projects([first['id']], limit=1)), 1)
+            self.assertEqual(store.activity_feed_for_projects([], limit=100), [])
+            self.assertNotIn(second['id'], {row['project_id'] for row in rows})
+
     def test_project_plan_discussion_and_file_data_persist(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'projects.sqlite3'

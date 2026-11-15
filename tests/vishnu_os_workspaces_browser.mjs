@@ -21,7 +21,9 @@ try{
    window.osFixture={
     rows:[],views:{},calls:[],
     project:{id:'project-1',name:'Patient CRM',description:'Verified Project',status:'active',task_count:3,
-     files:[{id:'file-1',title:'Implementation plan.md',kind:'text/markdown'}]},
+     files:[{id:'file-1',title:'Implementation plan.md',kind:'text/markdown'}],activity:[
+      {id:'event-1',project_id:'project-1',project_name:'Patient CRM',action:'created task',target_type:'task',detail:'Review the launch plan',actor:'owner',created_at:'2026-11-15T10:00:00Z'},
+      {id:'event-unrelated',project_id:'project-2',project_name:'Private Project',action:'unrelated event',target_type:'task',detail:'Must not appear',actor:'owner',created_at:'2026-11-15T11:00:00Z'}]},
     knowledge:[{id:'knowledge-1',title:'Architecture Notes',filename:'architecture.md',media_type:'text/markdown',access_class:'owner'}]
    };
    window.openProject=(id,section)=>{window.osFixture.openedProject={id,section};};
@@ -52,10 +54,12 @@ try{
      const w=f.rows.find(x=>x.id===match[1]);
      if(!w)throw Error('Workspace not found '+match[1]);
      const tail=match[2];
+     const route=tail.split('?')[0];
      if(tail==='/cover'&&method==='PUT'){w.cover=body.media_type==='image/png'?'.png':'.jpeg';return {workspace:expanded(w)};}
      if(tail==='/cover'&&method==='DELETE'){w.cover='';return {workspace:expanded(w)};}
      if(tail==='/summary'&&method==='GET')return {workspace:expanded(w),
       projects:w.links.some(l=>l.resource_id==='project-1')?[f.project]:[]};
+     if(route==='/activity'&&method==='GET')return {activities:f.project.activity.filter(item=>w.links.some(l=>l.kind==='project'&&l.resource_id===item.project_id))};
      if(tail==='/knowledge'&&method==='GET')return {documents:f.knowledge.filter(d=>w.links.some(l=>l.kind==='knowledge'&&l.resource_id===d.id))};
      if(tail==='/links'&&method==='POST'){w.links.push(body);return {workspace:expanded(w)};}
      if(tail.startsWith('/links/knowledge/')&&method==='DELETE'){const id=tail.slice('/links/knowledge/'.length);w.links=w.links.filter(l=>l.kind!=='knowledge'||l.resource_id!==id);return {workspace:expanded(w)};}
@@ -108,6 +112,9 @@ try{
   assert.equal(await page.evaluate(()=>window.osFixture.rows[0].links.length),0,'Opening the chooser must not link a Project');
   await page.locator('#vishnuOs1620 [data-vos="link-project-id:project-1"]').click();
   await page.locator('#vishnuOs1620').getByText('Patient CRM').waitFor();
+  await page.locator('#vishnuOs1620 .vos-tabs [data-vos="activity"]').click();
+  await page.locator('#vishnuOs1620').getByText('Review the launch plan').waitFor();
+  assert.equal(await page.locator('#vishnuOs1620').getByText('Must not appear').count(),0,'Workspace activity must exclude unlinked Project events');
   await page.locator('#vishnuOs1620 .vos-tabs [data-vos="knowledge"]').click();
   await page.locator('#vishnuOs1620').getByText('No Knowledge documents are linked to this Workspace yet.').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="link-knowledge"]').click();
