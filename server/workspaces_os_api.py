@@ -324,6 +324,30 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
             raise HTTPException(404, 'Workspace cover is unavailable') from exc
         return store.path.parent / 'workspace-covers' / (safe_id + extension)
 
+    def knowledge_access_classes(device_id: str) -> set[str]:
+        if not hasattr(registry, 'authorize') or not registry.authorize(device_id, 'knowledge:read'):
+            raise HTTPException(403, 'This device cannot access Knowledge')
+        allowed = {'owner', 'trusted-devices'}
+        if registry.authorize(device_id, 'knowledge:private'):
+            allowed.add('private')
+        return allowed
+
+    def linked_knowledge(workspace: dict, device_id: str) -> list[dict]:
+        allowed = knowledge_access_classes(device_id)
+        knowledge = runtime.get('knowledge')
+        if knowledge is None:
+            raise HTTPException(503, 'Canonical Knowledge service is unavailable')
+        rows = []
+        for link in workspace['links']:
+            if link['kind'] != 'knowledge':
+                continue
+            document = knowledge.detail(link['resource_id'], include_history=False)
+            if not document or not document.get('current', True) or document.get('access_class') not in allowed:
+                continue
+            rows.append({key: document.get(key) for key in
+                         ('id', 'title', 'filename', 'media_type', 'source', 'access_class', 'updated_at')})
+        return rows
+
     @router.get('')
     def list_workspaces():
         identity = owner_id()
@@ -428,10 +452,21 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
     @router.post('/{workspace_id}/links')
     def add_link(workspace_id: str, body: WorkspaceLink):
         identity = owner_id()
+        owned = read(lambda: store.get(workspace_id, identity))
         if body.kind == 'project':
             project_store = runtime.get('project_store')
             if project_store is None or project_store.get(body.resource_id) is None:
                 raise HTTPException(404, 'Project not found')
+        elif body.kind == 'knowledge':
+            ctx = current_trusted_request()
+            allowed = knowledge_access_classes(ctx.device_id)
+            knowledge = runtime.get('knowledge')
+            if knowledge is None:
+                raise HTTPException(503, 'Canonical Knowledge service is unavailable')
+            document = knowledge.detail(body.resource_id, include_history=False)
+            if (not document or not document.get('current', True)
+                    or document.get('access_class') not in allowed):
+                raise HTTPException(404, 'Accessible current Knowledge document not found')
         else:
             raise HTTPException(409, 'Linking this resource type is not qualified yet')
         return {'workspace': read(lambda: store.link(workspace_id, identity, body.kind, body.resource_id))}
@@ -439,14 +474,31 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
     @router.delete('/{workspace_id}/links/{kind}/{resource_id}')
     def remove_link(workspace_id: str, kind: str, resource_id: str):
         identity = owner_id()
-        if kind not in KINDS:
-            raise HTTPException(422, 'Unknown resource type')
+        read(lambda: store.get(workspace_id, identity))
+        if kind == 'knowledge':
+            ctx = current_trusted_request()
+            knowledge_access_classes(ctx.device_id)
+        elif kind != 'project':
+            raise HTTPException(409, 'Removing this resource type is not qualified yet')
         return {'workspace': read(lambda: store.link(workspace_id, identity, kind, resource_id, remove=True))}
+
+    @router.get('/resources/knowledge')
+    def list_linkable_knowledge(q: str = Query(default='', max_length=120)):
+        ctx = current_trusted_request()
+        allowed = knowledge_access_classes(ctx.device_id)
+        knowledge = runtime.get('knowledge')
+        if knowledge is None:
+            raise HTTPException(503, 'Canonical Knowledge service is unavailable')
+        documents = knowledge.list(q, limit=100, access_classes=allowed)
+        return {'documents': [{key: item.get(key) for key in
+                               ('id', 'title', 'filename', 'media_type', 'source', 'access_class', 'updated_at')}
+                              for item in documents if item.get('current', True)]}
 
     @router.get('/{workspace_id}/summary')
     def workspace_summary(workspace_id: str):
         identity = owner_id()
         workspace = read(lambda: store.get(workspace_id, identity))
+        ctx = current_trusted_request()
         project_store = runtime.get('project_store')
         projects = []
         if project_store:
@@ -470,6 +522,13 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
                             ],
                         })
         return {'workspace': workspace, 'projects': projects}
+
+    @router.get('/{workspace_id}/knowledge')
+    def workspace_knowledge(workspace_id: str):
+        identity = owner_id()
+        workspace = read(lambda: store.get(workspace_id, identity))
+        ctx = current_trusted_request()
+        return {'documents': linked_knowledge(workspace, ctx.device_id)}
 
     @router.get('/{workspace_id}/studio/views')
     def list_views(workspace_id: str):

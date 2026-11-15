@@ -209,3 +209,75 @@ def test_router_needs_trusted_active_authorized_device(monkeypatch, store):
         'kind': 'file', 'resource_id': 'unverified-file'
     }).status_code == 409
     assert client.get('/iphone/api/os/workspaces/unknown').status_code == 404
+
+
+def test_os_workspace_knowledge_links_enforce_scopes_and_reference_canonical_records(monkeypatch, store):
+    class FakeKnowledge:
+        docs = {
+            'doc-owner': {'id':'doc-owner','title':'Architecture','filename':'architecture.md','media_type':'text/markdown',
+                          'source':'owner-upload','access_class':'owner','current':True,'updated_at':'now','content':'canonical body'},
+            'doc-private': {'id':'doc-private','title':'Private','filename':'private.md','media_type':'text/markdown',
+                            'source':'owner-upload','access_class':'private','current':True,'updated_at':'now'},
+            'doc-old': {'id':'doc-old','title':'Old version','filename':'old.md','media_type':'text/markdown',
+                        'source':'owner-upload','access_class':'owner','current':False,'updated_at':'now'},
+        }
+
+        def list(self, query, limit, *, access_classes):
+            return [doc for doc in self.docs.values() if doc['access_class'] in access_classes
+                    and doc['current'] and query.casefold() in doc['title'].casefold()][:limit]
+
+        def detail(self, document_id, *, include_history=False):
+            return self.docs.get(document_id)
+
+    class KnowledgeRegistry:
+        read = True
+        private = False
+
+        def is_active(self, device_id):
+            return device_id == 'device-1'
+
+        def authorize(self, device_id, scope):
+            return device_id == 'device-1' and (scope == 'ai:chat' or
+                   scope == 'knowledge:read' and self.read or
+                   scope == 'knowledge:private' and self.private)
+
+    registry=KnowledgeRegistry()
+    app=FastAPI()
+    app.include_router(os_api.workspaces_os_router({'device_registry':registry,'knowledge':FakeKnowledge()},store))
+    client=TestClient(app)
+    monkeypatch.setattr(os_api,'current_trusted_request',lambda:SimpleNamespace(device_id='device-1'))
+    created=client.post('/iphone/api/os/workspaces',json={'name':'Knowledge project'})
+    workspace_id=created.json()['workspace']['id']
+
+    picker=client.get('/iphone/api/os/workspaces/resources/knowledge?q=arch')
+    assert picker.status_code==200
+    assert [row['id'] for row in picker.json()['documents']]==['doc-owner']
+    assert 'content' not in picker.json()['documents'][0]
+    assert client.post(f'/iphone/api/os/workspaces/{workspace_id}/links',json={
+        'kind':'knowledge','resource_id':'doc-private'
+    }).status_code==404
+    linked=client.post(f'/iphone/api/os/workspaces/{workspace_id}/links',json={
+        'kind':'knowledge','resource_id':'doc-owner'
+    })
+    assert linked.status_code==200,linked.text
+    documents=client.get(f'/iphone/api/os/workspaces/{workspace_id}/knowledge').json()['documents']
+    assert [row['id'] for row in documents]==['doc-owner']
+    assert 'content' not in documents[0]
+
+    registry.private=True
+    assert client.post(f'/iphone/api/os/workspaces/{workspace_id}/links',json={
+        'kind':'knowledge','resource_id':'doc-private'
+    }).status_code==200
+    assert {row['id'] for row in client.get(f'/iphone/api/os/workspaces/{workspace_id}/knowledge').json()['documents']}=={'doc-owner','doc-private'}
+    registry.private=False
+    assert [row['id'] for row in client.get(f'/iphone/api/os/workspaces/{workspace_id}/knowledge').json()['documents']]==['doc-owner']
+
+    registry.read=False
+    assert client.get(f'/iphone/api/os/workspaces/{workspace_id}/knowledge').status_code==403
+    assert client.get(f'/iphone/api/os/workspaces/{workspace_id}/summary').status_code==200
+    registry.read=True
+    unlinked=client.delete(f'/iphone/api/os/workspaces/{workspace_id}/links/knowledge/doc-owner')
+    assert unlinked.status_code==200
+    assert client.get(f'/iphone/api/os/workspaces/{workspace_id}/knowledge').json()['documents']==[]
+    assert client.delete(f'/iphone/api/os/workspaces/{workspace_id}/links/knowledge/doc-private').status_code==200
+    assert FakeKnowledge.docs['doc-owner']['content']=='canonical body'

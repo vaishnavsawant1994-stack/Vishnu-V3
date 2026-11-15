@@ -21,7 +21,8 @@ try{
    window.osFixture={
     rows:[],views:{},calls:[],
     project:{id:'project-1',name:'Patient CRM',description:'Verified Project',status:'active',task_count:3,
-     files:[{id:'file-1',title:'Implementation plan.md',kind:'text/markdown'}]}
+     files:[{id:'file-1',title:'Implementation plan.md',kind:'text/markdown'}]},
+    knowledge:[{id:'knowledge-1',title:'Architecture Notes',filename:'architecture.md',media_type:'text/markdown',access_class:'owner'}]
    };
    window.openProject=(id,section)=>{window.osFixture.openedProject={id,section};};
    window.vishnuHistoryBridge={navigate(name){window.osFixture.destination=name;}};
@@ -37,6 +38,7 @@ try{
      if(path==='/agents/projects/project-1/team')return {project_id:'project-1',members:[{project_id:'project-1',instance_id:'instance-1',role:'coding',is_manager:false,state:'working',current_work_order_id:'work-1'}]};
      if(!path.startsWith('/os/workspaces'))throw Error('Unexpected API '+path);
      const suffix=path.slice('/os/workspaces'.length);
+     if(suffix==='/resources/knowledge'&&method==='GET')return {documents:f.knowledge};
      const expanded=w=>({...w,linked_counts:{project:w.links.length,work:0,agent:0,file:0,knowledge:0,product:0,artifact:0,conversation:0}});
      if(suffix===''&&method==='GET')return {workspaces:f.rows.map(w=>({...expanded(w),searchable_projects:w.links.some(l=>l.resource_id==='project-1')?[{id:'project-1',name:f.project.name,description:f.project.description,goal:'Verified goal'}]:[]})),templates:['blank','3d']};
      if(suffix===''&&method==='POST'){
@@ -54,7 +56,9 @@ try{
      if(tail==='/cover'&&method==='DELETE'){w.cover='';return {workspace:expanded(w)};}
      if(tail==='/summary'&&method==='GET')return {workspace:expanded(w),
       projects:w.links.some(l=>l.resource_id==='project-1')?[f.project]:[]};
+     if(tail==='/knowledge'&&method==='GET')return {documents:f.knowledge.filter(d=>w.links.some(l=>l.kind==='knowledge'&&l.resource_id===d.id))};
      if(tail==='/links'&&method==='POST'){w.links.push(body);return {workspace:expanded(w)};}
+     if(tail.startsWith('/links/knowledge/')&&method==='DELETE'){const id=tail.slice('/links/knowledge/'.length);w.links=w.links.filter(l=>l.kind!=='knowledge'||l.resource_id!==id);return {workspace:expanded(w)};}
      if(tail==='/studio/views'&&method==='GET')return {views:f.views[w.id]||[]};
      if(tail==='/studio/views'&&method==='POST'){
       const view={id:'view-1',name:body.name,layout:body.layout};
@@ -104,6 +108,17 @@ try{
   assert.equal(await page.evaluate(()=>window.osFixture.rows[0].links.length),0,'Opening the chooser must not link a Project');
   await page.locator('#vishnuOs1620 [data-vos="link-project-id:project-1"]').click();
   await page.locator('#vishnuOs1620').getByText('Patient CRM').waitFor();
+  await page.locator('#vishnuOs1620 .vos-tabs [data-vos="knowledge"]').click();
+  await page.locator('#vishnuOs1620').getByText('No Knowledge documents are linked to this Workspace yet.').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="link-knowledge"]').click();
+  await page.locator('#vosKnowledgeTitle').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos-input="knowledge-search"]').fill('architecture');
+  await page.locator('#vishnuOs1620 [data-vos="link-knowledge-id:knowledge-1"]').click();
+  await page.locator('#vishnuOs1620').getByText('Architecture Notes').waitFor();
+  assert.equal(await page.evaluate(()=>window.osFixture.rows[0].links.some(link=>link.kind==='knowledge'&&link.resource_id==='knowledge-1')),true);
+  await page.locator('#vishnuOs1620 [data-vos="unlink-knowledge:knowledge-1"]').click();
+  await page.locator('#vishnuOs1620').getByText('No Knowledge documents are linked to this Workspace yet.').waitFor();
+  assert.equal(await page.evaluate(()=>window.osFixture.knowledge.length),1,'unlinking must preserve the canonical Knowledge record');
   await page.locator('#vishnuOs1620 [data-vos="workspace-list"]').click();
   await page.locator('#vishnuOs1620 [data-vos-input="workspace-search"]').fill('Patient CRM');
   await page.locator('#vishnuOs1620 .vos-workspace-card').getByText('Vishnu Character').waitFor();
@@ -128,7 +143,7 @@ try{
   assert.equal(await page.evaluate(()=>window.osFixture.destination),'agents');
   await page.evaluate(()=>window.vishnuOsWorkspaces.openWorkspace('space-1','overview'));
   await page.locator('#vishnuOs1620').getByText('Patient CRM').waitFor();
-  await page.locator('#vishnuOs1620 [data-vos="files"]').click();
+  await page.locator('#vishnuOs1620 .vos-tabs [data-vos="files"]').click();
   await page.locator('#vishnuOs1620').getByText('Implementation plan.md').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="file-project:project-1"]').click();
   assert.deepEqual(await page.evaluate(()=>window.osFixture.openedProject),{id:'project-1',section:'files'});
