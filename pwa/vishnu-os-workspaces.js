@@ -516,14 +516,18 @@
     }
     if(action.startsWith('work-project:')){
       hide();const projectId=action.slice(13);
-      if(typeof window.openProject==='function')window.openProject(projectId,'live');
-      else bridge()?.openModule?.('projects');
+      if(typeof window.openProject==='function'){
+        await bridge()?.openModule?.('projects');
+        await window.openProject(projectId,'live');
+      }else bridge()?.openModule?.('projects');
       return;
     }
     if(action.startsWith('file-project:')){
       hide();const projectId=action.slice(13);
-      if(typeof window.openProject==='function')await window.openProject(projectId,'files');
-      else bridge()?.openModule?.('projects');
+      if(typeof window.openProject==='function'){
+        await bridge()?.openModule?.('projects');
+        await window.openProject(projectId,'files');
+      }else bridge()?.openModule?.('projects');
       return;
     }
     if(action==='menu'){hide();document.getElementById('historyButton')?.click();return;}
@@ -652,12 +656,12 @@
     }
     if(action.startsWith('open:')){state.command=false;return openWorkspace(action.slice(5));}
     if(action.startsWith('project:')){
-      hide();const id=action.slice(8);if(window.openProject)window.openProject(id);
+      hide();const id=action.slice(8);if(window.openProject){await bridge()?.openModule?.('projects');await window.openProject(id)}
       else bridge()?.openModule?.('projects');
       return;
     }
     if(action.startsWith('project-plan:')){
-      hide();const id=action.slice(13);if(window.openProject)window.openProject(id,'plan');
+      hide();const id=action.slice(13);if(window.openProject){await bridge()?.openModule?.('projects');await window.openProject(id,'plan')}
       else bridge()?.openModule?.('projects');
       return;
     }
