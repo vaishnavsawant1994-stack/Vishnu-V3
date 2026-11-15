@@ -69,6 +69,9 @@ try {
   await linkDialog.locator('select').selectOption(project.id);
   await linkDialog.locator('button[type="submit"]').click();
   await page.getByText(projectName, { exact: true }).waitFor();
+  const linkedWorkspace = await page.evaluate(async id => (await window.vishnuChatBridge.api('/workspaces?status=all')).workspaces.find(row => row.id === id), workspace.id);
+  assert.deepEqual([linkedWorkspace.linked_project_count, linkedWorkspace.linked_file_count, linkedWorkspace.linked_agent_count], [1, 0, 1],
+    'Workspace library resource counts must reflect canonical Project, file and Agent Workforce records');
   await page.locator('[data-workspace-knowledge]').click();
   await page.getByRole('heading', { name: `${workspaceName} · Knowledge`, exact: true }).waitFor();
   await page.getByText(`${projectName} source`, { exact: true }).waitFor();

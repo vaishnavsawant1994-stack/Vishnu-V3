@@ -53,6 +53,32 @@ def workspaces_router(runtime, store: WorkspaceStore):
             raise HTTPException(404, 'Workspace not found')
         return workspace
 
+    def workspace_resource_counts(owner_id: str, workspace_id: str) -> dict:
+        projects = runtime.get('base_project_store')
+        workforce = runtime.get('agent_workforce')
+        file_count = 0 if projects is not None else None
+        agent_count = 0 if workforce is not None else None
+        agent_counts_available = workforce is not None
+        for link in store.linked_projects(owner_id, workspace_id):
+            try:
+                project = projects.get(link['resource_id']) if projects is not None else None
+            except Exception:
+                file_count = None
+                project = None
+            if project is not None and file_count is not None:
+                file_count += len(project.get('files') or [])
+            if workforce is not None:
+                try:
+                    agent_count += len(workforce.project_team(link['resource_id']))
+                except Exception:
+                    agent_counts_available = False
+                    agent_count = None
+        return {'linked_file_count': file_count,
+                'linked_agent_count': agent_count if agent_counts_available else None}
+
+    def enrich_workspace_counts(owner_id: str, rows: list[dict]) -> list[dict]:
+        return [{**row, **workspace_resource_counts(owner_id, row['id'])} for row in rows]
+
     def workspace_document(owner_id: str, workspace_id: str):
         workspace = owned(owner_id, workspace_id)
         projects = runtime.get('base_project_store')
@@ -63,6 +89,7 @@ def workspaces_router(runtime, store: WorkspaceStore):
                 if project is not None:
                     linked.append({'project': project, 'linked_at': item['created_at']})
         workspace['linked_project_count'] = len(linked)
+        workspace.update(workspace_resource_counts(owner_id, workspace_id))
         return {'workspace': workspace, 'projects': linked}
 
     @router.get('')
@@ -72,7 +99,8 @@ def workspaces_router(runtime, store: WorkspaceStore):
                         sort: str = Query(default='recent', pattern='^(recent|name|opened|attention)$'),
                         pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
         owner_id = authenticate(pa_device, pa_token)
-        rows = store.list(owner_id, query=q, workspace_type=workspace_type, status=status, sort=sort)
+        rows = enrich_workspace_counts(owner_id,
+            store.list(owner_id, query=q, workspace_type=workspace_type, status=status, sort=sort))
         return {'workspaces': rows, 'counts': {
             'all': len(store.list(owner_id, status='active')),
             'pinned': sum(item['is_pinned'] for item in store.list(owner_id, status='active')),

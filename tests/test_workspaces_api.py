@@ -40,12 +40,13 @@ class ContextMiddleware:
                 reset_trusted_request(token)
 
 
-def make_client(path, project_store=None, knowledge_store=None, registry=None):
+def make_client(path, project_store=None, knowledge_store=None, registry=None, workforce=None):
     app = FastAPI()
     app.add_middleware(ContextMiddleware)
     runtime={'device_registry': registry or Registry()}
     if project_store is not None:runtime['base_project_store']=project_store
     if knowledge_store is not None:runtime['knowledge']=knowledge_store
+    if workforce is not None:runtime['agent_workforce']=workforce
     app.include_router(workspaces_router(runtime, WorkspaceStore(path)))
     client = TestClient(app)
     client.cookies.set('pa_device', 'trusted-1')
@@ -218,3 +219,46 @@ def test_workspace_knowledge_link_migration_preserves_existing_project_reference
         assert migrated.linked_projects('owner', 'ws-1') == [{'resource_id': 'project-1', 'created_at': 'now'}]
         migrated.link_resource('owner', 'ws-1', 'knowledge', 'knowledge-1')
         assert [row['resource_id'] for row in migrated.linked_resources('owner', 'ws-1', 'knowledge')] == ['knowledge-1']
+
+
+def test_workspace_library_counts_only_real_canonical_files_and_project_team_members():
+    class Projects:
+        def get(self, project_id):
+            if project_id != 'project-1':
+                return None
+            return {'id': project_id, 'name': 'Vishnu', 'status': 'active', 'files': [{}, {}], 'tasks': []}
+
+    class Workforce:
+        def project_team(self, project_id):
+            return [{'instance_id': 'agent-1'}, {'instance_id': 'agent-2'}] if project_id == 'project-1' else []
+
+    with TemporaryDirectory() as directory:
+        client = make_client(Path(directory) / 'workspaces.sqlite3', Projects(), workforce=Workforce())
+        workspace = client.post('/iphone/api/workspaces', json={'name': 'Vishnu Development'}).json()['workspace']
+        linked = client.post(f"/iphone/api/workspaces/{workspace['id']}/resources",
+                             json={'resource_type': 'project', 'resource_id': 'project-1'})
+        assert linked.status_code == 201, linked.text
+        listed = client.get('/iphone/api/workspaces').json()['workspaces'][0]
+        assert listed['linked_project_count'] == 1
+        assert listed['linked_file_count'] == 2
+        assert listed['linked_agent_count'] == 2
+        detail = client.get(f"/iphone/api/workspaces/{workspace['id']}").json()['workspace']
+        assert (detail['linked_project_count'], detail['linked_file_count'], detail['linked_agent_count']) == (1, 2, 2)
+
+
+def test_workspace_library_stays_available_when_optional_count_sources_fail():
+    class BrokenProjects:
+        def get(self, project_id):
+            raise RuntimeError('Project store temporarily unavailable')
+
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / 'workspaces.sqlite3'
+        client = make_client(path, project_store=BrokenProjects())
+        workspace = client.post('/iphone/api/workspaces', json={'name': 'Local Workspace'}).json()['workspace']
+        WorkspaceStore(path).link_project('owner', workspace['id'], 'project-1')
+        result = client.get('/iphone/api/workspaces')
+        assert result.status_code == 200, result.text
+        row = result.json()['workspaces'][0]
+        assert row['linked_project_count'] == 1
+        assert row['linked_file_count'] is None
+        assert row['linked_agent_count'] is None
