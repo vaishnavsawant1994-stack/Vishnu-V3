@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+
+const require=createRequire(import.meta.url);
+const {chromium}=require('playwright');
+const base=(process.env.PWA_PREVIEW_URL||'http://127.0.0.1:8771').replace(/\/$/,'');
+const browser=await chromium.launch({headless:true});
+try{
+  const page=await browser.newPage({viewport:{width:1365,height:900},acceptDownloads:true});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(base+'/web/',{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
+  await page.waitForFunction(()=>document.querySelector('#devicePill')?.textContent==='Trusted device');
+  const projectName='File flow '+Date.now();
+  const project=await page.evaluate(async name=>{
+    const response=await fetch('/iphone/api/projects',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({name,goal:'Verify Project file upload and download.'})});
+    const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Project setup failed (${response.status})`);return data.project;
+  },projectName);
+  assert.ok(project?.id);
+  await page.evaluate(async id=>{await window.openModule('projects');await window.openProject(id,'files')},project.id);
+  await page.locator('#moduleBody [data-project-action="add-files"]').first().waitFor();
+  await page.locator('#moduleBody [data-project-action="add-files"]').first().click();
+  const dialog=page.locator('dialog.project-files-dialog');
+  await dialog.waitFor();
+  const filename='private-project-notes-'+Date.now()+'.md';
+  const contents='Project upload fixture: scoped private source.\n';
+  await dialog.locator('input[type="file"]').setInputFiles({name:filename,mimeType:'text/markdown',buffer:Buffer.from(contents)});
+  await dialog.getByText('Ready to upload',{exact:false}).waitFor();
+  const uploadedResponse=page.waitForResponse(response=>response.request().method()==='POST'&&response.url().includes(`/files/upload`));
+  await dialog.locator('[data-files-submit]').click();
+  const uploaded=await uploadedResponse;
+  const uploadBody=await uploaded.json();
+  assert.equal(uploaded.status(),201,`file upload should be saved to the canonical Project: ${JSON.stringify(uploadBody)}`);
+  const storedFile=uploadBody.project.files.find(file=>file.title===filename);
+  assert.ok(storedFile,'uploaded file must appear in the canonical Project response');
+  assert.equal(storedFile.indexing_state,'indexed','Markdown upload should be available to the Project text index');
+  await page.locator('#moduleBody .project-file-card').getByText(filename,{exact:true}).waitFor();
+  await page.locator('#moduleBody [data-file-select]').click();
+  await page.locator('#moduleBody .project-file-inspector h3').getByText(filename,{exact:true}).waitFor();
+  assert.match(await page.locator('#moduleBody .project-file-state').innerText(),/Available as project text context/);
+  const downloadPromise=page.waitForEvent('download');
+  await page.locator('#moduleBody .project-file-inspector a').getByText(/Download file/).click();
+  const download=await downloadPromise;
+  assert.equal(download.suggestedFilename(),filename);
+  const downloaded=await readFile(await download.path(),'utf8');
+  assert.equal(downloaded,contents,'the Project download must return the uploaded bytes');
+  assert.deepEqual(errors,[],'Project file upload and download should not raise browser errors');
+  console.log('Direct Home Project file flow passed: upload, saved file inspection, and byte-for-byte download from the canonical Project.');
+}finally{await browser.close();}
