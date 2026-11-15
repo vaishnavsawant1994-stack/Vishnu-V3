@@ -1,8 +1,8 @@
 # Known limitations and blockers
 
-- Global Search currently searches only the existing Conversations and Projects list APIs. Workspaces, Work, Files, Agents, Memory, Knowledge, Artifacts, Devices, Evidence and other types are not indexed by this module.
-- Project-result navigation is wired to the existing Projects module and the selected project is loaded by ID. A browser journey now exercises the real project detail route; other project result types and authenticated owner-session behavior still need broader qualification.
-- Search results and visual design have not been integration-tested against the active owner session or compared as screenshots to the approved references in this slice.
+- Global Search currently queries eight canonical sources: Conversations, Workspaces, Projects, Project tasks, Files, Agents, Knowledge and normal-sensitivity Memory. Per-source coverage reports unavailable, restricted or partial results. It does not yet index Artifacts, Devices, Evidence, or live WorkOrder execution/approval records; “Work” search means canonical Project tasks. Search is lexical, not semantic, and unindexed binary content is not searchable.
+- Source-level permission, filter, detail-revalidation and desktop/mobile browser checks exist. Project-result navigation is exercised against the real selected Project route. Full authenticated owner-session journeys for every result type, resource-opening destination, and authorization combination remain unqualified.
+- Search has not been compared against the approved visual references at this campaign's exact head, and its full keyboard/screen-reader matrix remains unqualified.
 - Existing History and Voice functionality is not certified to every detail of Screens 13 and 14; persistence, native microphone route behavior, transcript reconciliation, inspector and voice controls need journey tests.
 - PyQt6 desktop and Android/iOS companion apps remain separate product surfaces; the latter launch the PWA in an external browser. The same screens are not implemented inside every installed app.
 - No macOS/iPadOS build or physical Android/iOS qualification was performed.
