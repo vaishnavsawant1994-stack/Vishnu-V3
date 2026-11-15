@@ -58,6 +58,7 @@ try{
    return route.fulfill({status:404,body:'not found'});
   });
   await page.goto('http://127.0.0.1:4173/iphone/?genesisStep=2');
+  await page.evaluate(()=>window.check());
   await page.locator('.genesis-identity .vi-form').waitFor();
   await page.locator('#firstRunFirstName').fill('Test Owner');
   await page.locator('.vi-continue').click();
@@ -202,6 +203,7 @@ try{
    return route.fulfill({status:404,body:'not found'});
  });
  await expired.goto('http://127.0.0.1:4173/iphone/?genesisStep=2');
+ await expired.evaluate(()=>window.check());
  await expired.locator('#firstRunFirstName').fill('Recovery Owner');
  await expired.locator('.vi-continue').click();
  await expired.locator('#firstRunPassword').fill('Tru5t!Sample$519876');

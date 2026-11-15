@@ -48,6 +48,7 @@ const make=async viewport=>{
   return route.fulfill({status:404,body:'not found'});
  });
  await page.goto('http://127.0.0.1:4173/iphone/');
+ await page.evaluate(()=>window.check());
  await page.waitForFunction(()=>Boolean(window.vishnuFirstRun?.showConnect));
  await page.evaluate(()=>window.vishnuFirstRun.showConnect());
  await page.locator('.genesis-connect .vc-panel').waitFor();

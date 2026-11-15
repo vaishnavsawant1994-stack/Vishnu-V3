@@ -51,6 +51,7 @@ try{
    return route.fulfill({status:404,body:''});
   });
   await page.goto('http://127.0.0.1:4173/iphone/?genesisStep=2');
+  await page.evaluate(()=>window.check());
   await page.locator('.genesis-identity .vi-form').waitFor({state:'visible'});
   await page.locator('.vi-avatar-row img').first().waitFor();
   await page.waitForTimeout(180);

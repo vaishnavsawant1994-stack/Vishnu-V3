@@ -57,6 +57,7 @@ const fixturePage=async(vp)=>{
  await page.waitForFunction(()=>Boolean(window.vishnuFirstRun?.showLogin));
  // An existing owner without a trusted session must be taken directly to
  // P1-05; the user should not have to manually enter a test-only route.
+ await page.evaluate(()=>window.check());
  await page.locator('.genesis-login .vl-panel').waitFor();
  assert.equal(await page.locator('.genesis-login').count(),1);
  return {page,exceptions};

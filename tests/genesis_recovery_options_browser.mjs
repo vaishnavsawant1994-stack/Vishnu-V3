@@ -45,6 +45,7 @@ async function fixture(viewport){
   return route.fulfill({status:404,body:'not found'});
  });
  await page.goto('http://127.0.0.1:4173/iphone/');
+ await page.evaluate(()=>window.check());
  await page.waitForFunction(()=>Boolean(window.vishnuFirstRun?.showRecoveryOptions));
  await page.evaluate(()=>window.vishnuFirstRun.showRecoveryOptions());
  await page.getByRole('heading',{name:'Recovery Options'}).waitFor();

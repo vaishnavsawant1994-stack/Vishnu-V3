@@ -40,6 +40,7 @@ try{
    return route.fulfill({status:404,body:'not found'});
   });
   await page.goto('http://127.0.0.1:4173/iphone/?genesisStep=2');
+  await page.evaluate(()=>window.check());
   await page.locator('.genesis-identity .vi-form').waitFor({state:'visible'});
   await page.locator('#firstRunFirstName').fill('Test Owner');
   await page.locator('.vi-continue').click();
@@ -192,6 +193,7 @@ try{
    return route.fulfill({status:404,body:'not found'});
  });
  await resumed.goto('http://127.0.0.1:4173/iphone/');
+ await resumed.evaluate(()=>window.check());
  await resumed.getByText('Continue your Vishnu setup').waitFor();
  assert.match(await resumed.locator('.genesis-copy p').innerText(),/confirm your name again/i);
  await resumed.getByRole('button',{name:/Continue setup/}).click();
@@ -222,6 +224,7 @@ try{
    return route.fulfill({status:404,body:'not found'});
  });
  await hosted.goto('http://127.0.0.1:4173/iphone/');
+ await hosted.evaluate(()=>window.check());
  await hosted.locator('[data-genesis-create]').click();
  await hosted.locator('#firstRunFirstName').fill('Hosted Owner');
  await hosted.locator('.vi-continue').click();
@@ -256,6 +259,7 @@ try{
    return route.fulfill({status:404,body:''});
  });
  await fallback.goto('http://127.0.0.1:4173/iphone/?genesisStep=2');
+ await fallback.evaluate(()=>window.check());
  await fallback.locator('.genesis-identity .vi-form').waitFor();
  await fallback.locator('#firstRunFirstName').fill('Fallback Owner');
  await fallback.locator('.vi-continue').click();

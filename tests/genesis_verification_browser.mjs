@@ -55,6 +55,7 @@ async function fixture(viewport,{restore=false}={}){
  });
  await page.goto('http://127.0.0.1:4173/iphone/');
  await page.waitForFunction(()=>Boolean(window.vishnuFirstRun?.showRecoveryVerification));
+ await page.evaluate(()=>window.check());
  // Let the canonical initial check and owner-state routing finish before
  // deliberately entering P1-08. Otherwise initial login can unmount the
  // test page after P1-08 was shown, producing a false UI failure.
