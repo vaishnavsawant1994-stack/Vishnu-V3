@@ -1,19 +1,21 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {readFile} from 'node:fs/promises';
 
 const require=createRequire(import.meta.url);
 const {chromium}=require('playwright');
 const base=(process.env.PWA_PREVIEW_URL||'http://127.0.0.1:8771').replace(/\/$/,'');
 const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined});
 try{
-  const page=await browser.newPage({viewport:{width:1280,height:900}});
-  const errors=[];
+  const page=await browser.newPage({viewport:{width:1280,height:900},serviceWorkers:'block'});
+  const errors=[],knowledgeRequests=[];
   page.on('pageerror',error=>errors.push(error.message));
+  page.on('request',request=>{if(new URL(request.url()).pathname.includes('/api/knowledge'))knowledgeRequests.push({method:request.method(),path:new URL(request.url()).pathname});});
   await page.goto(base+'/web/',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
   await page.waitForFunction(()=>document.querySelector('#devicePill')?.textContent==='Trusted device');
   const createNote=async title=>page.evaluate(async name=>{
-    const response=await fetch('/iphone/api/knowledge/notes',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({title:name,content:'Temporary Knowledge library deletion flow check.'})});
+    const response=await fetch('/iphone/api/knowledge/notes',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({title:name,content:'Temporary Knowledge library deletion flow check for '+name+'.'})});
     const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Knowledge note setup failed (${response.status})`);return data;
   },title);
   const cancelTitle='Knowledge delete cancel '+Date.now(),cancelNote=await createNote(cancelTitle);
@@ -85,6 +87,54 @@ try{
   assert.equal(restored.current,true,'deleting a newer version should restore its predecessor as current');
   const deletedVersion=await page.evaluate(async id=>(await fetch('/iphone/api/knowledge/'+encodeURIComponent(id)+'?verify='+Date.now(),{cache:'no-store',credentials:'same-origin'})).status,versionTwo.id);
   assert.equal(deletedVersion,404,'the removed version should no longer be readable');
+
+  const importBase='Imported-note-'+Date.now(),importTitle=importBase.replace(/[-_]+/g,' ');
+  const markdownPicker=page.waitForEvent('filechooser');
+  await page.locator('#moduleBody [data-kn-import]').click();
+  await (await markdownPicker).setFiles({name:importBase+'.md',mimeType:'text/markdown',buffer:Buffer.from('# Imported through the library\n\nImported content '+Date.now()+'.')});
+  const importedNoteRow=page.locator('#moduleBody .p3kn-item').filter({hasText:importTitle});
+  await importedNoteRow.waitFor();
+  assert.equal(await importedNoteRow.locator('b').innerText(),importTitle,'Markdown import should create a titled canonical note');
+  const markdownId=await importedNoteRow.getAttribute('data-kn-open');
+
+  const downloadWait=page.waitForEvent('download');
+  await page.locator('#moduleBody [data-kn-export]').click();
+  const archiveDownload=await downloadWait;
+  assert.equal(archiveDownload.suggestedFilename(),'vishnu-knowledge.zip','archive export should use the portable format filename');
+  const archivePath=await archiveDownload.path();
+  assert.ok(archivePath,'archive export should produce a downloadable file');
+  const archiveBytes=await readFile(archivePath);
+  assert.deepEqual([...archiveBytes.subarray(0,4)],[0x50,0x4b,0x03,0x04],'export should contain a ZIP archive');
+
+  const removeForRestore=await page.evaluate(async id=>(await fetch('/iphone/api/knowledge/'+encodeURIComponent(id)+'?confirm=true',{method:'DELETE',credentials:'same-origin'})).status,markdownId);
+  assert.equal(removeForRestore,200,'test setup should remove the imported note before archive restoration');
+  await page.locator('#moduleBody [data-kn-refresh]').click();
+  const preImportLoad=page.locator('#moduleBody .p3kn-empty').filter({hasText:'Loading authorized Knowledge'});
+  await preImportLoad.waitFor();
+  await preImportLoad.waitFor({state:'detached'});
+  const missingImportedRow=page.locator('#moduleBody [data-kn-open="'+markdownId+'"]');
+  await missingImportedRow.waitFor({state:'detached'});
+  const archiveImportResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
+    new URL(response.url()).pathname.endsWith('/api/knowledge/portable-import'),{timeout:5000});
+  const archivePicker=page.waitForEvent('filechooser');
+  await page.locator('#moduleBody [data-kn-import]').click();
+  await (await archivePicker).setFiles({name:'vishnu-knowledge.zip',mimeType:'application/zip',buffer:archiveBytes});
+  const archiveImport=await archiveImportResponse.catch(async error=>{throw new Error('Archive UI import produced no API response: '+JSON.stringify({error:await page.locator('#moduleBody .p3kn-error').innerText().catch(()=>''),input:await page.locator('#p3kn-import').evaluate(element=>({files:element.files.length,name:element.files[0]?.name})),titles:await page.locator('#moduleBody .p3kn-item b').allTextContents(),knowledgeRequests,body:(await page.locator('#moduleBody').innerText()).slice(-450),dialog:await page.locator('#actionDialog').evaluate(element=>element.open)})+'; '+error.message)});
+  assert.equal(archiveImport.status(),200,'portable archive import should use the authorized Knowledge endpoint');
+  const importResult=await archiveImport.json(),restoredId=importResult.items?.find(item=>item.status==='imported')?.id;
+  assert.ok(importResult.imported_count>=1&&restoredId,'archive import should restore the removed note: '+JSON.stringify(importResult));
+  const restoredRow=page.locator('#moduleBody [data-kn-open="'+restoredId+'"]');
+  await restoredRow.waitFor();
+  assert.equal(await restoredRow.locator('b').innerText(),importTitle,'restored archive content should appear in the Knowledge library');
+  const duplicateImportResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
+    new URL(response.url()).pathname.endsWith('/api/knowledge/portable-import'),{timeout:5000});
+  const duplicatePicker=page.waitForEvent('filechooser');
+  await page.locator('#moduleBody [data-kn-import]').click();
+  await (await duplicatePicker).setFiles({name:'vishnu-knowledge-again.zip',mimeType:'application/zip',buffer:archiveBytes});
+  const duplicateImport=await duplicateImportResponse.catch(async error=>{throw new Error('Archive retry produced no API response: '+error.message)});
+  assert.equal(duplicateImport.status(),200,'re-importing an archive should complete without duplicating content');
+  const duplicateResult=await duplicateImport.json();
+  assert.equal(duplicateResult.imported_count,0,'archive import should be idempotent for content already present');
   assert.deepEqual(errors,[],'Knowledge library delete journey should not produce browser errors');
-  console.log('Direct Home Knowledge library passed: confirmation cancellation preserves data, permanent removal deletes a single-version note, and deleting a newer version restores its predecessor.');
+  console.log('Direct Home Knowledge library passed: confirmed and cancel deletion, version rollback, Markdown import, ZIP archive export/import, and idempotent archive re-import.');
 }finally{await browser.close();}
