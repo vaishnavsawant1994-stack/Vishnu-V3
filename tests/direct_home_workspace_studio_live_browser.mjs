@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 const {chromium}=require('playwright');
 const base=(process.env.PWA_PREVIEW_URL||'http://127.0.0.1:8771').replace(/\/$/,'');
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:900}});
   const errors=[];
@@ -205,7 +205,22 @@ try{
     return response.ok?response.text():null;
   },{projectId,fileId:diagramFile.id});
   assert.deepEqual(JSON.parse(diagramV1),graphV1,'diagram version 1 should remain unchanged after editing');
-  const savedPanelNames=[...reorderedPanelNames,savedKnowledgePanelTitle,sourceTitle,diagramTitle];
+  await page.locator('#vishnuOs1620 [data-vos="new-3d"]').click();
+  await page.locator('#vosThreeDCreateForm [name="project_id"]').selectOption(projectId);
+  const visualCreateResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
+    new URL(response.url()).pathname.endsWith('/visualizations'));
+  await page.locator('#vosThreeDCreateForm button[type="submit"]').click();
+  const visualCreate=await visualCreateResponse;
+  assert.ok([200,201].includes(visualCreate.status()),'the 3D panel should create a canonical Visualize resource');
+  const visualCreateBody=await visualCreate.json(),projectMap=visualCreateBody.visualization;
+  assert.equal(projectMap.project_id,projectId,'the Visualize source should stay linked to the selected Project');
+  assert.equal(projectMap.source_kind,'project','the 3D preview should use the canonical Project source');
+  const threeDPanel=page.locator('#vishnuOs1620 .vos-studio-panel').filter({hasText:'3D Project Structure'});
+  await threeDPanel.locator('.vos-3d-preview svg').waitFor();
+  assert.match(await threeDPanel.innerText(),/Canonical Visualize 3D/,
+    'Studio should show the existing Visualize 3D projection as read-only');
+  const threeDTitle=await threeDPanel.locator('header strong').innerText();
+  const savedPanelNames=[...reorderedPanelNames,savedKnowledgePanelTitle,sourceTitle,diagramTitle,threeDTitle];
   assert.equal(await page.locator('#vishnuOs1620').getByText('This private note must stay in the Project editor.').count(),0,
     'Workspace Studio must not receive canonical task descriptions');
   const savedViewResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
@@ -215,8 +230,8 @@ try{
   assert.equal(savedView.status(),201,'saving a Studio view should persist it through the canonical Workspace API');
   const savedViewBody=await savedView.json();
   assert.deepEqual(savedViewBody.view?.layout?.panels?.map(panel=>panel.resource_id),
-    savedPanelNames.map(name=>name===projectName?projectId:name===secondProjectName?secondProject.id:name===sourceTitle?sourceFile.id:name===diagramTitle?diagramFile.id:studioKnowledge.id),
-    'the saved view should persist reordered Project, Knowledge, Code and Diagram references');
+    savedPanelNames.map(name=>name===projectName?projectId:name===secondProjectName?secondProject.id:name===sourceTitle?sourceFile.id:name===diagramTitle?diagramFile.id:name===threeDTitle?projectMap.id:studioKnowledge.id),
+    'the saved view should persist Project, Knowledge, Code, Diagram and 3D visualization references');
   assert.equal(new URL(savedView.url()).pathname.split('/').slice(-3,-2)[0],workspaceId,
     'the Studio view must be saved to the Workspace created in this flow');
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'overview'),workspaceId);
@@ -225,6 +240,7 @@ try{
   assert.deepEqual(await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents(),savedPanelNames,
     'reopening Studio should restore the persisted Project, Knowledge, Code and Diagram panels');
   await page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('[data-vos^="edit-diagram:"]')}).locator('.vos-diagram-preview svg').waitFor();
+  await page.locator('#vishnuOs1620 .vos-studio-panel').filter({hasText:'Canonical Visualize 3D'}).locator('.vos-3d-preview svg').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="open-knowledge:'+studioKnowledge.id+'"]').click();
   await page.locator('.knowledge-note-dialog h2').getByText('Edit note').waitFor();
   await page.locator('.knowledge-note-dialog [aria-label="Close note editor"]').click();
@@ -234,5 +250,5 @@ try{
   await page.locator('#moduleBody h2').filter({hasText:'Work plan'}).waitFor();
   await page.locator('#moduleBody').getByText('Generate Vishnu’s canonical WorkPlan',{exact:true}).waitFor();
   assert.deepEqual(errors,[],'live Direct Home Studio should not produce browser errors');
-  console.log('Direct Home Workspace integration passed: canonical Knowledge notes, versioned Code and Diagram editors, safe graph previews, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
+  console.log('Direct Home Workspace integration passed: canonical Knowledge notes, versioned Code and Diagram editors, safe graph previews, read-only Visualize 3D panel, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
 }finally{await browser.close();}

@@ -57,7 +57,7 @@
     workspace:null, summary:null, views:[], view:null, template:'blank',
     query:'', filter:'all', draft:{name:'',description:''}, createRequestId:null, loading:false, error:'', command:false,
     commandText:'', commandFilter:'all', focusPanel:null,
-    layoutMode:'grid', createBusy:false, pendingCover:null, codeEditor:null, diagramEditor:null, diagramSources:{}, codeBusy:false, enabledModules:[...templateModules.blank], settingsModules:null, commandRecents:[], knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', workspaceFiles:[], fileQuery:'', fileError:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
+    layoutMode:'grid', createBusy:false, pendingCover:null, codeEditor:null, diagramEditor:null, diagramSources:{}, threeDPreviews:{}, threeDChooser:false, threeDProjectId:'', codeBusy:false, enabledModules:[...templateModules.blank], settingsModules:null, commandRecents:[], knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', workspaceFiles:[], fileQuery:'', fileError:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
   };
   const root=document.createElement('div');
   root.id='vishnuOs1620';
@@ -254,9 +254,11 @@
     const knowledge=panel.kind==='knowledge'?state.knowledgeDocuments.find(document=>String(document.id)===String(panel.resource_id)):null;
     const codeProject=panel.kind==='code'?(state.summary?.projects||[]).find(p=>p.id===panel.project_id):null;
     const codeFile=codeProject?.files?.find(file=>file.id===panel.resource_id&&file.kind==='deliverable');
+    const threeD=panel.kind==='3d_preview'?state.threeDPreviews[panel.resource_id]:null;
+    const threeDProject=panel.kind==='3d_preview'?(state.summary?.projects||[]).find(p=>p.id===panel.project_id):null;
     const diagramProject=panel.kind==='diagram'?(state.summary?.projects||[]).find(p=>p.id===panel.project_id):null;
     const diagramFile=diagramProject?.files?.find(file=>file.id===panel.resource_id&&file.kind==='deliverable'&&file.media_type==='application/json; charset=utf-8');
-    const title=match?.name||knowledge?.title||diagramFile?.title||codeFile?.title||panel.label||'Unavailable resource';
+    const title=match?.name||knowledge?.title||threeD?.title||diagramFile?.title||codeFile?.title||panel.label||'Unavailable resource';
     const tasks=(match?.tasks||[]).slice(0,5);
     const files=(match?.files||[]).slice(0,4);
     const taskRows=tasks.map(task=>'<li><strong>'+esc(task.title||'Untitled task')+'</strong>'+badge(String(task.status||'planned').replaceAll('_',' '))+'<small>'+esc(task.owner||'Unassigned')+(task.due_date?' · Due '+esc(task.due_date):'')+'</small></li>').join('');
@@ -265,13 +267,14 @@
       btn('focus:'+i,'⤢','vos-link','aria-label="Focus panel"')+
       btn('move:'+i,'↔','vos-link','aria-label="Move panel to next position"')+
       btn('remove:'+i,'×','vos-link','aria-label="Remove panel"')+'</header>'+
-      '<p class="vos-muted">'+esc(panel.kind)+' · '+(match?'Linked canonical Project':knowledge?'Linked canonical Knowledge':diagramFile?'Canonical Project diagram · version '+Number(diagramFile.current_version||1):codeFile?'Canonical Project file · version '+Number(codeFile.current_version||1):'Resource not available')+'</p>'+
+      '<p class="vos-muted">'+esc(panel.kind)+' · '+(match?'Linked canonical Project':knowledge?'Linked canonical Knowledge':threeD?.markup?'Canonical Visualize 3D · '+threeD.nodeCount+' nodes':diagramFile?'Canonical Project diagram · version '+Number(diagramFile.current_version||1):codeFile?'Canonical Project file · version '+Number(codeFile.current_version||1):'Resource not available')+'</p>'+
       (match?'<p>'+esc(match.description||'No project description is available.')+'</p>'+badge(match.status)+
         '<div class="vos-studio-data"><section><h3>Project plan</h3><p class="vos-muted">'+Number(match.done_count||0)+' of '+Number(match.task_count||tasks.length)+' tasks complete · '+Number(match.milestones?.length||0)+' milestones</p>'+
         (taskRows?'<ul>'+taskRows+'</ul>':'<p class="vos-muted">No canonical tasks are recorded yet.</p>')+btn('project-plan:'+match.id,'Open Project Plan →','vos-link')+'</section>'+
         '<section><h3>Project files</h3>'+(fileRows?'<ul>'+fileRows+'</ul>':'<p class="vos-muted">No files are attached to this Project.</p>')+btn('file-project:'+match.id,'Open Project Files →','vos-link')+'</section></div>'+
         btn('project:'+match.id,'Open Project Overview →','vos-link'):
       knowledge?'<p class="vos-muted">'+esc(knowledge.filename||knowledge.media_type||'Canonical Knowledge')+' · '+esc(knowledge.access_class||'owner')+'</p><p>Content stays in the canonical Knowledge library and is checked again when opened.</p>'+btn('open-knowledge:'+knowledge.id,'Open in Knowledge →','vos-link'):
+      threeDProject?threeDPanelPreview(panel.resource_id,threeD):
       diagramFile?diagramPanelPreview(diagramProject.id,diagramFile):
       codeFile?'<p>Source stays in the linked Project’s versioned file store. Editing creates a new immutable version.</p>'+btn('edit-code:'+codeProject.id+':'+codeFile.id,'Edit source →','vos-link'):
       '<p class="vos-muted">This item is not currently reachable. No data has been copied.</p>')+'</article>';
@@ -280,7 +283,7 @@
     const panels=state.view?.layout?.panels||[];
     const narrowed=state.focusPanel===null?panels:panels.filter((_,i)=>i===state.focusPanel);
     return workspaceHeader()+
-      '<div class="vos-studio-toolbar">'+btn('add-panel','＋ Project','vos-primary')+btn('add-knowledge-panel','＋ Knowledge','vos-primary')+btn('new-code','＋ Code','vos-primary')+btn('new-diagram','＋ Diagram','vos-primary')+
+      '<div class="vos-studio-toolbar">'+btn('add-panel','＋ Project','vos-primary')+btn('add-knowledge-panel','＋ Knowledge','vos-primary')+btn('new-code','＋ Code','vos-primary')+btn('new-diagram','＋ Diagram','vos-primary')+btn('new-3d','＋ 3D Preview','vos-primary')+
       btn('layout','Layout: '+esc(state.layoutMode))+
       btn('views','Views ▾')+btn('save-view','Save View')+
       (state.focusPanel!==null?btn('unfocus','Exit Focus'):'')+'</div>'+
@@ -288,7 +291,7 @@
       narrowed.length?'<div class="vos-studio-grid '+(state.focusPanel!==null?'focused':state.layoutMode==='list'?'vos-list':'')+'">'+
       narrowed.map((panel,index)=>studioPanel(panel,state.focusPanel===null?index:state.focusPanel)).join('')+'</div>':
       '<div class="vos-empty">Your Studio is ready. Add an existing Project to the workbench.</div>')+
-      (state.codeEditor?codeEditorForm():'')+(state.diagramEditor?diagramEditorForm():'')+
+      (state.codeEditor?codeEditorForm():'')+(state.diagramEditor?diagramEditorForm():'')+(state.threeDChooser?threeDCreateForm():'')+
       '<p class="vos-muted">Drag panels to reorder, or use Move panel to next position. Save View keeps the layout for this Workspace. Project, Knowledge, Code and Diagram panels reference canonical records; source edits create versioned Project files.</p>';
   }
   function parseDiagram(source){
@@ -320,10 +323,45 @@
       catch{}
     }));
   }
+  let sceneRendererPromise=null;
+  async function sceneRenderer(){
+    if(window.VishnuVisualizeAdvanced?.scene3dMarkup)return window.VishnuVisualizeAdvanced.scene3dMarkup;
+    if(!sceneRendererPromise){sceneRendererPromise=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/iphone/visualize-advanced.js';script.onload=()=>window.VishnuVisualizeAdvanced?.scene3dMarkup?resolve(window.VishnuVisualizeAdvanced.scene3dMarkup):reject(new Error('Visualize 3D renderer is unavailable.'));script.onerror=()=>reject(new Error('Visualize 3D renderer could not be loaded.'));document.head.appendChild(script);});}
+    return sceneRendererPromise;
+  }
+  async function load3DPreviews(){
+    state.threeDPreviews={};
+    const related=new Set((state.workspace?.links||[]).filter(link=>link.kind==='project').map(link=>link.resource_id));
+    const panels=(state.view?.layout?.panels||[]).filter(panel=>panel.kind==='3d_preview');
+    if(!panels.length)return;
+    let render;
+    try{render=await sceneRenderer();}
+    catch(error){for(const panel of panels)state.threeDPreviews[panel.resource_id]={error:error.message||'3D preview is unavailable.'};return;}
+    await Promise.all(panels.map(async panel=>{
+      const projectId=String(panel.project_id||'');
+      if(!projectId||!related.has(projectId)||(state.summary?.projects||[]).every(project=>project.id!==projectId))return;
+      try{
+        const data=await bridge().api('/visualizations/'+encodeURIComponent(panel.resource_id));
+        const visual=data.visualization;
+        if(!visual||visual.project_id!==projectId||visual.source_kind!=='project')throw new Error('This 3D view is not a visualization of the linked Project.');
+        const scene=await bridge().api('/visualizations/'+encodeURIComponent(panel.resource_id)+'/scene?dimension=3d');
+        state.threeDPreviews[panel.resource_id]={title:visual.title||'Project 3D preview',markup:render(scene),nodeCount:(scene.nodes||[]).length,edgeCount:(scene.edges||[]).length};
+      }catch(error){state.threeDPreviews[panel.resource_id]={error:error.message||'3D preview is unavailable.'};}
+    }));
+  }
+  function threeDPanelPreview(visualId,preview){
+    if(!preview)return '<p class="vos-muted">3D preview is loading or its linked Project is unavailable.</p>'+btn('reload-3d:'+visualId,'Retry preview','vos-link');
+    if(preview.error)return '<p class="vos-muted">'+esc(preview.error)+'</p>'+btn('reload-3d:'+visualId,'Retry preview','vos-link');
+    return '<div class="vos-3d-preview">'+preview.markup+'</div><p class="vos-muted">Read-only projection of canonical Project nodes and relationships.</p>';
+  }
   const initialDiagram=()=>JSON.stringify({schema_version:1,title:'Workspace diagram',nodes:[{id:'start',label:'Start',x:180,y:180},{id:'finish',label:'Finish',x:520,y:180}],edges:[{from:'start',to:'finish',label:'next'}]},null,2);
   function diagramEditorForm(){
     const editor=state.diagramEditor,projects=state.summary?.projects||[];
     return '<form id="vosDiagramEditorForm" class="vos-create-form"><h2>'+(editor.fileId?'Edit Workspace diagram':'Create Workspace diagram')+'</h2><p class="vos-muted">Edit a bounded node-and-connection diagram. Source is stored as versioned JSON in the linked Project; Vishnu does not execute it.</p><label>Linked Project<select name="project_id" required '+(editor.fileId?'disabled':'')+'>'+projects.map(project=>'<option value="'+esc(project.id)+'" '+(project.id===editor.projectId?'selected':'')+'>'+esc(project.name)+'</option>').join('')+'</select></label><label>Diagram file<input name="title" maxlength="180" required value="'+esc(editor.title||'')+'" placeholder="architecture.diagram.json"></label><label>Diagram source<textarea name="content" data-vos-input="diagram-source" maxlength="1000000" required spellcheck="false" style="min-height:280px;font-family:ui-monospace,monospace">'+esc(editor.content||initialDiagram())+'</textarea></label><div data-vos-diagram-preview class="vos-diagram-preview" aria-live="polite"></div><p data-vos-diagram-error class="vos-error" role="status"></p><button class="vos-btn vos-primary" type="submit" '+(state.codeBusy?'disabled':'')+'>'+(state.codeBusy?'Saving…':'Save diagram version')+'</button> '+btn('cancel-code','Cancel')+'</form>';
+  }
+  function threeDCreateForm(){
+    const projects=state.summary?.projects||[];
+    return '<form id="vosThreeDCreateForm" class="vos-create-form"><h2>Create a 3D Project preview</h2><p class="vos-muted">This creates a canonical Visualize Project Map and shows its existing 3D projection. Workspace stores only the visualization and Project IDs.</p><label>Linked Project<select name="project_id" required>'+projects.map(project=>'<option value="'+esc(project.id)+'" '+(project.id===state.threeDProjectId?'selected':'')+'>'+esc(project.name)+'</option>').join('')+'</select></label><button class="vos-btn vos-primary" type="submit" '+(state.codeBusy?'disabled':'')+'>'+(state.codeBusy?'Creating…':'Create preview')+'</button> '+btn('cancel-3d','Cancel')+'</form>';
   }
   function updateDiagramPreview(){
     const preview=root.querySelector('[data-vos-diagram-preview]'),error=root.querySelector('[data-vos-diagram-error]'),source=root.querySelector('[data-vos-input="diagram-source"]')?.value;
@@ -529,6 +567,7 @@
         try{const linked=await api('/'+encodeURIComponent(id)+'/knowledge');state.knowledgeDocuments=linked.documents||[];state.knowledgeError='';}
         catch(error){state.knowledgeDocuments=[];state.knowledgeError=error.message||'Linked Knowledge is unavailable in Studio.';}
         await loadDiagramSources();
+        await load3DPreviews();
       }
     }catch(error){state.error=error.message||'Workspace unavailable';}
     finally{state.loading=false;render();}
@@ -629,6 +668,13 @@
       state.view.layout.panels.push(addKnowledge?{kind:'knowledge',resource_id:remainingKnowledge.id}:{kind:'project',resource_id:remainingProject.id});
       state.error='';render();return;
     }
+    if(action==='new-3d'){
+      const project=state.summary?.projects?.[0];
+      if(!project){state.error='Link an active Project to this Workspace before creating a 3D preview.';render();return;}
+      state.threeDProjectId=project.id;state.threeDChooser=true;state.error='';render();return;
+    }
+    if(action==='cancel-3d'){state.threeDChooser=false;render();return;}
+    if(action.startsWith('reload-3d:')){await load3DPreviews();render();return;}
     if(action==='cancel-code'){state.codeEditor=null;state.diagramEditor=null;state.error='';render();return;}
     if(action==='new-diagram'){
       const project=state.summary?.projects?.[0];
@@ -681,7 +727,7 @@
     if(action==='views'){
       if(!state.views.length){state.error='No saved views yet. Add panels and select Save View.';render();return;}
       const index=state.views.findIndex(x=>x.id===state.view?.id);
-      state.view=state.views[(index+1)%state.views.length];state.focusPanel=null;await loadDiagramSources();render();return;
+      state.view=state.views[(index+1)%state.views.length];state.focusPanel=null;await loadDiagramSources();await load3DPreviews();render();return;
     }
     if(action==='layout'){state.layoutMode=state.layoutMode==='grid'?'list':'grid';render();return;}
     if(action==='unfocus'){state.focusPanel=null;render();return;}
@@ -852,6 +898,23 @@
   });
   root.addEventListener('dragend',()=>root.classList.remove('vos-studio-dragging'));
   root.addEventListener('submit',async event=>{
+    if(event.target.id==='vosThreeDCreateForm'){
+      event.preventDefault();
+      const projectId=String(new FormData(event.target).get('project_id')||''),project=state.summary?.projects?.find(item=>item.id===projectId);
+      if(!project||!(state.workspace?.links||[]).some(link=>link.kind==='project'&&link.resource_id===projectId)){state.error='Choose an active Project linked to this Workspace.';render();return;}
+      state.codeBusy=true;state.error='';render();
+      try{
+        const created=await bridge().api('/visualizations',{method:'POST',body:JSON.stringify({title:(project.name||'Project')+' · 3D Project Structure',type:'project_map',mode:'live',source_kind:'project',project_id:projectId})});
+        const visual=created.visualization;
+        if(!visual?.id||visual.project_id!==projectId)throw new Error('Visualize did not return a Project-linked 3D source.');
+        if(!state.view)state.view={name:'Default',layout:{panels:[]}};
+        state.view.layout.panels.push({kind:'3d_preview',project_id:projectId,resource_id:visual.id});
+        state.threeDChooser=false;state.threeDPreviews[visual.id]={title:visual.title||'Project 3D preview'};
+        await load3DPreviews();
+      }catch(error){state.error=error.message||'3D Project preview could not be created';}
+      finally{state.codeBusy=false;render();}
+      return;
+    }
     if(event.target.id==='vosDiagramEditorForm'){
       event.preventDefault();
       const editor=state.diagramEditor;if(!editor||!state.workspace)return;
