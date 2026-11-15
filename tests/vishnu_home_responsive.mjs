@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 
-await mkdir("artifacts", { recursive: true });
+const screenshotDir=process.env.VISHNU_HOME_SCREENSHOT_DIR||"artifacts";
+await mkdir(screenshotDir, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const project = {
   id: "project-1", name: "Responsive workspace", goal: "Verify the Vishnu Home layout",
@@ -28,7 +29,7 @@ try {
     else if (path === "/preferences") body = { continuous_voice: true, voice_rate: 1, quiet_hours: true };
     else if (path === "/projects") body = { projects: [project] };
     else if (path === "/projects/project-1") body = { project };
-    else if (path.startsWith("/conversations") && method === "POST") {
+    else if (path === "/conversations" && method === "POST") {
       created += 1;
       active = { conversation: { id: `global-new-${created}`, title: "New conversation" }, events: [] };
       conversations.unshift(active.conversation);
@@ -73,7 +74,7 @@ try {
     assert.ok(layout.cards.every(card=>card.left>=0&&card.right<=width+1&&card.height>=44),'unclipped Home actions at '+width);
     assert.ok(layout.composer.left>=0&&layout.composer.right<=width+1,'canonical composer visible at '+width);
     if(width<=900)assert.ok(layout.sphere.bottom<=layout.greeting.top+5,'mobile Core precedes greeting at '+width);
-    if([320,390,1440].includes(width))await page.screenshot({path:'artifacts/vishnu-home-'+width+'.png',fullPage:true});
+    if([320,390,1440].includes(width))await page.screenshot({path:`${screenshotDir}/vishnu-home-${width}.png`,fullPage:true});
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -90,7 +91,7 @@ try {
   assert.equal(await page.locator("#vContextChip").isVisible(), true, "system-wide context chip is available in chat");
   await page.fill("#message", "Hello from Home");
   await page.press("#message", "Enter");
-  await page.getByText("Vishnu reply from the system-wide conversation.").waitFor({ state: "visible", timeout: 10000 });
+  await page.getByText("Vishnu reply from the system-wide conversation.",{exact:true}).waitFor({ state: "visible", timeout: 10000 });
   assert.equal(active.conversation.id, "global-new-1", "Home message stays on the new system-wide thread");
   assert.deepEqual(errors, [], "Home renders without uncaught JavaScript errors");
   console.log("Vishnu P2-01 Home responsive and canonical conversation regression checks passed.");

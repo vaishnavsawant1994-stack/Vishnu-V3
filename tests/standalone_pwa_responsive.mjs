@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 import { STANDALONE_SWEEP_WIDTHS, assertNoViewportOverflow } from "./engineering_ui/device_matrix.mjs";
 
+const screenshotDir=process.env.STANDALONE_PWA_SCREENSHOT_DIR||"artifacts";
+await mkdir(screenshotDir,{recursive:true});
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 const errors = [];
@@ -39,7 +42,7 @@ try {
     }
     if ([320, 390, 768, 1440, 2560].includes(width)) {
       const size = width < 400 ? "phone" : width < 900 ? "tablet" : width < 2000 ? "desktop" : "wide";
-      await page.screenshot({ path: `artifacts/standalone-pwa-${size}-${width}.png`, fullPage: true });
+      await page.screenshot({ path: `${screenshotDir}/standalone-pwa-${size}-${width}.png`, fullPage: true });
     }
   }
   await page.setViewportSize({ width: 320, height: 480 });
