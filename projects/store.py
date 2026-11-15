@@ -184,6 +184,7 @@ class ProjectStore:
                 task['file_ids'] = [row['file_id'] for row in con.execute(
                     'SELECT file_id FROM project_task_files WHERE task_id=? ORDER BY file_id', (task['id'],)).fetchall()]
             project['files'] = [dict(row) for row in con.execute('''SELECT f.*,
+                    (SELECT media_type FROM project_file_blobs b WHERE b.file_id=f.id) media_type,
                     (SELECT size_bytes FROM project_file_blobs b WHERE b.file_id=f.id) size_bytes,
                     COALESCE(i.state, CASE WHEN f.kind='link' THEN 'not_indexed' ELSE 'not_indexed' END) indexing_state,
                     (SELECT count(*) FROM project_file_versions v WHERE v.file_id=f.id) version_count,
@@ -552,14 +553,22 @@ class ProjectStore:
                     (project_id, like, like, limit)).fetchall()
         return [dict(row) for row in rows]
 
-    def save_deliverable(self, project_id, *, title, content, file_id=None):
+    def save_deliverable(self, project_id, *, title, content, file_id=None,
+                         media_type='text/markdown; charset=utf-8'):
         title = str(title or '').strip()[:180]
         if not title or not isinstance(content, (str, bytes)):
             raise ValueError('A title and deliverable content are required')
+        allowed_media_types = {
+            'text/markdown; charset=utf-8', 'text/plain; charset=utf-8',
+            'text/x-python; charset=utf-8', 'application/javascript; charset=utf-8',
+            'application/typescript; charset=utf-8', 'text/html; charset=utf-8',
+            'text/css; charset=utf-8', 'application/json; charset=utf-8',
+        }
+        if media_type not in allowed_media_types:
+            raise ValueError('Unsupported deliverable media type')
         raw = content.encode('utf-8') if isinstance(content, str) else content
         if not raw or len(raw) > 1_000_000:
             raise ValueError('Deliverables must be between 1 byte and 1 MB')
-        media_type = 'text/markdown; charset=utf-8'
         stamp = _now()
         with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute("SELECT 1 FROM projects WHERE id=? AND status!='archived'", (project_id,)).fetchone():

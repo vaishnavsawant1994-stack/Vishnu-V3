@@ -198,6 +198,16 @@ class ProjectStoreTests(unittest.TestCase):
             self.assertEqual(next(row for row in project['files'] if row['id'] == file_id)['version_count'], 2)
             self.assertEqual([row['version'] for row in store.file_versions(project['id'], file_id)], [2, 1])
             self.assertEqual(store.file_version_blob(project['id'], file_id, 1)['content'], b'# Draft one')
+            source = store.save_deliverable(project['id'], title='main.py', content='print("one")',
+                                            media_type='text/x-python; charset=utf-8')
+            source_file = next(row for row in source['files'] if row['title'] == 'main.py')
+            self.assertEqual(source_file['media_type'], 'text/x-python; charset=utf-8')
+            source = store.save_deliverable(project['id'], title='main.py', content='print("two")',
+                                            file_id=source_file['id'], media_type='text/x-python; charset=utf-8')
+            self.assertEqual(next(row for row in source['files'] if row['id'] == source_file['id'])['version_count'], 2)
+            self.assertEqual(store.file_version_blob(project['id'], source_file['id'], 1)['content'], b'print("one")')
+            with self.assertRaisesRegex(ValueError, 'Unsupported deliverable media type'):
+                store.save_deliverable(project['id'], title='unsafe.bin', content='data', media_type='application/octet-stream')
             self.assertIsNone(store.file_versions(other['id'], file_id))
             self.assertIsNone(store.file_version_blob(other['id'], file_id, 1))
 

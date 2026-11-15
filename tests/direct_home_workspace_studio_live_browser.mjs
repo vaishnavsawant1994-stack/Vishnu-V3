@@ -131,7 +131,41 @@ try{
   assert.ok(studioKnowledge,'the Studio Knowledge panel should open its canonical record');
   const savedKnowledgePanelTitle=await studioKnowledgePanel.locator('header strong').innerText();
   assert.equal(savedKnowledgePanelTitle,studioKnowledge.title,'the Studio Knowledge panel title should match its canonical record');
-  const savedPanelNames=[...reorderedPanelNames,savedKnowledgePanelTitle];
+  const sourceTitle='workspace-'+Date.now()+'.py';
+  await page.locator('#vishnuOs1620 [data-vos="new-code"]').click();
+  await page.locator('#vosCodeEditorForm [name="project_id"]').selectOption(projectId);
+  await page.locator('#vosCodeEditorForm [name="title"]').fill(sourceTitle);
+  await page.locator('#vosCodeEditorForm [name="media_type"]').selectOption('text/x-python; charset=utf-8');
+  await page.locator('#vosCodeEditorForm [name="content"]').fill('print("workspace source v1")');
+  const sourceCreateResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
+    new URL(response.url()).pathname.endsWith('/deliverables'));
+  await page.locator('#vosCodeEditorForm button[type="submit"]').click();
+  const sourceCreate=await sourceCreateResponse;
+  assert.equal(sourceCreate.status(),201,'Studio source creation should use the canonical Project deliverables API');
+  const sourceCreateBody=await sourceCreate.json();
+  const sourceFile=sourceCreateBody.project.files.find(file=>file.title===sourceTitle&&file.kind==='deliverable');
+  assert.ok(sourceFile,'saved source should be a canonical Project deliverable');
+  assert.equal(sourceFile.media_type,'text/x-python; charset=utf-8','the source media type should persist');
+  await page.locator('#vishnuOs1620 [data-vos="edit-code:'+projectId+':'+sourceFile.id+'"]').click();
+  await page.locator('#vosCodeEditorForm [name="content"]').waitFor();
+  assert.equal(await page.locator('#vosCodeEditorForm [name="content"]').inputValue(),'print("workspace source v1")',
+    'Studio should load canonical source bytes into its editor');
+  await page.locator('#vosCodeEditorForm [name="content"]').fill('print("workspace source v2")');
+  const sourceUpdateResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
+    new URL(response.url()).pathname.endsWith('/deliverables'));
+  await page.locator('#vosCodeEditorForm button[type="submit"]').click();
+  const sourceUpdate=await sourceUpdateResponse;
+  assert.equal(sourceUpdate.status(),201,'editing Studio source should create a canonical Project file version');
+  const sourceUpdateBody=await sourceUpdate.json();
+  const updatedSource=sourceUpdateBody.project.files.find(file=>file.id===sourceFile.id);
+  assert.equal(updatedSource.version_count,2,'source edits should retain immutable earlier versions');
+  assert.equal(updatedSource.current_version,2,'the edited source should advance its current version');
+  const sourceV1=await page.evaluate(async ({projectId,fileId})=>{
+    const response=await fetch('/iphone/api/projects/'+encodeURIComponent(projectId)+'/files/'+encodeURIComponent(fileId)+'/versions/1/download',{credentials:'same-origin'});
+    return response.ok?response.text():null;
+  },{projectId,fileId:sourceFile.id});
+  assert.equal(sourceV1,'print("workspace source v1")','version 1 should remain unchanged after editing');
+  const savedPanelNames=[...reorderedPanelNames,savedKnowledgePanelTitle,sourceTitle];
   assert.equal(await page.locator('#vishnuOs1620').getByText('This private note must stay in the Project editor.').count(),0,
     'Workspace Studio must not receive canonical task descriptions');
   const savedViewResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
@@ -141,15 +175,15 @@ try{
   assert.equal(savedView.status(),201,'saving a Studio view should persist it through the canonical Workspace API');
   const savedViewBody=await savedView.json();
   assert.deepEqual(savedViewBody.view?.layout?.panels?.map(panel=>panel.resource_id),
-    savedPanelNames.map(name=>name===projectName?projectId:name===secondProjectName?secondProject.id:studioKnowledge.id),
-    'the saved view should persist reordered canonical Project and Knowledge references');
+    savedPanelNames.map(name=>name===projectName?projectId:name===secondProjectName?secondProject.id:name===sourceTitle?sourceFile.id:studioKnowledge.id),
+    'the saved view should persist reordered Project, Knowledge and Code references');
   assert.equal(new URL(savedView.url()).pathname.split('/').slice(-3,-2)[0],workspaceId,
     'the Studio view must be saved to the Workspace created in this flow');
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'overview'),workspaceId);
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'studio'),workspaceId);
   await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Review Studio integration').waitFor();
   assert.deepEqual(await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents(),savedPanelNames,
-    'reopening Studio should restore the persisted Project and Knowledge panels');
+    'reopening Studio should restore the persisted Project, Knowledge and Code panels');
   await page.locator('#vishnuOs1620 [data-vos="open-knowledge:'+studioKnowledge.id+'"]').click();
   await page.locator('.knowledge-note-dialog h2').getByText('Edit note').waitFor();
   await page.locator('.knowledge-note-dialog [aria-label="Close note editor"]').click();
@@ -159,5 +193,5 @@ try{
   await page.locator('#moduleBody h2').filter({hasText:'Work plan'}).waitFor();
   await page.locator('#moduleBody').getByText('Generate Vishnu’s canonical WorkPlan',{exact:true}).waitFor();
   assert.deepEqual(errors,[],'live Direct Home Studio should not produce browser errors');
-  console.log('Direct Home Workspace integration passed: Knowledge notes create and edit canonically, metadata-only Knowledge panels open and persist, Project panels reorder and restore, task notes stay private, and Project Plan opens for editing.');
+  console.log('Direct Home Workspace integration passed: Knowledge notes create and edit canonically, metadata-only Knowledge and versioned Code panels persist in Studio, Project panels reorder and restore, task notes stay private, and Project Plan opens for editing.');
 }finally{await browser.close();}

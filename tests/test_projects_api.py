@@ -119,6 +119,32 @@ class ProjectApiTests(unittest.TestCase):
         })
         self.assertEqual(response.status_code, 422)
 
+    def test_code_deliverables_are_versioned_and_reject_unapproved_media_types(self):
+        project_id = self.store.create(name='Code workspace project')['id']
+        first = self.client.post(f'/iphone/api/projects/{project_id}/deliverables', json={
+            'title': 'main.py', 'content': 'print("v1")',
+            'media_type': 'text/x-python; charset=utf-8',
+        })
+        self.assertEqual(first.status_code, 201, first.text)
+        project = first.json()['project']
+        source = next(row for row in project['files'] if row['title'] == 'main.py')
+        self.assertEqual(source['media_type'], 'text/x-python; charset=utf-8')
+        second = self.client.post(f'/iphone/api/projects/{project_id}/deliverables', json={
+            'title': 'main.py', 'content': 'print("v2")', 'file_id': source['id'],
+            'media_type': 'text/x-python; charset=utf-8',
+        })
+        self.assertEqual(second.status_code, 201, second.text)
+        latest = next(row for row in second.json()['project']['files'] if row['id'] == source['id'])
+        self.assertEqual(latest['version_count'], 2)
+        self.assertEqual(latest['current_version'], 2)
+        old_version = self.client.get(f'/iphone/api/projects/{project_id}/files/{source["id"]}/versions/1/download')
+        self.assertEqual(old_version.status_code, 200, old_version.text)
+        self.assertEqual(old_version.content, b'print("v1")')
+        rejected = self.client.post(f'/iphone/api/projects/{project_id}/deliverables', json={
+            'title': 'unsafe.bin', 'content': 'payload', 'media_type': 'application/octet-stream',
+        })
+        self.assertEqual(rejected.status_code, 422)
+
     def test_project_file_upload_is_owner_authenticated_and_project_scoped(self):
         project_id = self.store.create(name='Files test')['id']
         response = self.client.post(f'/iphone/api/projects/{project_id}/files/upload', json={

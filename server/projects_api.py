@@ -189,6 +189,20 @@ class DeliverableBody(BaseModel):
     title: str = Field(min_length=1, max_length=180)
     content: str = Field(min_length=1, max_length=1_000_000)
     file_id: str | None = Field(default=None, max_length=100)
+    media_type: str = Field(default='text/markdown; charset=utf-8', max_length=80)
+
+    @field_validator('media_type')
+    @classmethod
+    def validate_deliverable_media_type(cls, value):
+        allowed = {
+            'text/markdown; charset=utf-8', 'text/plain; charset=utf-8',
+            'text/x-python; charset=utf-8', 'application/javascript; charset=utf-8',
+            'application/typescript; charset=utf-8', 'text/html; charset=utf-8',
+            'text/css; charset=utf-8', 'application/json; charset=utf-8',
+        }
+        if value not in allowed:
+            raise ValueError('Unsupported deliverable media type')
+        return value
 
 
 class ProjectFileSearchBody(BaseModel):
@@ -591,7 +605,8 @@ def projects_router(runtime, store: ProjectStore):
                                  pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
         authenticate(pa_device, pa_token, write=True)
         try:
-            value = store.save_deliverable(project_id, title=body.title, content=body.content, file_id=body.file_id)
+            value = store.save_deliverable(project_id, title=body.title, content=body.content,
+                                           file_id=body.file_id, media_type=body.media_type)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         if not value:

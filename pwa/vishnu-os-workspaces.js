@@ -57,7 +57,7 @@
     workspace:null, summary:null, views:[], view:null, template:'blank',
     query:'', filter:'all', draft:{name:'',description:''}, createRequestId:null, loading:false, error:'', command:false,
     commandText:'', commandFilter:'all', focusPanel:null,
-    layoutMode:'grid', createBusy:false, pendingCover:null, enabledModules:[...templateModules.blank], settingsModules:null, commandRecents:[], knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', workspaceFiles:[], fileQuery:'', fileError:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
+    layoutMode:'grid', createBusy:false, pendingCover:null, codeEditor:null, codeBusy:false, enabledModules:[...templateModules.blank], settingsModules:null, commandRecents:[], knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', workspaceFiles:[], fileQuery:'', fileError:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
   };
   const root=document.createElement('div');
   root.id='vishnuOs1620';
@@ -252,7 +252,9 @@
   function studioPanel(panel,i){
     const match=panel.kind==='project'?(state.summary?.projects||[]).find(p=>p.id===panel.resource_id):null;
     const knowledge=panel.kind==='knowledge'?state.knowledgeDocuments.find(document=>String(document.id)===String(panel.resource_id)):null;
-    const title=match?.name||knowledge?.title||panel.label||'Unavailable resource';
+    const codeProject=panel.kind==='code'?(state.summary?.projects||[]).find(p=>p.id===panel.project_id):null;
+    const codeFile=codeProject?.files?.find(file=>file.id===panel.resource_id&&file.kind==='deliverable');
+    const title=match?.name||knowledge?.title||codeFile?.title||panel.label||'Unavailable resource';
     const tasks=(match?.tasks||[]).slice(0,5);
     const files=(match?.files||[]).slice(0,4);
     const taskRows=tasks.map(task=>'<li><strong>'+esc(task.title||'Untitled task')+'</strong>'+badge(String(task.status||'planned').replaceAll('_',' '))+'<small>'+esc(task.owner||'Unassigned')+(task.due_date?' · Due '+esc(task.due_date):'')+'</small></li>').join('');
@@ -261,20 +263,21 @@
       btn('focus:'+i,'⤢','vos-link','aria-label="Focus panel"')+
       btn('move:'+i,'↔','vos-link','aria-label="Move panel to next position"')+
       btn('remove:'+i,'×','vos-link','aria-label="Remove panel"')+'</header>'+
-      '<p class="vos-muted">'+esc(panel.kind)+' · '+(match?'Linked canonical Project':knowledge?'Linked canonical Knowledge':'Resource not available')+'</p>'+
+      '<p class="vos-muted">'+esc(panel.kind)+' · '+(match?'Linked canonical Project':knowledge?'Linked canonical Knowledge':codeFile?'Canonical Project file · version '+Number(codeFile.current_version||1):'Resource not available')+'</p>'+
       (match?'<p>'+esc(match.description||'No project description is available.')+'</p>'+badge(match.status)+
         '<div class="vos-studio-data"><section><h3>Project plan</h3><p class="vos-muted">'+Number(match.done_count||0)+' of '+Number(match.task_count||tasks.length)+' tasks complete · '+Number(match.milestones?.length||0)+' milestones</p>'+
         (taskRows?'<ul>'+taskRows+'</ul>':'<p class="vos-muted">No canonical tasks are recorded yet.</p>')+btn('project-plan:'+match.id,'Open Project Plan →','vos-link')+'</section>'+
         '<section><h3>Project files</h3>'+(fileRows?'<ul>'+fileRows+'</ul>':'<p class="vos-muted">No files are attached to this Project.</p>')+btn('file-project:'+match.id,'Open Project Files →','vos-link')+'</section></div>'+
         btn('project:'+match.id,'Open Project Overview →','vos-link'):
       knowledge?'<p class="vos-muted">'+esc(knowledge.filename||knowledge.media_type||'Canonical Knowledge')+' · '+esc(knowledge.access_class||'owner')+'</p><p>Content stays in the canonical Knowledge library and is checked again when opened.</p>'+btn('open-knowledge:'+knowledge.id,'Open in Knowledge →','vos-link'):
+      codeFile?'<p>Source stays in the linked Project’s versioned file store. Editing creates a new immutable version.</p>'+btn('edit-code:'+codeProject.id+':'+codeFile.id,'Edit source →','vos-link'):
       '<p class="vos-muted">This item is not currently reachable. No data has been copied.</p>')+'</article>';
   }
   function studioPage(){
     const panels=state.view?.layout?.panels||[];
     const narrowed=state.focusPanel===null?panels:panels.filter((_,i)=>i===state.focusPanel);
     return workspaceHeader()+
-      '<div class="vos-studio-toolbar">'+btn('add-panel','＋ Project','vos-primary')+btn('add-knowledge-panel','＋ Knowledge','vos-primary')+
+      '<div class="vos-studio-toolbar">'+btn('add-panel','＋ Project','vos-primary')+btn('add-knowledge-panel','＋ Knowledge','vos-primary')+btn('new-code','＋ Code','vos-primary')+
       btn('layout','Layout: '+esc(state.layoutMode))+
       btn('views','Views ▾')+btn('save-view','Save View')+
       (state.focusPanel!==null?btn('unfocus','Exit Focus'):'')+'</div>'+
@@ -282,7 +285,20 @@
       narrowed.length?'<div class="vos-studio-grid '+(state.focusPanel!==null?'focused':state.layoutMode==='list'?'vos-list':'')+'">'+
       narrowed.map((panel,index)=>studioPanel(panel,state.focusPanel===null?index:state.focusPanel)).join('')+'</div>':
       '<div class="vos-empty">Your Studio is ready. Add an existing Project to the workbench.</div>')+
-      '<p class="vos-muted">Drag panels to reorder, or use Move panel to next position. Save View keeps the layout for this Workspace. Panels reference canonical Project or Knowledge records; edits stay in their existing editors.</p>';
+      (state.codeEditor?codeEditorForm():'')+
+      '<p class="vos-muted">Drag panels to reorder, or use Move panel to next position. Save View keeps the layout for this Workspace. Project, Knowledge and Code panels reference canonical records; code edits create versioned Project files.</p>';
+  }
+  function codeEditorForm(){
+    const editor=state.codeEditor;
+    const projects=state.summary?.projects||[];
+    const types=[['text/plain; charset=utf-8','Plain text'],['text/x-python; charset=utf-8','Python'],['application/javascript; charset=utf-8','JavaScript'],['application/typescript; charset=utf-8','TypeScript'],['text/html; charset=utf-8','HTML'],['text/css; charset=utf-8','CSS'],['application/json; charset=utf-8','JSON'],['text/markdown; charset=utf-8','Markdown']];
+    return '<form id="vosCodeEditorForm" class="vos-create-form"><h2>'+(editor.fileId?'Edit Project source':'Create Project source')+'</h2>'+
+      '<p class="vos-muted">This stores text as a versioned file in the selected canonical Project. It does not execute code.</p>'+
+      '<label>Linked Project<select name="project_id" required '+(editor.fileId?'disabled':'')+'>'+projects.map(project=>'<option value="'+esc(project.id)+'" '+(project.id===editor.projectId?'selected':'')+'>'+esc(project.name)+'</option>').join('')+'</select></label>'+
+      '<label>File name<input name="title" maxlength="180" required value="'+esc(editor.title||'')+'" placeholder="main.py"></label>'+
+      '<label>File type<select name="media_type">'+types.map(([type,label])=>'<option value="'+type+'" '+(type===editor.mediaType?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
+      '<label>Source<textarea name="content" maxlength="1000000" required spellcheck="false" style="min-height:320px;font-family:ui-monospace,monospace">'+esc(editor.content||'')+'</textarea></label>'+
+      '<button class="vos-btn vos-primary" type="submit" '+(state.codeBusy?'disabled':'')+'>'+(state.codeBusy?'Saving…':'Save version')+'</button> '+btn('cancel-code','Cancel')+'</form>';
   }
   function commandPalette(){
     if(!state.command)return '';
@@ -568,6 +584,25 @@
       state.view.layout.panels.push(addKnowledge?{kind:'knowledge',resource_id:remainingKnowledge.id}:{kind:'project',resource_id:remainingProject.id});
       state.error='';render();return;
     }
+    if(action==='cancel-code'){state.codeEditor=null;state.error='';render();return;}
+    if(action==='new-code'){
+      const project=state.summary?.projects?.[0];
+      if(!project){state.error='Link an active Project to this Workspace before creating a source file.';render();return;}
+      state.codeEditor={projectId:project.id,fileId:null,title:'',content:'',mediaType:'text/plain; charset=utf-8'};state.error='';render();return;
+    }
+    if(action.startsWith('edit-code:')){
+      const [,projectId,fileId]=action.split(':');
+      const project=state.summary?.projects?.find(item=>item.id===projectId);
+      const file=project?.files?.find(item=>item.id===fileId&&item.kind==='deliverable');
+      if(!project||!file){state.error='That source file is no longer available through a linked Project.';render();return;}
+      try{
+        const response=await fetch('/iphone/api/projects/'+encodeURIComponent(projectId)+'/files/'+encodeURIComponent(fileId)+'/download',{credentials:'same-origin',headers:{Accept:'text/plain'}});
+        if(!response.ok)throw new Error(response.status===401||response.status===403?'Project access is no longer available.':'Project source could not be loaded.');
+        const content=await response.text();
+        state.codeEditor={projectId,fileId,title:file.title,content,mediaType:file.media_type||'text/plain; charset=utf-8'};state.error='';render();
+      }catch(error){state.error=error.message||'Project source could not be loaded';render();}
+      return;
+    }
     if(action==='save-view'){
       if(!state.workspace)return;
       const body={name:state.view?.name||'Default',layout:state.view?.layout||{panels:[]}};
@@ -754,6 +789,30 @@
   });
   root.addEventListener('dragend',()=>root.classList.remove('vos-studio-dragging'));
   root.addEventListener('submit',async event=>{
+    if(event.target.id==='vosCodeEditorForm'){
+      event.preventDefault();
+      const editor=state.codeEditor;if(!editor||!state.workspace)return;
+      const fd=new FormData(event.target);
+      const projectId=editor.fileId?editor.projectId:String(fd.get('project_id')||'');
+      const project=state.summary?.projects?.find(item=>item.id===projectId);
+      if(!project){state.error='Choose a Project linked to this Workspace.';render();return;}
+      const body={title:String(fd.get('title')||'').trim(),content:String(fd.get('content')||''),media_type:String(fd.get('media_type')||'text/plain; charset=utf-8')};
+      if(editor.fileId)body.file_id=editor.fileId;
+      const existingFiles=new Set((project.files||[]).map(file=>file.id));
+      state.codeBusy=true;state.error='';render();
+      try{
+        const result=await bridge().api('/projects/'+encodeURIComponent(projectId)+'/deliverables',{method:'POST',body:JSON.stringify(body)});
+        const updated=result.project;
+        state.summary.projects=state.summary.projects.map(item=>item.id===projectId?updated:item);
+        if(!editor.fileId){
+          const file=updated.files?.find(item=>item.kind==='deliverable'&&!existingFiles.has(item.id));
+          if(file){if(!state.view)state.view={name:'Default',layout:{panels:[]}};state.view.layout.panels.push({kind:'code',project_id:projectId,resource_id:file.id});}
+        }
+        state.codeEditor=null;state.error='';
+      }catch(error){state.error=error.message||'Project source could not be saved';}
+      finally{state.codeBusy=false;render();}
+      return;
+    }
     if(event.target.id==='vosWorkspaceModulesForm'){
       event.preventDefault();
       const enabled=[...event.target.querySelectorAll('[data-vos-module-setting]:checked')].map(input=>input.dataset.vosModuleSetting);
