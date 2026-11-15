@@ -18,9 +18,28 @@ try{
     const response=await fetch('/iphone/api/knowledge/notes',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({title:name,content:'Temporary Knowledge library deletion flow check for '+name+'.'})});
     const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Knowledge note setup failed (${response.status})`);return data;
   },title);
+  const sourceTitle='Knowledge metadata source '+Date.now(),sourceDocument=await page.evaluate(async title=>{
+    const response=await fetch('/iphone/api/knowledge',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({filename:'knowledge-metadata-source.txt',title,text:'Content retained while only the source title and description are edited.',source:'owner:browser-qa',metadata:{description:'Original source description'}})});
+    const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Knowledge setup failed (${response.status})`);return data;
+  },sourceTitle);
   const cancelTitle='Knowledge delete cancel '+Date.now(),cancelNote=await createNote(cancelTitle);
   await page.locator('[data-app-module="knowledge"]:visible').first().click();
   await page.locator('#moduleBody .p3kn-page').waitFor();
+  const sourceRow=page.locator('#moduleBody [data-kn-open="'+sourceDocument.id+'"]');
+  await sourceRow.waitFor();await sourceRow.click();
+  await page.locator('#moduleBody .p3kn-detail [data-kn-action="edit-details"]').click();
+  const editDialog=page.locator('#p3knEditDetailsDialog');await editDialog.waitFor({state:'visible'});
+  await editDialog.locator('[name="title"]').fill(sourceTitle+' renamed');
+  await editDialog.locator('[name="description"]').fill('Updated description from the visible library editor.');
+  const metadataSave=page.waitForResponse(response=>response.request().method()==='PATCH'&&new URL(response.url()).pathname.endsWith('/api/knowledge/'+sourceDocument.id));
+  await editDialog.getByRole('button',{name:'Save details'}).click();
+  const metadataResponse=await metadataSave;assert.equal(metadataResponse.status(),200,'source metadata edit should use canonical Knowledge PATCH');
+  const updatedSource=await metadataResponse.json();
+  assert.equal(updatedSource.title,sourceTitle+' renamed');
+  assert.equal(updatedSource.metadata.description,'Updated description from the visible library editor.');
+  assert.equal(updatedSource.checksum,sourceDocument.checksum,'metadata edit must not alter immutable source bytes');
+  await sourceRow.waitFor({state:'detached'});
+  await page.locator('#moduleBody [data-kn-open="'+sourceDocument.id+'"]').filter({hasText:sourceTitle+' renamed'}).waitFor();
   const cancelRow=page.locator('#moduleBody [data-kn-open="'+cancelNote.id+'"]').filter({hasText:cancelTitle});
   await cancelRow.waitFor();
   await cancelRow.click();
@@ -136,5 +155,5 @@ try{
   const duplicateResult=await duplicateImport.json();
   assert.equal(duplicateResult.imported_count,0,'archive import should be idempotent for content already present');
   assert.deepEqual(errors,[],'Knowledge library delete journey should not produce browser errors');
-  console.log('Direct Home Knowledge library passed: confirmed and cancel deletion, version rollback, Markdown import, ZIP archive export/import, and idempotent archive re-import.');
+  console.log('Direct Home Knowledge library passed: source title/description edits with checksum preservation, confirmed and cancel deletion, version rollback, Markdown import, ZIP archive export/import, and idempotent archive re-import.');
 }finally{await browser.close();}
