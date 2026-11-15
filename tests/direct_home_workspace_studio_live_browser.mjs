@@ -26,6 +26,11 @@ try{
     const response=await fetch('/iphone/api/projects',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({name,goal:'Verify multiple canonical Project panels can be ordered.'})});
     const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Second Project setup failed (${response.status})`);return data.project;
   },secondProjectName);
+  const noteTitle='Studio Knowledge '+Date.now();
+  const note=await page.evaluate(async title=>{
+    const response=await fetch('/iphone/api/knowledge/notes',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({title,content:'# Canonical note\nOriginal content',tags:['workspace-studio']})});
+    const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Knowledge setup failed (${response.status})`);return data;
+  },noteTitle);
   await page.evaluate(async id=>{await window.openModule('projects');await window.openProject(id,'overview')},projectId);
   await page.getByRole('heading',{name:projectName}).waitFor();
 
@@ -35,14 +40,51 @@ try{
   await page.locator('#vishnuOs1620 [data-vos="create"]').first().click();
   await page.locator('#vosWorkspaceForm [name="name"]').fill('Studio '+Date.now());
   await page.locator('#vosWorkspaceForm [name="description"]').fill('Live canonical Project integration check.');
+  const workspaceCreateResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
+    new URL(response.url()).pathname.endsWith('/os/workspaces'));
   await page.locator('#vosWorkspaceForm button[type="submit"]').click();
+  const workspaceCreate=await workspaceCreateResponse;
+  assert.equal(workspaceCreate.status(),201,'Workspace creation should persist through the canonical API');
+  const workspaceId=(await workspaceCreate.json()).workspace?.id;
+  assert.ok(workspaceId,'canonical Workspace ID should be returned after creation');
   await page.locator('#vishnuOs1620 [data-vos="link-project"]').click();
   await page.locator('#vosLinkProjectTitle').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="link-project-id:'+projectId+'"]').click();
   await page.locator('#vishnuOs1620 [data-vos="link-project"]').click();
   await page.locator('#vosLinkProjectTitle').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="link-project-id:'+secondProject.id+'"]').click();
-  await page.locator('#vishnuOs1620 [data-vos="studio"]').first().click();
+  await page.locator('#vishnuOs1620 .vos-tabs [data-vos="knowledge"]').click();
+  await page.locator('#vishnuOs1620 [data-vos="link-knowledge"]').click();
+  await page.locator('#vosKnowledgeTitle').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos-input="knowledge-search"]').fill(noteTitle);
+  await page.locator('#vishnuOs1620 [data-vos="link-knowledge-id:'+note.id+'"]').click();
+  await page.locator('#vishnuOs1620 [data-vos="open-knowledge:'+note.id+'"]').click();
+  await page.locator('.knowledge-note-dialog').waitFor();
+  await page.locator('.knowledge-note-dialog #kn-title').fill(noteTitle+' edited');
+  await page.locator('.knowledge-note-dialog #kn-content').fill('# Canonical note\nEdited from the linked Workspace entry.');
+  const noteSaveResponse=page.waitForResponse(response=>response.request().method()==='PUT'&&
+    new URL(response.url()).pathname.endsWith('/knowledge/notes/'+note.id));
+  await page.locator('.knowledge-note-dialog .kn-save').click();
+  const noteSave=await noteSaveResponse;
+  assert.equal(noteSave.status(),200,'Workspace Open should save through the canonical Knowledge note API');
+  const updatedNote=await noteSave.json();
+  const savedNote=await page.evaluate(async id=>{
+    const response=await fetch('/iphone/api/knowledge/'+encodeURIComponent(id),{credentials:'same-origin',headers:{Accept:'application/json'}});
+    const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Knowledge readback failed (${response.status})`);return data;
+  },updatedNote.id);
+  assert.equal(savedNote.title,noteTitle+' edited','the canonical note title should persist');
+  assert.match(savedNote.content,/Edited from the linked Workspace entry/,'the canonical note content should persist');
+  await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'knowledge'),workspaceId);
+  const workspaceKnowledge=await page.evaluate(async id=>{
+    const response=await fetch('/iphone/api/os/workspaces/'+encodeURIComponent(id)+'/knowledge',{credentials:'same-origin',headers:{Accept:'application/json'}});
+    const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Workspace Knowledge readback failed (${response.status})`);return data.documents;
+  },workspaceId);
+  assert.ok(workspaceKnowledge.some(document=>document.id===updatedNote.id&&document.link_id===note.id),
+    'Workspace Knowledge should follow the updated current version while retaining the original link identity: '+JSON.stringify(workspaceKnowledge));
+  await page.locator('#vishnuOs1620').getByText(noteTitle+' edited').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="open-knowledge:'+updatedNote.id+'"]').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="unlink-knowledge:'+note.id+'"]').waitFor();
+  await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'studio'),workspaceId);
   await page.locator('#vishnuOs1620 .vos-studio-toolbar').waitFor();
   await page.locator('#vishnuOs1620 .vos-studio-grid, #vishnuOs1620 .vos-empty').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="add-panel"]').click();
@@ -73,8 +115,8 @@ try{
   assert.deepEqual(savedViewBody.view?.layout?.panels?.map(panel=>panel.resource_id),
     reorderedPanelNames.map(name=>name===projectName?projectId:secondProject.id),
     'the saved view should persist the reordered canonical Project references');
-  const workspaceId=new URL(savedView.url()).pathname.split('/').slice(-3,-2)[0];
-  assert.ok(workspaceId,'Studio save should target a Workspace');
+  assert.equal(new URL(savedView.url()).pathname.split('/').slice(-3,-2)[0],workspaceId,
+    'the Studio view must be saved to the Workspace created in this flow');
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'overview'),workspaceId);
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'studio'),workspaceId);
   await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Review Studio integration').waitFor();
@@ -85,5 +127,5 @@ try{
   await page.locator('#moduleBody h2').filter({hasText:'Work plan'}).waitFor();
   await page.locator('#moduleBody').getByText('Generate Vishnu’s canonical WorkPlan',{exact:true}).waitFor();
   assert.deepEqual(errors,[],'live Direct Home Studio should not produce browser errors');
-  console.log('Direct Home live Studio integration passed: canonical Project panels reorder and persist, task notes stay private, saved layouts restore, and Project Plan opens for editing.');
+  console.log('Direct Home Workspace integration passed: linked Knowledge edits persist canonically, Project panels reorder and restore, task notes stay private, and Project Plan opens for editing.');
 }finally{await browser.close();}

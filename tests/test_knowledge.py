@@ -66,6 +66,19 @@ def test_available_to_vishnu_gate_and_collection_lifecycle(tmp_path):
     assert store.detail(document['id']) is not None
 
 
+def test_workspace_reference_resolves_latest_immutable_note_version(tmp_path):
+    store = KnowledgeStore(tmp_path / 'knowledge.sqlite3', tmp_path / 'objects')
+    original = store.create_note(title='Workspace linked note', content='Version one')
+    updated = store.update_note(original['id'], title='Workspace linked note revised', content='Version two')
+
+    assert updated['id'] != original['id']
+    assert store.detail(original['id'], include_history=False)['current'] is False
+    current = store.current_version(original['id'], include_history=False)
+    assert current['id'] == updated['id']
+    assert current['title'] == 'Workspace linked note revised'
+    assert current['content'] == 'Version two'
+
+
 def test_markdown_notes_support_empty_creation_editing_versions_and_links(tmp_path):
     store = KnowledgeStore(tmp_path / 'knowledge.sqlite3', tmp_path / 'objects')
     target = store.create_note(title='Project Notes', content='# Decisions\nApproved the launch plan.', tags=['project', '#launch'])

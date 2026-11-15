@@ -387,11 +387,15 @@ def workspaces_os_router(runtime: dict, store: WorkspaceStore) -> APIRouter:
         for link in workspace['links']:
             if link['kind'] != 'knowledge':
                 continue
-            document = knowledge.detail(link['resource_id'], include_history=False)
+            resolve_current = getattr(knowledge, 'current_version', None)
+            document = (resolve_current(link['resource_id'], include_history=False)
+                        if callable(resolve_current)
+                        else knowledge.detail(link['resource_id'], include_history=False))
             if not document or not document.get('current', True) or document.get('access_class') not in allowed:
                 continue
-            rows.append({key: document.get(key) for key in
-                         ('id', 'title', 'filename', 'media_type', 'source', 'access_class', 'updated_at')})
+            rows.append({**{key: document.get(key) for key in
+                           ('id', 'title', 'filename', 'media_type', 'source', 'access_class', 'updated_at')},
+                         'link_id': link['resource_id']})
         return rows
 
     def linked_project_files(workspace: dict) -> list[dict]:

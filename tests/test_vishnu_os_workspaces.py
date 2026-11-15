@@ -230,6 +230,12 @@ def test_os_workspace_knowledge_links_enforce_scopes_and_reference_canonical_rec
         def detail(self, document_id, *, include_history=False):
             return self.docs.get(document_id)
 
+        def current_version(self, document_id, *, include_history=False):
+            document=self.docs.get(document_id)
+            if document and not document['current']:
+                return self.docs.get(document.get('superseded_by_id'))
+            return document
+
     class KnowledgeRegistry:
         read = True
         private = False
@@ -264,14 +270,22 @@ def test_os_workspace_knowledge_links_enforce_scopes_and_reference_canonical_rec
     documents=client.get(f'/iphone/api/os/workspaces/{workspace_id}/knowledge').json()['documents']
     assert [row['id'] for row in documents]==['doc-owner']
     assert 'content' not in documents[0]
+    FakeKnowledge.docs['doc-owner']['current']=False
+    FakeKnowledge.docs['doc-owner']['superseded_by_id']='doc-owner-v2'
+    FakeKnowledge.docs['doc-owner-v2']={**FakeKnowledge.docs['doc-owner'],'id':'doc-owner-v2',
+        'title':'Architecture revised','current':True,'superseded_by_id':None}
+    documents=client.get(f'/iphone/api/os/workspaces/{workspace_id}/knowledge').json()['documents']
+    assert documents[0]['id']=='doc-owner-v2'
+    assert documents[0]['link_id']=='doc-owner','the stable Workspace link must retain its original resource ID for unlinking'
+    assert documents[0]['title']=='Architecture revised'
 
     registry.private=True
     assert client.post(f'/iphone/api/os/workspaces/{workspace_id}/links',json={
         'kind':'knowledge','resource_id':'doc-private'
     }).status_code==200
-    assert {row['id'] for row in client.get(f'/iphone/api/os/workspaces/{workspace_id}/knowledge').json()['documents']}=={'doc-owner','doc-private'}
+    assert {row['id'] for row in client.get(f'/iphone/api/os/workspaces/{workspace_id}/knowledge').json()['documents']}=={'doc-owner-v2','doc-private'}
     registry.private=False
-    assert [row['id'] for row in client.get(f'/iphone/api/os/workspaces/{workspace_id}/knowledge').json()['documents']]==['doc-owner']
+    assert [row['id'] for row in client.get(f'/iphone/api/os/workspaces/{workspace_id}/knowledge').json()['documents']]==['doc-owner-v2']
 
     registry.read=False
     assert client.get(f'/iphone/api/os/workspaces/{workspace_id}/knowledge').status_code==403

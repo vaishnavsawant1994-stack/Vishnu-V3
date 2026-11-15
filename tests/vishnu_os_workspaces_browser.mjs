@@ -32,6 +32,7 @@ try{
     knowledge:[{id:'knowledge-1',title:'Architecture Notes',filename:'architecture.md',media_type:'text/markdown',access_class:'owner'}]
    };
    window.openProject=(id,section)=>{window.osFixture.openedProject={id,section};};
+   window.openKnowledgeDetail=async id=>{window.osFixture.openedKnowledge=id;};
    window.vishnuHistoryBridge={navigate(name){window.osFixture.destination=name;}};
    window.vishnuChatBridge={
     openModule(name){window.osFixture.destination=name;},
@@ -138,6 +139,11 @@ try{
   await page.locator('#vishnuOs1620 [data-vos="link-knowledge-id:knowledge-1"]').click();
   await page.locator('#vishnuOs1620').getByText('Architecture Notes').waitFor();
   assert.equal(await page.evaluate(()=>window.osFixture.rows[0].links.some(link=>link.kind==='knowledge'&&link.resource_id==='knowledge-1')),true);
+  await page.locator('#vishnuOs1620 [data-vos="open-knowledge:knowledge-1"]').click();
+  assert.equal(await page.evaluate(()=>window.osFixture.destination),'knowledge','opening a linked item should enter the canonical Knowledge module');
+  assert.equal(await page.evaluate(()=>window.osFixture.openedKnowledge),'knowledge-1','the canonical Knowledge detail/editor should open the linked record ID');
+  await page.evaluate(()=>window.vishnuOsWorkspaces.openWorkspace('space-1','knowledge'));
+  await page.locator('#vishnuOs1620').getByText('Architecture Notes').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="unlink-knowledge:knowledge-1"]').click();
   await page.locator('#vishnuOs1620').getByText('No Knowledge documents are linked to this Workspace yet.').waitFor();
   assert.equal(await page.evaluate(()=>window.osFixture.knowledge.length),1,'unlinking must preserve the canonical Knowledge record');

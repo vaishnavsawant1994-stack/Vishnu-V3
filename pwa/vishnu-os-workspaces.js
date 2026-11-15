@@ -228,7 +228,7 @@
       '<p class="vos-muted">File links point to canonical Project records. The Workspace does not copy or own file contents.</p>';
   }
   function knowledgePage(){
-    const rows=state.knowledgeDocuments.map(document=>'<article class="vos-list-row"><strong>'+esc(document.title||document.filename||'Knowledge document')+'</strong>'+badge(document.access_class||'owner')+'<span>'+esc(document.filename||document.media_type||'Canonical Knowledge')+'</span>'+btn('unlink-knowledge:'+document.id,'Unlink','vos-link')+'</article>').join('');
+    const rows=state.knowledgeDocuments.map(document=>'<article class="vos-list-row"><strong>'+esc(document.title||document.filename||'Knowledge document')+'</strong>'+badge(document.access_class||'owner')+'<span>'+esc(document.filename||document.media_type||'Canonical Knowledge')+'</span>'+btn('open-knowledge:'+document.id,'Open','vos-link','aria-label="Open '+esc(document.title||document.filename||'Knowledge document')+' in Knowledge"')+btn('unlink-knowledge:'+(document.link_id||document.id),'Unlink','vos-link')+'</article>').join('');
     return workspaceHeader()+section('Canonical Knowledge',state.knowledgeError?'<p class="vos-error" role="alert">'+esc(state.knowledgeError)+'</p>':rows||'<p class="vos-muted">No Knowledge documents are linked to this Workspace yet.</p>',btn('link-knowledge','＋ Link Knowledge','vos-primary'))+
       '<p class="vos-muted">Links reference existing Knowledge records. Content and access rules remain in the canonical Knowledge service.</p>'+btn('external:knowledge','Open Knowledge Library');
   }
@@ -617,6 +617,14 @@
         await api('/'+encodeURIComponent(state.workspace.id)+'/links/knowledge/'+encodeURIComponent(documentId),{method:'DELETE'});
         await openWorkspace(state.workspace.id,'knowledge');
       }catch(error){state.error=error.message||'Knowledge could not be unlinked';render();}
+      return;
+    }
+    if(action.startsWith('open-knowledge:')){
+      const documentId=action.slice(15);
+      if(!state.knowledgeDocuments.some(document=>String(document.id)===documentId))return;
+      hide();
+      await bridge()?.openModule?.('knowledge');
+      if(typeof window.openKnowledgeDetail==='function')await window.openKnowledgeDetail(documentId);
       return;
     }
     if(action.startsWith('link-project-id:')){

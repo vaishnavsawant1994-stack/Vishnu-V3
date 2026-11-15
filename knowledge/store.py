@@ -545,6 +545,17 @@ class KnowledgeStore:
             document['versions'] = [{'id': item['id'], 'lineage_id': item['lineage_id'], 'version': int(item['version_number'] or 1), 'current': bool(item['is_current']), 'checksum': item['checksum'], 'source': item['source'], 'access_class': item['access_class'], 'ingested_at': item['ingested_at'] or item['created_at'], 'superseded_by_id': item['superseded_by_id']} for item in history]
         return document
 
+    def current_version(self, document_id: str, *, include_history: bool = False):
+        """Resolve a version ID or lineage ID to its current canonical document."""
+        with self._con() as con:
+            row = con.execute(
+                '''SELECT id FROM knowledge_documents
+                   WHERE is_current=1 AND (id=? OR lineage_id=?)
+                   ORDER BY version_number DESC LIMIT 1''',
+                (str(document_id), str(document_id)),
+            ).fetchone()
+        return self.detail(row['id'], include_history=include_history) if row else None
+
     def search(self, query: str, limit: int = 12, *, access_classes: set[str] | None = None, include_history: bool = False):
         query = str(query or '').strip()
         if not query:
