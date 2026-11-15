@@ -52,6 +52,8 @@ The following evidence is from the Main Vishnu development branch and a fresh lo
 
 `tests/direct_home_accessibility_browser.mjs` now includes Global Search alongside Home and the main modules at desktop and phone widths. This test uses axe WCAG 2.1 A/AA checks and horizontal-overflow checks; it does not claim screen-reader testing or complete keyboard qualification. Direct Home remains a local-only synthetic device/session behind the explicit launcher switch and loopback/forwarded-header checks. Authentication implementations are retained for all non-Direct-Home runs.
 
+`tests/direct_home_control_inventory_browser.mjs` now walks the same 18 main routes and inventories default-state visible buttons, links, and form controls by route. The latest local Direct Home run found zero visible controls without a discoverable name. This is a baseline inventory only: it does not click each control, inspect modal or failure states, prove every action persists, or cover dynamically revealed controls and permission-specific routes. The separate `direct_home_workspace_studio_live_browser.mjs` covers the canonical Project-to-Studio flow.
+
 ### Current gap summary
 
 - Navigation and first-render checks do not establish that every button, skill, connector, workspace action, lab tool, or API mutation works. The per-surface “Qualification still needed” column remains open until a real authority outcome is observed.
