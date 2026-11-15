@@ -77,12 +77,22 @@ try{
  await page.locator('[data-studio-layout]').selectOption('Roadmap');
  await page.locator('.ws-studio-panel').first().waitFor();
  assert.match(await page.locator('.ws-studio-panel').first().innerText(),/Vishnu Core summary/,'the saved linked Project panel remains visible in Studio');
+ await page.locator('[data-studio-panel-type]').selectOption('work_items');
  await page.locator('[data-studio-add]').click();
+ assert.match(await page.locator('.ws-studio-panel').nth(1).innerText(),/Ship local build/,'Work panels show actual tasks from linked Projects');
+ await page.locator('[data-studio-panel-type]').selectOption('linked_projects');
+ await page.locator('[data-studio-add]').click();
+ assert.match(await page.locator('.ws-studio-panel').nth(2).innerText(),/Vishnu Core/,'Project panels show linked canonical Projects');
+ await page.locator('[data-studio-panel-type]').selectOption('project_files');
+ await page.locator('[data-studio-add]').click();
+ assert.match(await page.locator('.ws-studio-panel').nth(3).innerText(),/architecture\.md/,'File panels show linked canonical Project files');
  await page.locator('[data-studio-save]').click();
  await page.waitForFunction(()=>window.calls.some(call=>call[0]==='toast'&&call[1]==='Studio view “Roadmap” saved to this Workspace.'));
  assert.equal(await page.evaluate(()=>window.savedViews[0]?.name),'Roadmap','named Studio view persists through canonical API');
  assert.deepEqual(await page.evaluate(()=>window.savedViews[0]?.layout?.panels?.[0]),{type:'project_summary',resource_type:'project',resource_id:'project-1',title:'Vishnu Core summary',description:'Keep this linked Project panel',x:0,y:0,display:'compact'},'saving a Studio layout preserves its panel type, canonical Project reference, content and custom settings');
- assert.equal(await page.evaluate(()=>window.savedViews[0]?.layout?.panels?.[1]?.resource_id),'ws-1','new generic panels use the current Workspace as their canonical resource');
+ assert.deepEqual(await page.evaluate(()=>window.savedViews[0]?.layout?.panels?.[1]),{type:'work_items',resource_type:'workspace',resource_id:'ws-1',title:'Work items',description:'Live work items for this Workspace.',x:1,y:0},'new Work panels use the Workspace as their canonical source and save the selected type');
+ assert.equal(await page.evaluate(()=>window.savedViews[0]?.layout?.panels?.[2]?.type),'linked_projects');
+ assert.equal(await page.evaluate(()=>window.savedViews[0]?.layout?.panels?.[3]?.type),'project_files');
  await page.locator('[data-workspace-overview]').click();
  await page.locator('[data-workspace-open-plan="project-1"]').click();
  assert.deepEqual(await page.evaluate(()=>window.calls.slice(-2)),[['module','projects'],['project','project-1','plan']]);
@@ -106,6 +116,13 @@ try{
  await page.locator('[data-workspace-activity]').click();
  await page.getByText('Project updated').waitFor();
  assert.equal(await page.getByText('Other project').count(),0,'Workspace activity excludes unlinked Project events');
+ await page.locator('[data-workspace-studio]').click();
+ await page.locator('.ws-studio-panel [data-spatial-open-project="project-1"]').first().click();
+ assert.deepEqual(await page.evaluate(()=>window.calls.slice(-2)),[['module','projects'],['project','project-1','overview']],'a Projects panel opens its canonical Project');
+ await page.locator('.ws-studio-panel [data-workspace-open-files="project-1"]').click();
+ assert.deepEqual(await page.evaluate(()=>window.calls.slice(-2)),[['module','projects'],['project','project-1','files']],'a Files panel opens the canonical Project file manager');
+ await page.locator('[data-workspace-open-plan="project-1"]').click();
+ assert.deepEqual(await page.evaluate(()=>window.calls.slice(-2)),[['module','projects'],['project','project-1','plan']],'a Work panel opens its canonical Project plan');
  await page.close();
 }finally{await browser.close()}
 console.log('Workspace Overview, spatial navigation, linked Project files and scoped audited activity passed.');
