@@ -250,8 +250,9 @@
       '<button class="vos-btn vos-primary" type="submit">Save Workspace sections</button></form>';
   }
   function studioPanel(panel,i){
-    const match=(state.summary?.projects||[]).find(p=>p.id===panel.resource_id);
-    const title=match?.name||panel.label||'Unavailable resource';
+    const match=panel.kind==='project'?(state.summary?.projects||[]).find(p=>p.id===panel.resource_id):null;
+    const knowledge=panel.kind==='knowledge'?state.knowledgeDocuments.find(document=>String(document.id)===String(panel.resource_id)):null;
+    const title=match?.name||knowledge?.title||panel.label||'Unavailable resource';
     const tasks=(match?.tasks||[]).slice(0,5);
     const files=(match?.files||[]).slice(0,4);
     const taskRows=tasks.map(task=>'<li><strong>'+esc(task.title||'Untitled task')+'</strong>'+badge(String(task.status||'planned').replaceAll('_',' '))+'<small>'+esc(task.owner||'Unassigned')+(task.due_date?' · Due '+esc(task.due_date):'')+'</small></li>').join('');
@@ -260,19 +261,20 @@
       btn('focus:'+i,'⤢','vos-link','aria-label="Focus panel"')+
       btn('move:'+i,'↔','vos-link','aria-label="Move panel to next position"')+
       btn('remove:'+i,'×','vos-link','aria-label="Remove panel"')+'</header>'+
-      '<p class="vos-muted">'+esc(panel.kind)+' · '+(match?'Linked canonical Project':'Resource not available')+'</p>'+
+      '<p class="vos-muted">'+esc(panel.kind)+' · '+(match?'Linked canonical Project':knowledge?'Linked canonical Knowledge':'Resource not available')+'</p>'+
       (match?'<p>'+esc(match.description||'No project description is available.')+'</p>'+badge(match.status)+
         '<div class="vos-studio-data"><section><h3>Project plan</h3><p class="vos-muted">'+Number(match.done_count||0)+' of '+Number(match.task_count||tasks.length)+' tasks complete · '+Number(match.milestones?.length||0)+' milestones</p>'+
         (taskRows?'<ul>'+taskRows+'</ul>':'<p class="vos-muted">No canonical tasks are recorded yet.</p>')+btn('project-plan:'+match.id,'Open Project Plan →','vos-link')+'</section>'+
         '<section><h3>Project files</h3>'+(fileRows?'<ul>'+fileRows+'</ul>':'<p class="vos-muted">No files are attached to this Project.</p>')+btn('file-project:'+match.id,'Open Project Files →','vos-link')+'</section></div>'+
         btn('project:'+match.id,'Open Project Overview →','vos-link'):
+      knowledge?'<p class="vos-muted">'+esc(knowledge.filename||knowledge.media_type||'Canonical Knowledge')+' · '+esc(knowledge.access_class||'owner')+'</p><p>Content stays in the canonical Knowledge library and is checked again when opened.</p>'+btn('open-knowledge:'+knowledge.id,'Open in Knowledge →','vos-link'):
       '<p class="vos-muted">This item is not currently reachable. No data has been copied.</p>')+'</article>';
   }
   function studioPage(){
     const panels=state.view?.layout?.panels||[];
     const narrowed=state.focusPanel===null?panels:panels.filter((_,i)=>i===state.focusPanel);
     return workspaceHeader()+
-      '<div class="vos-studio-toolbar">'+btn('add-panel','＋ Add','vos-primary')+
+      '<div class="vos-studio-toolbar">'+btn('add-panel','＋ Project','vos-primary')+btn('add-knowledge-panel','＋ Knowledge','vos-primary')+
       btn('layout','Layout: '+esc(state.layoutMode))+
       btn('views','Views ▾')+btn('save-view','Save View')+
       (state.focusPanel!==null?btn('unfocus','Exit Focus'):'')+'</div>'+
@@ -280,7 +282,7 @@
       narrowed.length?'<div class="vos-studio-grid '+(state.focusPanel!==null?'focused':state.layoutMode==='list'?'vos-list':'')+'">'+
       narrowed.map((panel,index)=>studioPanel(panel,state.focusPanel===null?index:state.focusPanel)).join('')+'</div>':
       '<div class="vos-empty">Your Studio is ready. Add an existing Project to the workbench.</div>')+
-      '<p class="vos-muted">Drag panels to reorder, or use Move panel to next position. Save View keeps the layout for this Workspace. Panels read canonical Project metadata; edits stay in their Project.</p>';
+      '<p class="vos-muted">Drag panels to reorder, or use Move panel to next position. Save View keeps the layout for this Workspace. Panels reference canonical Project or Knowledge records; edits stay in their existing editors.</p>';
   }
   function commandPalette(){
     if(!state.command)return '';
@@ -464,6 +466,8 @@
         state.views=loaded.views||[];
         state.view=state.views[0]||null;
         state.focusPanel=null;
+        try{const linked=await api('/'+encodeURIComponent(id)+'/knowledge');state.knowledgeDocuments=linked.documents||[];state.knowledgeError='';}
+        catch(error){state.knowledgeDocuments=[];state.knowledgeError=error.message||'Linked Knowledge is unavailable in Studio.';}
       }
     }catch(error){state.error=error.message||'Workspace unavailable';}
     finally{state.loading=false;render();}
@@ -553,13 +557,15 @@
       catch(error){state.error=error.message||'Cover image could not be removed';render();}
       return;
     }
-    if(action==='add-panel'){
+    if(action==='add-panel'||action==='add-knowledge-panel'){
       const projects=state.summary?.projects||[];
-      if(!projects.length){state.error='Link a Project to this Workspace before adding a Project panel.';render();return;}
-      const remaining=projects.find(p=>!state.view?.layout?.panels?.some(q=>q.resource_id===p.id));
-      if(!remaining){state.error='All linked Projects are already open in this view.';render();return;}
+      const panels=state.view?.layout?.panels||[];
+      const addKnowledge=action==='add-knowledge-panel';
+      const remainingProject=addKnowledge?null:projects.find(project=>!panels.some(panel=>panel.kind==='project'&&panel.resource_id===project.id));
+      const remainingKnowledge=addKnowledge?state.knowledgeDocuments.find(document=>!panels.some(panel=>panel.kind==='knowledge'&&String(panel.resource_id)===String(document.id))):null;
+      if(!remainingProject&&!remainingKnowledge){state.error=addKnowledge?'Link a Knowledge record to this Workspace before adding a Knowledge panel.':'Link a Project to this Workspace before adding a Project panel.';render();return;}
       if(!state.view)state.view={name:'Default',layout:{panels:[]}};
-      state.view.layout.panels.push({kind:'project',resource_id:remaining.id});
+      state.view.layout.panels.push(addKnowledge?{kind:'knowledge',resource_id:remainingKnowledge.id}:{kind:'project',resource_id:remainingProject.id});
       state.error='';render();return;
     }
     if(action==='save-view'){

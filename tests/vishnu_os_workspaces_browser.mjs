@@ -172,6 +172,10 @@ try{
   await page.locator('#vishnuOs1620 [data-vos="link-project"]').click();
   await page.locator('#vosLinkProjectTitle').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="link-project-id:project-2"]').click();
+  await page.locator('#vishnuOs1620 .vos-tabs [data-vos="knowledge"]').click();
+  await page.locator('#vishnuOs1620 [data-vos="link-knowledge"]').click();
+  await page.locator('#vosKnowledgeTitle').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="link-knowledge-id:knowledge-1"]').click();
   await page.locator('#vishnuOs1620 [data-vos="studio"]').first().click();
   await page.locator('#vishnuOs1620').getByText('Open panels (0)').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="add-panel"]').click();
@@ -189,18 +193,22 @@ try{
   });
   assert.deepEqual(await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents(),
    ['Private Project','Patient CRM'],'dragging one panel onto another should reorder the live Studio layout');
+  await page.locator('#vishnuOs1620 [data-vos="add-knowledge-panel"]').click();
+  const knowledgePanel=page.locator('#vishnuOs1620 .vos-studio-panel').filter({hasText:'Architecture Notes'});
+  await knowledgePanel.getByRole('button',{name:'Open in Knowledge'}).waitFor();
+  assert.equal(await knowledgePanel.getByText('Architecture Notes').count(),1);
   const studioGeometry=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth}));
   assert.ok(studioGeometry.scrollWidth<=studioGeometry.width+2,`Studio panels overflow at ${viewport.width}px: ${JSON.stringify(studioGeometry)}`);
   await page.locator('#vishnuOs1620 [data-vos="save-view"]').click();
   await page.waitForFunction(()=>window.osFixture.views['space-1']?.length===1);
   assert.deepEqual(await page.evaluate(()=>window.osFixture.views['space-1'][0].layout.panels.map(panel=>panel.resource_id)),
-   ['project-2','project-1'],'saving the reordered Studio view should persist canonical Project references in order');
+   ['project-2','project-1','knowledge-1'],'saving the Studio view should persist reordered Project and Knowledge references');
   await page.locator('#vishnuOs1620 [data-vos="project-plan:project-1"]').click();
   assert.deepEqual(await page.evaluate(()=>window.osFixture.openedProject),{id:'project-1',section:'plan'});
   await page.evaluate(()=>window.vishnuOsWorkspaces.openWorkspace('space-1','studio'));
   await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Review the implementation plan').waitFor();
   assert.deepEqual(await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents(),
-   ['Private Project','Patient CRM'],'reopening Studio should restore the saved panel order');
+   ['Private Project','Patient CRM','Architecture Notes'],'reopening Studio should restore the saved Project and Knowledge panels');
   if(outputDir)await page.screenshot({path:outputDir+'/screen20-studio-'+viewport.width+'.png',fullPage:false});
   await page.locator('#vishnuOs1620 [data-vos="agents"]').click();
   await page.locator('#vishnuOs1620').getByText('coding', {exact:true}).waitFor();

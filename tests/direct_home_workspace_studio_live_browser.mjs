@@ -100,13 +100,13 @@ try{
   await page.locator('#vishnuOs1620 .vos-studio-toolbar').waitFor();
   await page.locator('#vishnuOs1620 .vos-studio-grid, #vishnuOs1620 .vos-empty').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="add-panel"]').click();
-  await page.locator('#vishnuOs1620 .vos-studio-panel').waitFor();
-  await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Review Studio integration').waitFor();
-  await page.locator('#vishnuOs1620 .vos-studio-panel').getByText(projectName).waitFor();
+  await page.locator('#vishnuOs1620 .vos-studio-panel').first().waitFor();
   await page.locator('#vishnuOs1620 [data-vos="add-panel"]').click();
-  await page.locator('#vishnuOs1620 .vos-studio-panel').getByText(secondProjectName).waitFor();
+  await page.locator('#vishnuOs1620 .vos-studio-panel').nth(1).waitFor();
   const initialPanelNames=await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents();
   assert.equal(initialPanelNames.length,2,'Studio should show both linked Project panels');
+  assert.deepEqual(new Set(initialPanelNames),new Set([projectName,secondProjectName]),
+    'Studio should show each linked Project exactly once regardless of canonical sort order');
   await page.evaluate(()=>{
     const panels=document.querySelectorAll('#vishnuOs1620 .vos-studio-panel'),transfer=new DataTransfer();
     panels[0].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:transfer}));
@@ -116,6 +116,22 @@ try{
   });
   const reorderedPanelNames=await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents();
   assert.deepEqual(reorderedPanelNames,initialPanelNames.slice().reverse(),'dragging a panel should reorder it in the Studio canvas');
+  await page.locator('#vishnuOs1620 [data-vos="add-knowledge-panel"]').click();
+  await page.locator('#vishnuOs1620 .vos-studio-panel').nth(2).waitFor();
+  const studioKnowledgePanel=page.locator('#vishnuOs1620 .vos-studio-panel').nth(2);
+  const studioKnowledgeText=await studioKnowledgePanel.innerText();
+  assert.match(studioKnowledgeText,/Linked canonical Knowledge/,
+    'Studio should add a linked Knowledge record after linked Projects are represented: '+studioKnowledgeText);
+  await studioKnowledgePanel.locator('[data-vos^="open-knowledge:"]').waitFor();
+  const studioKnowledgeId=await studioKnowledgePanel.locator('[data-vos^="open-knowledge:"]').getAttribute('data-vos');
+  const studioKnowledge=await page.evaluate(async id=>{
+    const response=await fetch('/iphone/api/knowledge/'+encodeURIComponent(id.replace('open-knowledge:','')),{credentials:'same-origin',headers:{Accept:'application/json'}});
+    return response.ok?response.json():null;
+  },studioKnowledgeId);
+  assert.ok(studioKnowledge,'the Studio Knowledge panel should open its canonical record');
+  const savedKnowledgePanelTitle=await studioKnowledgePanel.locator('header strong').innerText();
+  assert.equal(savedKnowledgePanelTitle,studioKnowledge.title,'the Studio Knowledge panel title should match its canonical record');
+  const savedPanelNames=[...reorderedPanelNames,savedKnowledgePanelTitle];
   assert.equal(await page.locator('#vishnuOs1620').getByText('This private note must stay in the Project editor.').count(),0,
     'Workspace Studio must not receive canonical task descriptions');
   const savedViewResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
@@ -125,19 +141,23 @@ try{
   assert.equal(savedView.status(),201,'saving a Studio view should persist it through the canonical Workspace API');
   const savedViewBody=await savedView.json();
   assert.deepEqual(savedViewBody.view?.layout?.panels?.map(panel=>panel.resource_id),
-    reorderedPanelNames.map(name=>name===projectName?projectId:secondProject.id),
-    'the saved view should persist the reordered canonical Project references');
+    savedPanelNames.map(name=>name===projectName?projectId:name===secondProjectName?secondProject.id:studioKnowledge.id),
+    'the saved view should persist reordered canonical Project and Knowledge references');
   assert.equal(new URL(savedView.url()).pathname.split('/').slice(-3,-2)[0],workspaceId,
     'the Studio view must be saved to the Workspace created in this flow');
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'overview'),workspaceId);
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'studio'),workspaceId);
   await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Review Studio integration').waitFor();
-  assert.deepEqual(await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents(),reorderedPanelNames,
-    'reopening Studio should restore the persisted Project panel order');
+  assert.deepEqual(await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents(),savedPanelNames,
+    'reopening Studio should restore the persisted Project and Knowledge panels');
+  await page.locator('#vishnuOs1620 [data-vos="open-knowledge:'+studioKnowledge.id+'"]').click();
+  await page.locator('.knowledge-note-dialog h2').getByText('Edit note').waitFor();
+  await page.locator('.knowledge-note-dialog [aria-label="Close note editor"]').click();
+  await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'studio'),workspaceId);
   await page.locator('#vishnuOs1620 [data-vos="project-plan:'+projectId+'"]').click();
   await page.waitForFunction(({id})=>{const url=new URL(location.href);return url.searchParams.get('project')===id&&url.searchParams.get('section')==='plan'},{id:projectId});
   await page.locator('#moduleBody h2').filter({hasText:'Work plan'}).waitFor();
   await page.locator('#moduleBody').getByText('Generate Vishnu’s canonical WorkPlan',{exact:true}).waitFor();
   assert.deepEqual(errors,[],'live Direct Home Studio should not produce browser errors');
-  console.log('Direct Home Workspace integration passed: linked Knowledge edits persist canonically, Project panels reorder and restore, task notes stay private, and Project Plan opens for editing.');
+  console.log('Direct Home Workspace integration passed: Knowledge notes create and edit canonically, metadata-only Knowledge panels open and persist, Project panels reorder and restore, task notes stay private, and Project Plan opens for editing.');
 }finally{await browser.close();}
