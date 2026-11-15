@@ -57,7 +57,7 @@
     workspace:null, summary:null, views:[], view:null, template:'blank',
     query:'', filter:'all', draft:{name:'',description:''}, createRequestId:null, loading:false, error:'', command:false,
     commandText:'', commandFilter:'all', focusPanel:null,
-    layoutMode:'grid', createBusy:false, pendingCover:null, codeEditor:null, diagramEditor:null, diagramDrag:null, diagramSelectedNodes:[], diagramSources:{}, threeDPreviews:{}, threeDChooser:false, threeDProjectId:'', codeBusy:false, enabledModules:[...templateModules.blank], settingsModules:null, commandRecents:[], knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', workspaceFiles:[], fileQuery:'', fileError:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
+    layoutMode:'grid', createBusy:false, pendingCover:null, codeEditor:null, diagramEditor:null, diagramDrag:null, diagramSelectedNodes:[], diagramSelectedEdge:null, diagramSources:{}, threeDPreviews:{}, threeDChooser:false, threeDProjectId:'', codeBusy:false, enabledModules:[...templateModules.blank], settingsModules:null, commandRecents:[], knowledgeDocuments:[], knowledgeChoices:null, knowledgeQuery:'', workspaceFiles:[], fileQuery:'', fileError:'', activityEvents:[], activityError:'', workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', knowledgeError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
   };
   const root=document.createElement('div');
   root.id='vishnuOs1620';
@@ -304,12 +304,16 @@
   }
   function diagramSvg(graph,interactive=false){
     const nodes=new Map(graph.nodes.map(node=>[node.id,node]));
-    const edges=graph.edges.map(edge=>{const from=nodes.get(edge.from),to=nodes.get(edge.to),mx=(from.x+to.x)/2,my=(from.y+to.y)/2;return '<g><path d="M '+from.x+' '+from.y+' L '+to.x+' '+to.y+'" marker-end="url(#vosArrow)"/><text x="'+mx+'" y="'+(my-8)+'">'+esc(edge.label||'')+'</text></g>';}).join('');
+    const edges=graph.edges.map((edge,index)=>{
+      const from=nodes.get(edge.from),to=nodes.get(edge.to),mx=(from.x+to.x)/2,my=(from.y+to.y)/2;
+      const attributes=interactive?'data-vos-edge="'+index+'" tabindex="0" role="button" aria-pressed="'+(state.diagramSelectedEdge===index)+'" aria-label="Connection from '+esc(edge.from)+' to '+esc(edge.to)+'. Select to edit or delete."':'';
+      return '<g '+attributes+'><path d="M '+from.x+' '+from.y+' L '+to.x+' '+to.y+'" marker-end="url(#vosArrow)"/><text x="'+mx+'" y="'+(my-8)+'">'+esc(edge.label||'')+'</text></g>';
+    }).join('');
     const nodeMarkup=graph.nodes.map(node=>{
       const attributes=interactive?'data-vos-node="'+esc(node.id)+'" tabindex="0" role="button" aria-pressed="'+state.diagramSelectedNodes.includes(node.id)+'" aria-label="Node '+esc(node.label)+'. Select to edit or connect. Use arrow keys to reposition."':'';
       return '<g '+attributes+'><rect x="'+(node.x-70)+'" y="'+(node.y-28)+'" width="140" height="56" rx="10"/><text x="'+node.x+'" y="'+(node.y+5)+'">'+esc(node.label)+'</text></g>';
     }).join('');
-    return '<svg viewBox="0 0 1040 640" role="img" aria-label="'+esc(graph.title||'Workspace diagram')+' preview"><defs><marker id="vosArrow" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M 0 0 L 10 4 L 0 8 z"/></marker></defs><g class="vos-diagram-edges">'+edges+'</g><g class="vos-diagram-nodes '+(interactive?'interactive':'')+'">'+nodeMarkup+'</g></svg>';
+    return '<svg viewBox="0 0 1040 640" role="img" aria-label="'+esc(graph.title||'Workspace diagram')+' preview"><defs><marker id="vosArrow" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M 0 0 L 10 4 L 0 8 z"/></marker></defs><g class="vos-diagram-edges '+(interactive?'interactive':'')+'">'+edges+'</g><g class="vos-diagram-nodes '+(interactive?'interactive':'')+'">'+nodeMarkup+'</g></svg>';
   }
   function diagramPanelPreview(projectId,file){
     try{const source=state.diagramSources[file.id];if(!source)throw new Error('Diagram source is loading or unavailable.');const graph=parseDiagram(source);return '<div class="vos-diagram-preview">'+diagramSvg(graph)+'</div>'+btn('edit-diagram:'+projectId+':'+file.id,'Edit diagram →','vos-link');}
@@ -361,7 +365,7 @@
   const initialDiagram=()=>JSON.stringify({schema_version:1,title:'Workspace diagram',nodes:[{id:'start',label:'Start',x:180,y:180},{id:'finish',label:'Finish',x:520,y:180}],edges:[{from:'start',to:'finish',label:'next'}]},null,2);
   function diagramEditorForm(){
     const editor=state.diagramEditor,projects=state.summary?.projects||[];
-    return '<form id="vosDiagramEditorForm" class="vos-create-form"><h2>'+(editor.fileId?'Edit Workspace diagram':'Create Workspace diagram')+'</h2><p class="vos-muted">Drag nodes in the preview, or focus a node and use the arrow keys to arrange it. Select one node to rename or delete it; Shift-click or Shift+Enter on a second node to connect them. Changes stay in the validated, versioned Project file.</p><label>Linked Project<select name="project_id" required '+(editor.fileId?'disabled':'')+'>'+projects.map(project=>'<option value="'+esc(project.id)+'" '+(project.id===editor.projectId?'selected':'')+'>'+esc(project.name)+'</option>').join('')+'</select></label><label>Diagram file<input name="title" maxlength="180" required value="'+esc(editor.title||'')+'" placeholder="architecture.diagram.json"></label><div class="vos-diagram-tools"><button class="vos-btn" type="button" data-vos="diagram-add-node">Add node</button><label>Selected node label<input type="text" data-vos-input="diagram-label" maxlength="80" disabled></label><button class="vos-btn" type="button" data-vos="diagram-apply-label" disabled>Apply label</button><button class="vos-btn" type="button" data-vos="diagram-delete-node" disabled>Delete node</button><button class="vos-btn" type="button" data-vos="diagram-connect-nodes" disabled>Connect selected nodes</button><button class="vos-btn" type="button" data-vos="diagram-clear-selection" disabled>Clear selection</button></div><label>Diagram source<textarea name="content" data-vos-input="diagram-source" maxlength="1000000" required spellcheck="false" style="min-height:280px;font-family:ui-monospace,monospace">'+esc(editor.content||initialDiagram())+'</textarea></label><div data-vos-diagram-preview class="vos-diagram-preview" aria-live="polite"></div><p data-vos-diagram-status class="vos-muted" role="status">Select a node to edit it; select two nodes to connect them.</p><p data-vos-diagram-error class="vos-error" role="status"></p><button class="vos-btn vos-primary" type="submit" '+(state.codeBusy?'disabled':'')+'>'+(state.codeBusy?'Saving…':'Save diagram version')+'</button> '+btn('cancel-code','Cancel')+'</form>';
+    return '<form id="vosDiagramEditorForm" class="vos-create-form"><h2>'+(editor.fileId?'Edit Workspace diagram':'Create Workspace diagram')+'</h2><p class="vos-muted">Drag nodes in the preview, or focus a node and use the arrow keys to arrange it. Select one node to rename or delete it; Shift-click or Shift+Enter on a second node to connect them. Select a connection to edit its label or remove it. Changes stay in the validated, versioned Project file.</p><label>Linked Project<select name="project_id" required '+(editor.fileId?'disabled':'')+'>'+projects.map(project=>'<option value="'+esc(project.id)+'" '+(project.id===editor.projectId?'selected':'')+'>'+esc(project.name)+'</option>').join('')+'</select></label><label>Diagram file<input name="title" maxlength="180" required value="'+esc(editor.title||'')+'" placeholder="architecture.diagram.json"></label><div class="vos-diagram-tools"><button class="vos-btn" type="button" data-vos="diagram-add-node">Add node</button><label>Selected node label<input type="text" data-vos-input="diagram-label" maxlength="80" disabled></label><button class="vos-btn" type="button" data-vos="diagram-apply-label" disabled>Apply label</button><button class="vos-btn" type="button" data-vos="diagram-delete-node" disabled>Delete node</button><button class="vos-btn" type="button" data-vos="diagram-connect-nodes" disabled>Connect selected nodes</button><button class="vos-btn" type="button" data-vos="diagram-clear-selection" disabled>Clear node selection</button><label>Selected connection label<input type="text" data-vos-input="diagram-edge-label" maxlength="80" disabled></label><button class="vos-btn" type="button" data-vos="diagram-apply-edge-label" disabled>Apply connection label</button><button class="vos-btn" type="button" data-vos="diagram-delete-edge" disabled>Delete connection</button></div><label>Diagram source<textarea name="content" data-vos-input="diagram-source" maxlength="1000000" required spellcheck="false" style="min-height:280px;font-family:ui-monospace,monospace">'+esc(editor.content||initialDiagram())+'</textarea></label><div data-vos-diagram-preview class="vos-diagram-preview" aria-live="polite"></div><p data-vos-diagram-status class="vos-muted" role="status">Select a node to edit it; select two nodes to connect them; select a connection to edit it.</p><p data-vos-diagram-error class="vos-error" role="status"></p><button class="vos-btn vos-primary" type="submit" '+(state.codeBusy?'disabled':'')+'>'+(state.codeBusy?'Saving…':'Save diagram version')+'</button> '+btn('cancel-code','Cancel')+'</form>';
   }
   function threeDCreateForm(){
     const projects=state.summary?.projects||[];
@@ -374,13 +378,16 @@
     catch(problem){preview.innerHTML='';error.textContent=problem.message||'Diagram preview is unavailable.';updateDiagramTools();}
   }
   function updateDiagramTools(){
-    const source=root.querySelector('[data-vos-input="diagram-source"]'),label=root.querySelector('[data-vos-input="diagram-label"]');
-    if(!source||!label)return;
+    const source=root.querySelector('[data-vos-input="diagram-source"]'),label=root.querySelector('[data-vos-input="diagram-label"]'),edgeLabel=root.querySelector('[data-vos-input="diagram-edge-label"]');
+    if(!source||!label||!edgeLabel)return;
     let graph;try{graph=parseDiagram(source.value);}catch{graph=null;}
     const existing=new Set((graph?.nodes||[]).map(node=>node.id));
     state.diagramSelectedNodes=state.diagramSelectedNodes.filter(id=>existing.has(id)).slice(-2);
+    if(!graph||!Number.isInteger(state.diagramSelectedEdge)||state.diagramSelectedEdge<0||state.diagramSelectedEdge>=graph.edges.length)state.diagramSelectedEdge=null;
     const selected=state.diagramSelectedNodes.map(id=>graph?.nodes.find(node=>node.id===id)).filter(Boolean);
+    const selectedEdge=state.diagramSelectedEdge===null?null:graph?.edges[state.diagramSelectedEdge];
     label.value=selected.length===1?selected[0].label:'';label.disabled=selected.length!==1;
+    edgeLabel.value=selectedEdge?.label||'';edgeLabel.disabled=!selectedEdge;
     const disable=(selector,value)=>{const button=root.querySelector(selector);if(button)button.disabled=value;};
     disable('[data-vos="diagram-add-node"]',!graph||graph.nodes.length>=50);
     disable('[data-vos="diagram-apply-label"]',selected.length!==1);
@@ -388,8 +395,11 @@
     const edgeExists=selected.length===2&&graph.edges.some(edge=>edge.from===selected[0].id&&edge.to===selected[1].id);
     disable('[data-vos="diagram-connect-nodes"]',selected.length!==2||!graph||graph.edges.length>=100||edgeExists);
     disable('[data-vos="diagram-clear-selection"]',selected.length===0);
+    disable('[data-vos="diagram-apply-edge-label"]',!selectedEdge);
+    disable('[data-vos="diagram-delete-edge"]',!selectedEdge);
   }
   function selectDiagramNode(id,multi=false){
+    state.diagramSelectedEdge=null;
     if(multi){
       const current=state.diagramSelectedNodes.indexOf(id);
       if(current>=0)state.diagramSelectedNodes.splice(current,1);
@@ -400,6 +410,11 @@
     root.querySelector('[data-vos-node="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});
     const status=root.querySelector('[data-vos-diagram-status]');
     if(status)status.textContent=state.diagramSelectedNodes.length===2?'Two nodes selected. Connect them in the selected order.':state.diagramSelectedNodes.length===1?'Node selected. Rename or delete it, or select a second node to connect.':'Node selection cleared.';
+  }
+  function selectDiagramEdge(index){
+    state.diagramSelectedNodes=[];state.diagramSelectedEdge=index;updateDiagramPreview();
+    root.querySelector('[data-vos-edge="'+index+'"]')?.focus({preventScroll:true});
+    const status=root.querySelector('[data-vos-diagram-status]');if(status)status.textContent='Connection selected. Rename its label or delete it.';
   }
   function writeDiagramGraph(graph,message){
     const source=root.querySelector('[data-vos-input="diagram-source"]');if(!source)return false;
@@ -721,9 +736,9 @@
         if(graph.nodes.length>=50)return;
         let index=graph.nodes.length+1,id='node-'+index;while(graph.nodes.some(node=>node.id===id)){index++;id='node-'+index;}
         const slot=graph.nodes.length;graph.nodes.push({id,label:'New node '+index,x:100+(slot%4)*230,y:100+(Math.floor(slot/4)%4)*130});
-        state.diagramSelectedNodes=[id];writeDiagramGraph(graph,'Node added. Rename or move it, then save the diagram version.');return;
+        state.diagramSelectedEdge=null;state.diagramSelectedNodes=[id];writeDiagramGraph(graph,'Node added. Rename or move it, then save the diagram version.');return;
       }
-      if(action==='diagram-clear-selection'){state.diagramSelectedNodes=[];updateDiagramPreview();const status=root.querySelector('[data-vos-diagram-status]');if(status)status.textContent='Node selection cleared.';return;}
+      if(action==='diagram-clear-selection'){state.diagramSelectedNodes=[];state.diagramSelectedEdge=null;updateDiagramPreview();const status=root.querySelector('[data-vos-diagram-status]');if(status)status.textContent='Selection cleared.';return;}
       if(action==='diagram-apply-label'){
         if(selected.length!==1)return;
         const node=graph.nodes.find(item=>item.id===selected[0]),label=String(root.querySelector('[data-vos-input="diagram-label"]')?.value||'').trim();
@@ -732,20 +747,30 @@
       }
       if(action==='diagram-delete-node'){
         if(selected.length!==1)return;
-        graph.nodes=graph.nodes.filter(node=>node.id!==selected[0]);graph.edges=graph.edges.filter(edge=>edge.from!==selected[0]&&edge.to!==selected[0]);state.diagramSelectedNodes=[];
+        graph.nodes=graph.nodes.filter(node=>node.id!==selected[0]);graph.edges=graph.edges.filter(edge=>edge.from!==selected[0]&&edge.to!==selected[0]);state.diagramSelectedNodes=[];state.diagramSelectedEdge=null;
         writeDiagramGraph(graph,'Node and its connections removed. Save diagram version to keep this change.');return;
       }
       if(action==='diagram-connect-nodes'){
         if(selected.length!==2||graph.edges.length>=100)return;
         if(graph.edges.some(edge=>edge.from===selected[0]&&edge.to===selected[1]))return;
-        graph.edges.push({from:selected[0],to:selected[1],label:''});
-        writeDiagramGraph(graph,'Connection added from the first selected node to the second. Save diagram version to keep this change.');return;
+        graph.edges.push({from:selected[0],to:selected[1],label:''});state.diagramSelectedNodes=[];state.diagramSelectedEdge=graph.edges.length-1;
+        writeDiagramGraph(graph,'Connection added. You can label it now or save the diagram version.');return;
+      }
+      if(action==='diagram-apply-edge-label'){
+        const edge=state.diagramSelectedEdge===null?null:graph.edges[state.diagramSelectedEdge],label=String(root.querySelector('[data-vos-input="diagram-edge-label"]')?.value||'').trim();
+        if(!edge||label.length>80){const error=root.querySelector('[data-vos-diagram-error]');if(error)error.textContent='Choose a connection and enter a label of up to 80 characters.';return;}
+        edge.label=label;writeDiagramGraph(graph,'Connection label updated. Save diagram version to keep this change.');return;
+      }
+      if(action==='diagram-delete-edge'){
+        if(state.diagramSelectedEdge===null||!graph.edges[state.diagramSelectedEdge])return;
+        graph.edges.splice(state.diagramSelectedEdge,1);state.diagramSelectedEdge=null;
+        writeDiagramGraph(graph,'Connection removed. Save diagram version to keep this change.');return;
       }
     }
     if(action==='new-diagram'){
       const project=state.summary?.projects?.[0];
       if(!project){state.error='Link an active Project to this Workspace before creating a diagram.';render();return;}
-      state.diagramSelectedNodes=[];state.diagramEditor={projectId:project.id,fileId:null,title:'workspace-diagram.json',content:initialDiagram()};state.error='';render();return;
+      state.diagramSelectedNodes=[];state.diagramSelectedEdge=null;state.diagramEditor={projectId:project.id,fileId:null,title:'workspace-diagram.json',content:initialDiagram()};state.error='';render();return;
     }
     if(action.startsWith('edit-diagram:')){
       const [,projectId,fileId]=action.split(':');
@@ -756,7 +781,7 @@
         const response=await fetch('/iphone/api/projects/'+encodeURIComponent(projectId)+'/files/'+encodeURIComponent(fileId)+'/download',{credentials:'same-origin',headers:{Accept:'application/json'}});
         if(!response.ok)throw new Error(response.status===401||response.status===403?'Project access is no longer available.':'Diagram source could not be loaded.');
         const content=await response.text();parseDiagram(content);
-        state.diagramSelectedNodes=[];state.diagramSources[fileId]=content;state.diagramEditor={projectId,fileId,title:file.title,content};state.error='';render();
+        state.diagramSelectedNodes=[];state.diagramSelectedEdge=null;state.diagramSources[fileId]=content;state.diagramEditor={projectId,fileId,title:file.title,content};state.error='';render();
       }catch(error){state.error=error.message||'Diagram source could not be loaded';render();}
       return;
     }
@@ -1121,10 +1146,14 @@
   root.addEventListener('pointerup',finishDiagramDrag);
   root.addEventListener('pointercancel',finishDiagramDrag);
   root.addEventListener('click',event=>{
+    const edge=event.target.closest?.('[data-vos-edge]');
+    if(edge&&root.contains(edge)&&state.diagramEditor){selectDiagramEdge(Number(edge.dataset.vosEdge));return;}
     const group=event.target.closest?.('[data-vos-node]');if(!group||!root.contains(group)||!state.diagramEditor)return;
     selectDiagramNode(group.dataset.vosNode,event.shiftKey||event.ctrlKey||event.metaKey);
   });
   root.addEventListener('keydown',event=>{
+    const edge=event.target.closest?.('[data-vos-edge]');
+    if(edge&&state.diagramEditor){if(event.key==='Enter'||event.key===' '){selectDiagramEdge(Number(edge.dataset.vosEdge));event.preventDefault();}return;}
     const group=event.target.closest?.('[data-vos-node]');if(!group||!state.diagramEditor)return;
     if(event.key==='Enter'||event.key===' '){selectDiagramNode(group.dataset.vosNode,event.shiftKey);event.preventDefault();return;}
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;

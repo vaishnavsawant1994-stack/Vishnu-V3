@@ -12,6 +12,12 @@ async function clickDiagramNode(page,id,modifiers=[]){
   await page.mouse.click(point.x,point.y);
   if(modifiers.includes('Shift'))await page.keyboard.up('Shift');
 }
+async function clickDiagramEdge(page,index){
+  const edge=page.locator('#vosDiagramEditorForm [data-vos-edge="'+index+'"]');
+  await edge.scrollIntoViewIfNeeded();
+  const point=await edge.evaluate(element=>{const box=element.getBBox(),svg=element.ownerSVGElement,p=svg.createSVGPoint();p.x=box.x+box.width/2;p.y=box.y+box.height/2;const screen=p.matrixTransform(element.getScreenCTM());return{x:screen.x,y:screen.y};});
+  await page.mouse.click(point.x,point.y);
+}
 const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:900}});
@@ -213,6 +219,22 @@ try{
   let connectedGraph=JSON.parse(await page.locator('#vosDiagramEditorForm [name="content"]').inputValue());
   assert.ok(connectedGraph.nodes.some(node=>node.id===addedNodeId&&node.label==='Cache')&&connectedGraph.edges.some(edge=>edge.from===addedNodeId&&edge.to==='input'),
     'node creation, rename, and connection controls should update the diagram source');
+  await clickDiagramEdge(page,1);
+  assert.equal(await page.locator('#vosDiagramEditorForm [data-vos="diagram-apply-edge-label"]').isEnabled(),true,
+    'selecting a connection should enable its label editor');
+  await page.locator('#vosDiagramEditorForm [data-vos-input="diagram-edge-label"]').fill('Cache read');
+  await page.locator('#vosDiagramEditorForm [data-vos="diagram-apply-edge-label"]').click();
+  connectedGraph=JSON.parse(await page.locator('#vosDiagramEditorForm [name="content"]').inputValue());
+  assert.equal(connectedGraph.edges.find(edge=>edge.from===addedNodeId&&edge.to==='input').label,'Cache read',
+    'editing a selected connection should update its canonical JSON label');
+  await page.locator('#vosDiagramEditorForm [data-vos="diagram-delete-edge"]').click();
+  const edgeDeletedGraph=JSON.parse(await page.locator('#vosDiagramEditorForm [name="content"]').inputValue());
+  assert.equal(edgeDeletedGraph.edges.some(edge=>edge.from===addedNodeId&&edge.to==='input'),false,
+    'deleting a selected connection should remove only that connection');
+  await clickDiagramNode(page,addedNodeId);
+  await clickDiagramNode(page,'input',['Shift']);
+  await page.locator('#vosDiagramEditorForm [data-vos="diagram-connect-nodes"]').click();
+  await page.waitForFunction(id=>{const graph=JSON.parse(document.querySelector('#vosDiagramEditorForm [name="content"]').value);return graph.edges.some(edge=>edge.from===id&&edge.to==='input');},addedNodeId);
   await clickDiagramNode(page,addedNodeId);
   await page.locator('#vosDiagramEditorForm [data-vos="diagram-delete-node"]').click();
   const cascadeDeletedGraph=JSON.parse(await page.locator('#vosDiagramEditorForm [name="content"]').inputValue());
@@ -315,5 +337,5 @@ try{
   await page.locator('#moduleBody h2').filter({hasText:'Work plan'}).waitFor();
   await page.locator('#moduleBody').getByText('Generate Vishnu’s canonical WorkPlan',{exact:true}).waitFor();
   assert.deepEqual(errors,[],'live Direct Home Studio should not produce browser errors');
-  console.log('Direct Home Workspace integration passed: canonical Knowledge notes, versioned Code and Diagram editors, node move/add/rename/delete, directed connections and cascade cleanup, read-only Visualize 3D panel, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
+  console.log('Direct Home Workspace integration passed: canonical Knowledge notes, versioned Code and Diagram editors, node move/add/rename/delete, directed connection create/label/delete and cascade cleanup, read-only Visualize 3D panel, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
 }finally{await browser.close();}
