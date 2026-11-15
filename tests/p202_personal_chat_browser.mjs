@@ -15,7 +15,7 @@ const events=[
  {event_id:'a-1',kind:'assistant_message',payload:{text:'## Your Plan for Today\n9:00 – 10:00 - Focused work\n10:00 – 10:30 - Take a break\n11:00 – 12:00 - Personal projects\nAdjust any block for your actual commitments.'},created_at:createdAt}
 ];
 let conversations=[convo],active={conversation:convo,events},creates=0,turns=0;
-const parsePath=url=>new URL(url).pathname.replace('/iphone/api','');
+const parsePath=url=>new URL(url).pathname.replace(/^\/(?:iphone|web)\/api/,'');
 async function fixture(route){
  const req=route.request(),path=parsePath(req.url()),method=req.method();
  if(path==='/status')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({owner_display_name:'Mira Chen',model:{state:'ready'},conversation:active,conversations,memory_count:0,active_qualification:true})});

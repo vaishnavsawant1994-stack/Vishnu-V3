@@ -14,7 +14,7 @@ let conversations=[convo],active={conversation:convo,events:[
  {event_id:'u1',kind:'user_message',created_at:createdAt,payload:{text:'Help review the quarterly plan'}},
  {event_id:'a1',kind:'assistant_message',created_at:createdAt,payload:{text:'Here are the areas to review. This is advice, not a running WorkOrder.'}}
  ]},workLoaded=0,turns=0,created=0,projectTaskStatus='planned',linkedProjectWrites=0,taskWrites=0;
-const apiPath=url=>new URL(url).pathname.replace('/iphone/api','');
+const apiPath=url=>new URL(url).pathname.replace(/^\/(?:iphone|web)\/api/,'');
 const fixture=async route=>{
  const request=route.request(),path=apiPath(request.url()),method=request.method();
  let response={};
