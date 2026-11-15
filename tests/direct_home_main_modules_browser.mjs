@@ -29,6 +29,8 @@ try{
     const body=await page.locator('#moduleBody').innerText();
     assert.ok(body.trim().length>40,`${module} should render a useful local screen`);
     assert.ok(!/^Loading…?\s*$/.test(body.trim()),`${module} should not remain on its loading screen`);
+    if(module==='devices')assert.match(body,/Local Direct Home \(development only\)/,
+      'Direct Home should expose its revocable local device in the security UI');
   }
   await page.evaluate(async()=>window.openModule('home'));
   await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
