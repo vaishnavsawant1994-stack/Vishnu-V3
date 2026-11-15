@@ -444,6 +444,35 @@ class KnowledgeStore:
             documents = [item for item in documents if item['access_class'] in access_classes]
         return documents
 
+    def list_for_projects(self, project_ids, query: str = '', limit: int = 100, *, access_classes: set[str] | None = None):
+        """Return current Knowledge documents explicitly scoped to listed Projects."""
+        ids = list(dict.fromkeys(str(value).strip() for value in project_ids if str(value).strip()))
+        if not ids or (access_classes is not None and not access_classes):
+            return []
+        limit = max(1, min(int(limit), 100))
+        clauses = ["d.is_current=1", "json_extract(d.metadata_json,'$.project_id') IN (" + ','.join('?' for _ in ids) + ')']
+        params = list(ids)
+        if access_classes is not None:
+            classes = sorted(str(value) for value in access_classes if str(value) in {'owner', 'trusted-devices', 'private'})
+            if not classes:
+                return []
+            clauses.append('d.access_class IN (' + ','.join('?' for _ in classes) + ')')
+            params.extend(classes)
+        q = str(query or '').strip()
+        join = ''
+        if q:
+            join = ' LEFT JOIN knowledge_chunks c ON c.document_id=d.id'
+            clauses.append('(d.title LIKE ? OR d.filename LIKE ? OR d.source LIKE ? OR c.content LIKE ?)')
+            term = f'%{q}%'
+            params.extend((term, term, term, term))
+        with self._con() as con:
+            rows = con.execute(
+                'SELECT DISTINCT d.*, (SELECT COUNT(*) FROM knowledge_chunks kc WHERE kc.document_id=d.id) AS indexed_chunk_count '
+                'FROM knowledge_documents d' + join + ' WHERE ' + ' AND '.join(clauses) +
+                ' ORDER BY d.updated_at DESC,d.id LIMIT ?', (*params, limit),
+            ).fetchall()
+        return [self._document(row) for row in rows]
+
     def collections(self):
         with self._con() as con:
             rows = con.execute('SELECT * FROM knowledge_collections ORDER BY title COLLATE NOCASE,id').fetchall()

@@ -21,6 +21,7 @@ def workspace_conversation_router(runtime, store):
     registry = runtime['device_registry']
     continuity = runtime.get('continuity')
     projects = runtime.get('base_project_store')
+    knowledge = runtime.get('knowledge')
 
     def owner(pa_device, pa_token, *, write=False):
         ctx = current_trusted_request()
@@ -82,6 +83,34 @@ def workspace_conversation_router(runtime, store):
                            'files': sum(len(p.get('files', [])) for p in active_projects),
                            'members': None, 'agents': None},
                 'members_supported': False, 'workspace_agent_assignments_supported': False}
+
+    @router.get('/{workspace_id}/knowledge')
+    def workspace_knowledge(workspace_id: str,
+                            q: str = Query(default='', max_length=120),
+                            limit: int = Query(default=50, ge=1, le=100),
+                            pa_device: str | None = Cookie(default=None),
+                            pa_token: str | None = Cookie(default=None)):
+        owner_id = owner(pa_device, pa_token)
+        workspace_or_404(owner_id, workspace_id)
+        if hasattr(registry, 'authorize') and not registry.authorize(pa_device, 'knowledge:read'):
+            raise HTTPException(403, 'Device lacks Knowledge read permission')
+        if knowledge is None:
+            raise HTTPException(503, 'Canonical Knowledge service is unavailable')
+        linked = []
+        if projects is not None:
+            linked = [projects.get(item['resource_id']) for item in store.linked_projects(owner_id, workspace_id)]
+        project_names = {item['id']: str(item.get('name') or '') for item in linked
+                         if item and item.get('status') != 'archived'}
+        project_ids = list(project_names)
+        allowed_classes = {'owner', 'trusted-devices'}
+        if not hasattr(registry, 'authorize') or registry.authorize(pa_device, 'knowledge:private'):
+            allowed_classes.add('private')
+        documents = knowledge.list_for_projects(project_ids, q, limit, access_classes=allowed_classes)
+        return {'workspace_id': workspace_id,
+                'projects': [{'id': ident, 'name': name} for ident, name in project_names.items()],
+                'documents': [{key: item.get(key) for key in
+                               ('id', 'title', 'filename', 'media_type', 'source', 'access_class', 'updated_at', 'indexed_chunk_count')}
+                              for item in documents]}
 
     @router.get('/{workspace_id}/conversations')
     def list_chats(workspace_id: str,

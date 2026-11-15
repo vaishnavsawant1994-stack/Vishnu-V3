@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from devices.continuity import ContinuityService
+from knowledge.store import KnowledgeStore
 from projects.store import ProjectStore
 from security.request_context import TrustedRequestContext, reset_trusted_request, set_trusted_request
 from server.workspace_conversation_api import workspace_conversation_router
@@ -48,15 +49,16 @@ class ContextMiddleware:
                 reset_trusted_request(token)
 
 
-def make_client(tmp_path: Path, *, reopened=False):
+def make_client(tmp_path: Path, *, reopened=False, knowledge=None, registry=None):
     workspaces = WorkspaceStore(tmp_path / 'workspaces.sqlite3')
     continuity = ContinuityService(tmp_path / 'continuity.sqlite3')
     projects = ProjectStore(tmp_path / 'projects.sqlite3')
     runtime = {
-        'device_registry': Registry(),
+        'device_registry': registry or Registry(),
         'continuity': continuity,
         'workspace_store': workspaces,
         'base_project_store': projects,
+        'knowledge': knowledge,
     }
     app = FastAPI()
     app.add_middleware(ContextMiddleware)
@@ -65,6 +67,39 @@ def make_client(tmp_path: Path, *, reopened=False):
     client.cookies.set('pa_device', 'trusted-1')
     client.cookies.set('pa_token', 'safe-token')
     return client, workspaces, continuity, projects
+
+
+def test_workspace_knowledge_lists_only_linked_project_documents_allowed_to_device(tmp_path):
+    class KnowledgeRegistry(Registry):
+        def authorize(self, device, scope):
+            return device == 'trusted-1' and scope in {'ai:chat', 'knowledge:read'}
+
+    store = KnowledgeStore(tmp_path / 'knowledge.sqlite3', tmp_path / 'objects')
+    client, workspaces, _, projects = make_client(
+        tmp_path, knowledge=store, registry=KnowledgeRegistry())
+    workspace = workspaces.create('owner', name='Research Workspace')
+    linked = projects.create(name='Linked research')
+    unrelated = projects.create(name='Unrelated research')
+    workspaces.link_project('owner', workspace['id'], linked['id'])
+    visible = store.ingest(filename='linked.md', data=b'Linked source text', title='Linked source',
+                           metadata={'project_id': linked['id']})
+    hidden = store.ingest(filename='unrelated.md', data=b'Unrelated source text', title='Unrelated source',
+                          metadata={'project_id': unrelated['id']})
+    private = store.ingest(filename='private.md', data=b'Private source text', title='Private source',
+                           access_class='private', metadata={'project_id': linked['id']})
+
+    response = client.get(f"/iphone/api/workspaces/{workspace['id']}/knowledge")
+    assert response.status_code == 200, response.text
+    assert [item['id'] for item in response.json()['documents']] == [visible['id']]
+    assert response.json()['projects'] == [{'id': linked['id'], 'name': 'Linked research'}]
+    assert client.get(f"/iphone/api/workspaces/{workspace['id']}/knowledge?q=Linked").json()['documents'][0]['id'] == visible['id']
+    listed_ids = {item['id'] for item in response.json()['documents']}
+    assert hidden['id'] not in listed_ids
+    assert private['id'] not in listed_ids
+    assert client.get(f"/iphone/api/workspaces/{workspace['id']}/knowledge?q=Unrelated").json()['documents'] == []
+
+    no_knowledge_scope, _, _, _ = make_client(tmp_path, knowledge=store, registry=Registry())
+    assert no_knowledge_scope.get(f"/iphone/api/workspaces/{workspace['id']}/knowledge").status_code == 403
 
 
 def test_multiple_workspace_chats_persist_and_never_copy_project_records(tmp_path):
