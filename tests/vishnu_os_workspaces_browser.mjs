@@ -42,7 +42,7 @@ try{
      if(suffix===''&&method==='POST'){
       let w=f.rows.find(x=>x.request_id===body.request_id);
       if(!w){w={id:'space-'+(f.rows.length+1),name:body.name,description:body.description,template_id:body.template_id,
-       request_id:body.request_id,status:'active',pinned:false,links:[]};f.rows.push(w);}
+       enabled_modules:body.enabled_modules||[],request_id:body.request_id,status:'active',pinned:false,links:[]};f.rows.push(w);}
       return {workspace:expanded(w)};
      }
      const match=suffix.match(/^\/([^/]+)(.*)$/);
@@ -87,7 +87,18 @@ try{
   assert.equal(created.template_id,'3d');
   assert.equal(created.description,'Sources and revisions');
   assert.equal(created.cover,'.png');
+  assert.deepEqual(created.enabled_modules,['studio','projects','files','knowledge','activity']);
   if(outputDir)await page.screenshot({path:outputDir+'/screen19-overview-'+viewport.width+'.png',fullPage:false});
+  assert.equal(await page.locator('#vishnuOs1620 .vos-tabs [data-vos="agents"]').count(),0,'the 3D template initially hides its unselected Agents section');
+  await page.locator('#vishnuOs1620 .vos-tabs [data-vos="settings"]').click();
+  await page.locator('#vishnuOs1620 [data-vos-module-setting="agents"]').check();
+  await page.locator('#vosWorkspaceModulesForm button[type="submit"]').click();
+  await page.waitForFunction(()=>window.osFixture.rows[0].enabled_modules.includes('agents'));
+  await page.locator('#vishnuOs1620 .vos-tabs [data-vos="agents"]').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="workspace-list"]').click();
+  await page.locator('#vishnuOs1620 [data-vos="open:space-1"]').first().click();
+  await page.locator('#vishnuOs1620 .vos-tabs [data-vos="agents"]').waitFor();
+  await page.locator('#vishnuOs1620 .vos-tabs [data-vos="overview"]').click();
   await page.locator('#vishnuOs1620 [data-vos="link-project"]').click();
   await page.locator('#vosLinkProjectTitle').waitFor();
   assert.equal(await page.evaluate(()=>window.osFixture.rows[0].links.length),0,'Opening the chooser must not link a Project');

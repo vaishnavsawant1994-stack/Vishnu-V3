@@ -40,12 +40,24 @@
     ['personal','Personal','Your notes, planning and personal projects.','♙'],
     ['learning','Learning','Courses, notes, exercises and progress.','▤']
   ];
+  const workspaceModules=[['studio','Studio'],['projects','Projects'],['work','Work'],['agents','Agents'],['files','Files & Assets'],['knowledge','Knowledge'],['activity','Activity']];
+  const templateModules={
+    blank:['projects','work','files','knowledge','activity'],
+    software:['studio','projects','work','agents','files','activity'],
+    product:['studio','projects','work','agents','files','knowledge','activity'],
+    business:['projects','work','agents','files','knowledge','activity'],
+    research:['projects','work','files','knowledge','activity'],
+    creative:['studio','projects','work','files','knowledge','activity'],
+    '3d':['studio','projects','files','knowledge','activity'],
+    personal:['projects','work','files','knowledge','activity'],
+    learning:['projects','work','files','knowledge','activity']
+  };
   const state = {
     page:'workspaces', previous:'workspaces', workspaces:[], selected:null,
     workspace:null, summary:null, views:[], view:null, template:'blank',
     query:'', filter:'all', draft:{name:'',description:''}, createRequestId:null, loading:false, error:'', command:false,
     commandText:'', commandFilter:'all', focusPanel:null,
-    layoutMode:'grid', createBusy:false, pendingCover:null, workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
+    layoutMode:'grid', createBusy:false, pendingCover:null, enabledModules:[...templateModules.blank], settingsModules:null, workOrders:[], attentionItems:[], attentionCount:0, attentionOpen:false, workError:'', projectChoices:null, agentTeams:[], agentTeamsError:''
   };
   const root=document.createElement('div');
   root.id='vishnuOs1620';
@@ -139,6 +151,7 @@
       '</div>'+inspector()+'</div>';
   }
   function createPage(){
+    const moduleChoices=workspaceModules.map(([id,label])=>'<label class="vos-module-choice"><input type="checkbox" data-vos-module-create="'+id+'" '+(state.enabledModules.includes(id)?'checked':'')+'><span><strong>'+esc(label)+'</strong><small>Show this section in Workspace navigation</small></span></label>').join('');
     return '<div class="vos-header"><div>'+icon('◇')+'<h1>Create a Workspace</h1><p>Give your work a dedicated place for conversations, projects, agents, files, knowledge and execution.</p></div></div>'+
       '<div class="vos-create-grid"><div><h2>1. Choose a template</h2><p class="vos-muted">Start with a template or a blank Workspace. Customize everything later.</p>'+
       '<div class="vos-template-grid">'+templates.map(([id,name,description,symbol])=>
@@ -147,13 +160,16 @@
       '<div class="vos-describe"><h2>Or describe what you’re building</h2>'+
       '<p>Ask Vishnu to help propose a Workspace structure.</p><textarea data-vos-input="description-ai" placeholder="Describe your Workspace…"></textarea>'+
       btn('ask-template','Ask Vishnu to suggest a template →')+'</div>'+
-      '<form id="vosWorkspaceForm" class="vos-create-form"><h2>2. Workspace details</h2>'+
+      '<form id="vosWorkspaceForm" class="vos-create-form"><h2>2. Review Workspace setup</h2>'+
+      '<p class="vos-muted">The selected template recommends these sections. Review them before accepting; no Projects, Agents, or other records are fabricated.</p>'+
+      '<div class="vos-module-choices">'+moduleChoices+'</div>'+
+      '<h3>3. Workspace details</h3>'+
       '<label>Workspace name *<input name="name" value="'+esc(state.draft?.name||'')+'" maxlength="120" required placeholder="My new Workspace"></label>'+
       '<label>Description (optional)<textarea name="description" maxlength="2000" placeholder="What will you build here?">'+esc(state.draft?.description||'')+'</textarea></label>'+
       '<label>Cover image (optional)<input type="file" data-vos-cover="pending" accept="image/png,image/jpeg,image/webp"><small data-vos-cover-status>PNG, JPEG or WebP · maximum 2 MB</small></label>'+
       '<p class="vos-muted">Template: '+esc(tpl(state.template)[1])+'</p>'+
       '<button class="vos-btn vos-primary" type="submit" '+(state.createBusy?'disabled':'')+'>'+
-      (state.createBusy?'Creating…':'Create Workspace →')+'</button></form></div>'+
+      (state.createBusy?'Creating…':'Accept setup & create Workspace →')+'</button></form></div>'+
       '<aside class="vos-inspector"><h2>Template Preview</h2>'+icon(tpl(state.template)[3])+
       '<h3>'+esc(tpl(state.template)[1])+'</h3><p>'+esc(tpl(state.template)[2])+'</p>'+
       '<div class="vos-divider"></div><h3>You can always add</h3>'+
@@ -161,8 +177,9 @@
       '<p class="vos-muted">Templates suggest organization; they never create fabricated Projects or Agents.</p></aside></div>';
   }
   function workspaceTabs(){
-    return '<div class="vos-tabs">'+[['overview','Overview'],['studio','Studio'],['projects','Projects'],['work','Work'],['agents','Agents'],['files','Files & Assets'],['knowledge','Knowledge'],['activity','Activity'],['settings','Settings']].map(([id,label])=>
-      btn(['overview','studio','files','agents'].includes(id)?id:'external:'+id,esc(label),state.page===id?'is-active':'')).join('')+'</div>';
+    const enabled=state.workspace?.enabled_modules||workspaceModules.map(([id])=>id);
+    return '<div class="vos-tabs">'+[['overview','Overview'],...workspaceModules,['settings','Settings']].filter(([id])=>id==='overview'||id==='settings'||enabled.includes(id)).map(([id,label])=>
+      btn(['overview','studio','files','agents','settings'].includes(id)?id:'external:'+id,esc(label),state.page===id?'is-active':'')).join('')+'</div>';
   }
   function workspaceHeader(){
     const ws=state.workspace;
@@ -209,6 +226,13 @@
     const rows=state.agentTeams.flatMap(team=>team.members.map(member=>({project:team.project,member})));
     const content=state.agentTeamsError?'<div class="vos-error" role="alert">'+esc(state.agentTeamsError)+' '+btn('external:agents','Open Agents','vos-link')+'</div>':rows.length?rows.map(({project,member})=>'<article class="vos-list-row"><strong>'+esc(String(member.role||'Agent').replaceAll('_',' '))+(member.is_manager?' · Project manager':'')+'</strong>'+badge(member.state||'assigned')+'<span>'+esc(project.name)+'</span>'+(member.current_work_order_id?'<span>Work '+esc(member.current_work_order_id)+'</span>':'')+'</article>').join(''):'<p class="vos-muted">No Agent memberships are attached to this Workspace’s linked Projects yet. Add or manage teams in the canonical Agents module.</p>';
     return workspaceHeader()+section('Project team memberships',content,btn('external:agents','Open Agents','vos-link'))+'<p class="vos-muted">Memberships and worker state come from the canonical Agent Workforce service. This Workspace does not grant extra Agent permissions.</p>';
+  }
+  function workspaceSettingsPage(){
+    const enabled=state.settingsModules||state.workspace?.enabled_modules||[];
+    return workspaceHeader()+'<form id="vosWorkspaceModulesForm" class="vos-create-form"><h2>Workspace sections</h2>'+
+      '<p class="vos-muted">Choose which sections appear in this Workspace. Hiding a section does not delete or change its canonical data.</p>'+
+      '<div class="vos-module-choices">'+workspaceModules.map(([id,label])=>'<label class="vos-module-choice"><input type="checkbox" data-vos-module-setting="'+id+'" '+(enabled.includes(id)?'checked':'')+'><span><strong>'+esc(label)+'</strong><small>Show this section in Workspace navigation</small></span></label>').join('')+'</div>'+
+      '<button class="vos-btn vos-primary" type="submit">Save Workspace sections</button></form>';
   }
   function studioPanel(panel,i){
     const match=(state.summary?.projects||[]).find(p=>p.id===panel.resource_id);
@@ -285,7 +309,7 @@
   function render(){
     if(root.classList.contains('vos-hidden'))return;
     const content=state.page==='workspaces'?workspacesPage():state.page==='create'?createPage():
-      state.page==='overview'?summaryPage():state.page==='files'?filesPage():state.page==='agents'?agentsPage():studioPage();
+      state.page==='overview'?summaryPage():state.page==='files'?filesPage():state.page==='agents'?agentsPage():state.page==='settings'?workspaceSettingsPage():studioPage();
     root.innerHTML=nav()+'<div class="vos-main">'+
       '<div class="vos-mobile-header">'+btn('menu','☰','vos-icon-btn')+'<strong>V I S H N U</strong>'+
       btn('command','⌕','vos-icon-btn')+'</div>'+
@@ -330,6 +354,7 @@
     try{
       const result=await api('/'+encodeURIComponent(id)+'/summary');
       state.workspace=result.workspace;state.summary=result;
+      state.settingsModules=[...(state.workspace.enabled_modules||workspaceModules.map(([key])=>key))];
       const related=new Set((state.workspace.links||[]).filter(l=>l.kind==='project').map(l=>l.resource_id));
       state.workError='';
       const [workResponse,attentionResponse]=await Promise.allSettled([
@@ -369,8 +394,9 @@
     if(action==='command'){openCommand();return;}
     if(action==='close-command'){closeCommand();return;}
     if(action==='back'||action==='workspace-list'||action==='workspaces'){state.command=false;show('workspaces');return refresh();}
-    if(action==='create'){state.command=false;state.template='blank';state.draft={name:'',description:''};state.createRequestId=null;show('create');return;}
+    if(action==='create'){state.command=false;state.template='blank';state.enabledModules=[...templateModules.blank];state.draft={name:'',description:''};state.createRequestId=null;show('create');return;}
     if(action==='overview'||action==='studio'){return openWorkspace(state.workspace.id,action);}
+    if(action==='settings'&&state.workspace){state.settingsModules=[...(state.workspace.enabled_modules||[])];state.page='settings';render();return;}
     if(action==='files'){return openWorkspace(state.workspace.id,'files');}
     if(action==='agents'){return openWorkspace(state.workspace.id,'agents');}
     if(action==='attention'){
@@ -501,7 +527,7 @@
     }
     if(action.startsWith('select:')){state.selected=action.slice(7);render();return;}
     if(action.startsWith('filter:')){state.filter=action.slice(7);render();return;}
-    if(action.startsWith('template:')){state.template=action.slice(9);render();return;}
+    if(action.startsWith('template:')){state.template=action.slice(9);state.enabledModules=[...(templateModules[state.template]||templateModules.blank)];render();return;}
     if(action.startsWith('command-filter:')){state.commandFilter=action.slice(15);render();return;}
     if(action.startsWith('pin:')||action.startsWith('archive:')){
       const pin=action.startsWith('pin:'),id=action.slice(pin?4:8);
@@ -527,6 +553,16 @@
     perform(button.dataset.vos);
   },true);
   root.addEventListener('submit',async event=>{
+    if(event.target.id==='vosWorkspaceModulesForm'){
+      event.preventDefault();
+      const enabled=[...event.target.querySelectorAll('[data-vos-module-setting]:checked')].map(input=>input.dataset.vosModuleSetting);
+      try{
+        const result=await api('/'+encodeURIComponent(state.workspace.id),{method:'PATCH',body:JSON.stringify({enabled_modules:enabled})});
+        state.workspace=result.workspace;state.settingsModules=[...result.workspace.enabled_modules];
+        await refresh();render();
+      }catch(error){state.error=error.message||'Workspace sections could not be saved';render();}
+      return;
+    }
     if(event.target.id!=='vosWorkspaceForm')return;
     event.preventDefault();
     const fd=new FormData(event.target);
@@ -536,7 +572,7 @@
     try{
       const created=await api('',{method:'POST',body:JSON.stringify({
         name:state.draft.name,description:state.draft.description,
-        template_id:state.template,request_id:state.createRequestId
+        template_id:state.template,enabled_modules:state.enabledModules,request_id:state.createRequestId
       })});
       state.createRequestId=null;
       let coverError='';
@@ -563,6 +599,10 @@
     }
   });
   root.addEventListener('change',async event=>{
+    if(event.target.matches('[data-vos-module-create]')){
+      state.enabledModules=[...root.querySelectorAll('[data-vos-module-create]:checked')].map(input=>input.dataset.vosModuleCreate);
+      return;
+    }
     const input=event.target.closest('[data-vos-cover]');
     if(!input)return;
     const file=input.files?.[0];if(!file)return;

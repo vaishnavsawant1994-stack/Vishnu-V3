@@ -26,6 +26,18 @@ from security.request_context import current_trusted_request
 
 TEMPLATES = ('blank', 'software', 'product', 'business', 'research', 'creative', '3d', 'personal', 'learning')
 KINDS = ('project', 'work', 'conversation', 'agent', 'file', 'knowledge', 'product', 'artifact')
+WORKSPACE_MODULES = ('studio', 'projects', 'work', 'agents', 'files', 'knowledge', 'activity')
+TEMPLATE_MODULES = {
+    'blank': ('projects', 'work', 'files', 'knowledge', 'activity'),
+    'software': ('studio', 'projects', 'work', 'agents', 'files', 'activity'),
+    'product': ('studio', 'projects', 'work', 'agents', 'files', 'knowledge', 'activity'),
+    'business': ('projects', 'work', 'agents', 'files', 'knowledge', 'activity'),
+    'research': ('projects', 'work', 'files', 'knowledge', 'activity'),
+    'creative': ('studio', 'projects', 'work', 'files', 'knowledge', 'activity'),
+    '3d': ('studio', 'projects', 'files', 'knowledge', 'activity'),
+    'personal': ('projects', 'work', 'files', 'knowledge', 'activity'),
+    'learning': ('projects', 'work', 'files', 'knowledge', 'activity'),
+}
 MAX_PANELS = 32
 
 
@@ -65,10 +77,20 @@ def _migrate_v1(con) -> None:
             con.execute(statement)
 
 
+def _migrate_v2(con) -> None:
+    con.execute("ALTER TABLE os_workspaces ADD COLUMN enabled_modules_json TEXT NOT NULL DEFAULT '[]'")
+    rows = con.execute('SELECT id,template_id FROM os_workspaces').fetchall()
+    for row in rows:
+        modules = TEMPLATE_MODULES.get(row['template_id'], TEMPLATE_MODULES['blank'])
+        con.execute('UPDATE os_workspaces SET enabled_modules_json=? WHERE id=?',
+                    (json.dumps(modules), row['id']))
+
+
 class WorkspaceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default='', max_length=2000)
     template_id: Literal['blank', 'software', 'product', 'business', 'research', 'creative', '3d', 'personal', 'learning'] = 'blank'
+    enabled_modules: list[Literal['studio', 'projects', 'work', 'agents', 'files', 'knowledge', 'activity']] | None = Field(default=None, max_length=len(WORKSPACE_MODULES))
     request_id: str | None = Field(default=None, min_length=8, max_length=128)
 
 
@@ -77,6 +99,7 @@ class WorkspacePatch(BaseModel):
     description: str | None = Field(default=None, max_length=2000)
     status: Literal['active', 'paused', 'archived'] | None = None
     pinned: bool | None = None
+    enabled_modules: list[Literal['studio', 'projects', 'work', 'agents', 'files', 'knowledge', 'activity']] | None = Field(default=None, max_length=len(WORKSPACE_MODULES))
 
 
 class WorkspaceCoverBody(BaseModel):
@@ -101,7 +124,8 @@ class WorkspaceStore:
         with self._con() as con:
             run_migrations(
                 con, component='vishnu_os_workspaces',
-                migrations=[Migration(1, 'owner workspaces, links and Studio views', _migrate_v1)],
+                migrations=[Migration(1, 'owner workspaces, links and Studio views', _migrate_v1),
+                            Migration(2, 'reviewable Workspace module configuration', _migrate_v2)],
             )
 
     @contextmanager
@@ -125,6 +149,11 @@ class WorkspaceStore:
     def _expand(self, con, row):
         row = dict(row)
         row['pinned'] = bool(row['pinned'])
+        try:
+            row['enabled_modules'] = [item for item in json.loads(row.get('enabled_modules_json') or '[]')
+                                      if item in WORKSPACE_MODULES]
+        except (TypeError, ValueError):
+            row['enabled_modules'] = list(TEMPLATE_MODULES.get(row.get('template_id'), TEMPLATE_MODULES['blank']))
         links = con.execute(
             'SELECT kind,resource_id FROM os_workspace_links WHERE workspace_id=? ORDER BY kind,resource_id',
             (row['id'],),
@@ -161,12 +190,16 @@ class WorkspaceStore:
                 if row:
                     return self._expand(con, row)
             ident, stamp = str(uuid.uuid4()), _now()
+            modules = body.enabled_modules
+            if modules is None:
+                modules = TEMPLATE_MODULES.get(body.template_id, TEMPLATE_MODULES['blank'])
+            modules = [module for module in WORKSPACE_MODULES if module in modules]
             con.execute(
                 '''INSERT INTO os_workspaces
-                (id,owner_id,name,description,template_id,request_id,created_at,updated_at)
-                VALUES(?,?,?,?,?,?,?,?)''',
+                (id,owner_id,name,description,template_id,request_id,created_at,updated_at,enabled_modules_json)
+                VALUES(?,?,?,?,?,?,?,?,?)''',
                 (ident, owner_id, name, body.description.strip(),
-                 body.template_id, body.request_id, stamp, stamp),
+                 body.template_id, body.request_id, stamp, stamp, json.dumps(modules)),
             )
             return self._expand(con, self._row(con, ident, owner_id))
 
@@ -180,6 +213,11 @@ class WorkspaceStore:
                 raise ValueError('Workspace name is required')
         if 'pinned' in changes:
             changes['pinned'] = int(changes['pinned'])
+        if 'enabled_modules' in changes:
+            modules = changes.pop('enabled_modules')
+            changes['enabled_modules_json'] = json.dumps(
+                [module for module in WORKSPACE_MODULES if module in modules]
+            )
         changes['updated_at'] = _now()
         with self.lock, self._con() as con:
             self._row(con, ident, owner_id)

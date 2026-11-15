@@ -130,6 +130,13 @@
 #vishnuOs1620 .vos-create-form input,#vishnuOs1620 .vos-create-form textarea{display:block;margin-top:6px}
 #vishnuOs1620 .vos-create-form textarea{min-height:80px;resize:vertical}
 #vishnuOs1620 .vos-create-form label small{display:block;color:var(--vos-muted);margin-top:5px}
+#vishnuOs1620 .vos-module-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 18px}
+#vishnuOs1620 .vos-module-choice{display:flex!important;align-items:center;gap:10px;min-height:58px;
+ border:1px solid var(--vos-border);border-radius:10px;padding:9px 11px;margin:0!important;background:rgba(3,15,28,.64)}
+#vishnuOs1620 .vos-module-choice input{width:18px;min-width:18px;height:18px;margin:0;accent-color:#20b8ff}
+#vishnuOs1620 .vos-module-choice span{display:flex;flex-direction:column;gap:2px}
+#vishnuOs1620 .vos-module-choice strong{font-size:12px;color:var(--vos-text)}
+#vishnuOs1620 .vos-module-choice small{font-size:11px;color:var(--vos-muted)}
 #vishnuOs1620 .vos-ws-heading{display:flex;gap:14px;align-items:flex-start;
  margin:0 0 18px}
 #vishnuOs1620 .vos-ws-heading>div{min-width:0;flex:1}
@@ -192,6 +199,7 @@
  #vishnuOs1620 .vos-library,#vishnuOs1620 .vos-create-grid{grid-template-columns:minmax(0,1fr)}
  #vishnuOs1620 .vos-inspector{display:none}
  #vishnuOs1620 .vos-template-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #vishnuOs1620 .vos-module-choices{grid-template-columns:1fr}
 }
 @media(max-width:650px){
  #vishnuOs1620{display:block}

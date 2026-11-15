@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from core.sqlite import Migration, connect_sqlite, run_migrations
 from server import workspaces_os_api as os_api
 
 
@@ -31,10 +32,33 @@ def test_workspace_create_idempotency_persistence_and_template(store, tmp_path):
     assert first['name'] == 'Vishnu 3D Character'
     assert first['description'] == 'Models and animation'
     assert first['template_id'] == '3d'
+    assert first['enabled_modules'] == list(os_api.TEMPLATE_MODULES['3d'])
     assert first['linked_counts']['project'] == 0
     reopened = os_api.WorkspaceStore(tmp_path / 'workspaces.sqlite3')
     assert len(reopened.list('owner')) == 1
     assert reopened.get(first['id'], 'owner')['name'] == first['name']
+    saved = reopened.patch(first['id'], 'owner', os_api.WorkspacePatch(enabled_modules=['projects', 'knowledge']))
+    assert saved['enabled_modules'] == ['projects', 'knowledge']
+
+
+def test_workspace_module_migration_preserves_existing_records(tmp_path):
+    path = tmp_path / 'legacy-workspaces.sqlite3'
+    con = connect_sqlite(path)
+    try:
+        run_migrations(con, component='vishnu_os_workspaces',
+                       migrations=[Migration(1, 'owner workspaces, links and Studio views', os_api._migrate_v1)],
+                       target_version=1)
+        con.execute('''INSERT INTO os_workspaces
+            (id,owner_id,name,description,template_id,request_id,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?)''',
+            ('legacy-workspace', 'owner', 'Legacy Research', 'old notes', 'research', None, '2026-01-01', '2026-01-01'))
+        con.commit()
+    finally:
+        con.close()
+    upgraded = os_api.WorkspaceStore(path).get('legacy-workspace', 'owner')
+    assert upgraded['name'] == 'Legacy Research'
+    assert upgraded['description'] == 'old notes'
+    assert upgraded['enabled_modules'] == list(os_api.TEMPLATE_MODULES['research'])
 
 
 def test_workspace_owner_boundaries_and_pin_archive(store):
@@ -138,10 +162,11 @@ def test_router_needs_trusted_active_authorized_device(monkeypatch, store):
     assert client.get('/iphone/api/os/workspaces').status_code == 403
     registry.allowed = True
     created = client.post('/iphone/api/os/workspaces', json={
-        'name': 'Product Development', 'template_id': 'product'
+        'name': 'Product Development', 'template_id': 'product', 'enabled_modules': ['studio', 'projects']
     })
     assert created.status_code == 201, created.text
     ident = created.json()['workspace']['id']
+    assert created.json()['workspace']['enabled_modules'] == ['studio', 'projects']
     image = BytesIO()
     Image.new('RGB', (2, 2), color='navy').save(image, format='PNG')
     cover = client.put(f'/iphone/api/os/workspaces/{ident}/cover', json={
