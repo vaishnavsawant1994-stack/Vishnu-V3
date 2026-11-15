@@ -75,7 +75,17 @@ try{
   await page.locator('#vishnuOs1620 [data-vos="open-knowledge:'+note.id+'"]').click();
   await page.locator('.knowledge-note-dialog').waitFor();
   await page.locator('.knowledge-note-dialog #kn-title').fill(noteTitle+' edited');
-  await page.locator('.knowledge-note-dialog #kn-content').fill('# Canonical note\nEdited from the linked Workspace entry.');
+  await page.locator('.knowledge-note-dialog #kn-content').fill('# Canonical note\n\nEdited from the linked Workspace entry.\n\n- **Bold list item**\n\n> Quoted note text\n\n[Safe link](https://example.test/knowledge)\n\n[Unsafe link](javascript:alert(1))\n\n```text\n# literal code heading\n<img src=x onerror=alert(1)>\n```');
+  await page.locator('.knowledge-note-dialog [data-kn-tab="preview"]').click();
+  const notePreview=page.locator('.knowledge-note-dialog #kn-preview');
+  assert.equal(await notePreview.locator('h1').innerText(),'Canonical note','preview should render Markdown headings');
+  assert.equal(await notePreview.locator('li strong').innerText(),'Bold list item','preview should render lists and emphasis');
+  assert.equal(await notePreview.locator('blockquote').innerText(),'Quoted note text','preview should render blockquotes');
+  assert.equal(await notePreview.locator('a').count(),1,'preview should link safe web URLs and reject unsafe URL schemes');
+  assert.match(await notePreview.locator('pre code').innerText(),/# literal code heading[\s\S]*<img src=x onerror=alert\(1\)>/,
+    'fenced code should stay literal and escaped in preview');
+  assert.equal(await notePreview.locator('img').count(),0,'raw HTML must not become active preview content');
+  await page.locator('.knowledge-note-dialog [data-kn-tab="edit"]').click();
   const noteSaveResponse=page.waitForResponse(response=>response.request().method()==='PUT'&&
     new URL(response.url()).pathname.endsWith('/knowledge/notes/'+note.id));
   await page.locator('.knowledge-note-dialog .kn-save').click();

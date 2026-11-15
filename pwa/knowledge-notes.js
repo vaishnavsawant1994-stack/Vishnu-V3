@@ -4,12 +4,63 @@
   const isNote = item => item?.metadata?.knowledge_kind === 'note';
 
   function markdownPreview(source) {
-    let value = escape(source);
-    value = value.replace(/^```([^\n]*)\n([\s\S]*?)^```\s*$/gm, '<pre><code>$2</code></pre>');
-    value = value.replace(/^### (.+)$/gm, '<h3>$1</h3>').replace(/^## (.+)$/gm, '<h2>$1</h2>').replace(/^# (.+)$/gm, '<h1>$1</h1>');
-    value = value.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
-    value = value.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_match, target, label) => `<span class="kn-wikilink">${label || target}</span>`);
-    return value.split(/\n{2,}/).map(block => block.startsWith('<h') || block.startsWith('<pre') ? block : `<p>${block.replace(/\n/g, '<br>')}</p>`).join('');
+    const codeBlocks = [];
+    const lines = String(source ?? '').replace(/\r\n?/g, '\n').replace(/^```[^\n]*\n([\s\S]*?)^```\s*$/gm, (_match, code) => {
+      const index = codeBlocks.push(code) - 1;
+      return `\u0000CODE_${index}\u0000`;
+    }).split('\n');
+    const inline = value => escape(value)
+      .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+      .replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_match, target, label) => `<span class="kn-wikilink">${label || target}</span>`)
+      .replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/gi, (_match, label, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`);
+    const output = [];
+    let paragraph = [];
+    const flushParagraph = () => {
+      if (paragraph.length) output.push(`<p>${paragraph.map(inline).join('<br>')}</p>`);
+      paragraph = [];
+    };
+    for (let index = 0; index < lines.length;) {
+      const line = lines[index];
+      const code = line.match(/^\u0000CODE_(\d+)\u0000$/);
+      const heading = line.match(/^(#{1,3})\s+(.+)$/);
+      const unordered = line.match(/^\s*[-*+]\s+(.+)$/);
+      const ordered = line.match(/^\s*\d+\.\s+(.+)$/);
+      if (!line.trim()) { flushParagraph(); index++; continue; }
+      if (code) {
+        flushParagraph();
+        output.push(`<pre><code>${escape(codeBlocks[Number(code[1])] || '')}</code></pre>`);
+        index++; continue;
+      }
+      if (heading) {
+        flushParagraph();
+        output.push(`<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`);
+        index++; continue;
+      }
+      if (/^>\s?/.test(line)) {
+        flushParagraph();
+        const quote = [];
+        while (index < lines.length && /^>\s?/.test(lines[index])) quote.push(inline(lines[index++].replace(/^>\s?/, '')));
+        output.push(`<blockquote><p>${quote.join('<br>')}</p></blockquote>`);
+        continue;
+      }
+      if (unordered || ordered) {
+        flushParagraph();
+        const tag = unordered ? 'ul' : 'ol', items = [];
+        const matcher = unordered ? /^\s*[-*+]\s+(.+)$/ : /^\s*\d+\.\s+(.+)$/;
+        while (index < lines.length) {
+          const item = lines[index].match(matcher);
+          if (!item) break;
+          items.push(`<li>${inline(item[1])}</li>`); index++;
+        }
+        output.push(`<${tag}>${items.join('')}</${tag}>`);
+        continue;
+      }
+      paragraph.push(line); index++;
+    }
+    flushParagraph();
+    return output.join('');
   }
 
   async function downloadArchive() {
