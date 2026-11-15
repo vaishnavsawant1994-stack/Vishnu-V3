@@ -310,12 +310,21 @@ try{
   const savedPanelNames=[...reorderedPanelNames,savedKnowledgePanelTitle,sourceTitle,diagramTitle,threeDTitle];
   assert.equal(await page.locator('#vishnuOs1620').getByText('This private note must stay in the Project editor.').count(),0,
     'Workspace Studio must not receive canonical task descriptions');
+  await page.locator('#vishnuOs1620 [data-vos="layout"]').click();
+  assert.ok(await page.locator('#vishnuOs1620 .vos-studio-grid').evaluate(grid=>grid.classList.contains('vos-list')),
+    'list layout should use a single panel column');
+  await page.locator('#vishnuOs1620 [data-vos="layout"]').click();
+  assert.match(await page.locator('#vishnuOs1620 [data-vos="layout"]').innerText(),/Layout: split/,
+    'Studio should offer a distinct split layout');
+  assert.ok(await page.locator('#vishnuOs1620 .vos-studio-grid').evaluate(grid=>grid.classList.contains('vos-split')),
+    'split layout should render panels into two side-by-side panes');
   const savedViewResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
     new URL(response.url()).pathname.endsWith('/studio/views'));
   await page.locator('#vishnuOs1620 [data-vos="save-view"]').click();
   const savedView=await savedViewResponse;
   assert.equal(savedView.status(),201,'saving a Studio view should persist it through the canonical Workspace API');
   const savedViewBody=await savedView.json();
+  assert.equal(savedViewBody.view?.layout?.mode,'split','saving a Studio view should persist its split layout mode');
   assert.deepEqual(savedViewBody.view?.layout?.panels?.map(panel=>panel.resource_id),
     savedPanelNames.map(name=>name===projectName?projectId:name===secondProjectName?secondProject.id:name===sourceTitle?sourceFile.id:name===diagramTitle?diagramFile.id:name===threeDTitle?projectMap.id:studioKnowledge.id),
     'the saved view should persist Project, Knowledge, Code, Diagram and 3D visualization references');
@@ -324,6 +333,12 @@ try{
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'overview'),workspaceId);
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'studio'),workspaceId);
   await page.locator('#vishnuOs1620 .vos-studio-panel').getByText('Review Studio integration').waitFor();
+  assert.ok(await page.locator('#vishnuOs1620 .vos-studio-grid').evaluate(grid=>grid.classList.contains('vos-split')),
+    'reopening Studio should restore the saved split pane layout');
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.locator('#vishnuOs1620 .vos-studio-grid').evaluate(grid=>getComputedStyle(grid).gridTemplateColumns.split(' ').length),1,
+    'saved split mode should collapse to one readable column on a phone viewport');
+  await page.setViewportSize({width:1280,height:900});
   assert.deepEqual(await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents(),savedPanelNames,
     'reopening Studio should restore the persisted Project, Knowledge, Code and Diagram panels');
   await page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('[data-vos^="edit-diagram:"]')}).locator('.vos-diagram-preview svg').waitFor();
@@ -337,5 +352,5 @@ try{
   await page.locator('#moduleBody h2').filter({hasText:'Work plan'}).waitFor();
   await page.locator('#moduleBody').getByText('Generate Vishnu’s canonical WorkPlan',{exact:true}).waitFor();
   assert.deepEqual(errors,[],'live Direct Home Studio should not produce browser errors');
-  console.log('Direct Home Workspace integration passed: canonical Knowledge notes, versioned Code and Diagram editors, node move/add/rename/delete, directed connection create/label/delete and cascade cleanup, read-only Visualize 3D panel, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
+  console.log('Direct Home Workspace integration passed: canonical Knowledge notes, versioned Code and Diagram editors, node and connection editing, persistent grid/list/split layouts, read-only Visualize 3D panel, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
 }finally{await browser.close();}

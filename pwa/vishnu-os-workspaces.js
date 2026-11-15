@@ -288,11 +288,11 @@
       btn('views','Views ▾')+btn('save-view','Save View')+
       (state.focusPanel!==null?btn('unfocus','Exit Focus'):'')+'</div>'+
       section('Open panels ('+panels.length+')',
-      narrowed.length?'<div class="vos-studio-grid '+(state.focusPanel!==null?'focused':state.layoutMode==='list'?'vos-list':'')+'">'+
+      narrowed.length?'<div class="vos-studio-grid '+(state.focusPanel!==null?'focused':state.layoutMode==='list'?'vos-list':state.layoutMode==='split'?'vos-split':'')+'">'+
       narrowed.map((panel,index)=>studioPanel(panel,state.focusPanel===null?index:state.focusPanel)).join('')+'</div>':
       '<div class="vos-empty">Your Studio is ready. Add an existing Project to the workbench.</div>')+
       (state.codeEditor?codeEditorForm():'')+(state.diagramEditor?diagramEditorForm():'')+(state.threeDChooser?threeDCreateForm():'')+
-      '<p class="vos-muted">Drag panels to reorder, or use Move panel to next position. Save View keeps the layout for this Workspace. Project, Knowledge, Code and Diagram panels reference canonical records; source edits create versioned Project files.</p>';
+      '<p class="vos-muted">Choose grid, list or split view. Drag panels to reorder, or use Move panel to next position. Save View keeps the layout for this Workspace. Project, Knowledge, Code and Diagram panels reference canonical records; source edits create versioned Project files.</p>';
   }
   function parseDiagram(source){
     let graph;try{graph=JSON.parse(source);}catch{throw new Error('Diagram source must be valid JSON.');}
@@ -615,6 +615,7 @@
         const loaded=await api('/'+encodeURIComponent(id)+'/studio/views');
         state.views=loaded.views||[];
         state.view=state.views[0]||null;
+        state.layoutMode=['grid','list','split'].includes(state.view?.layout?.mode)?state.view.layout.mode:'grid';
         state.focusPanel=null;
         try{const linked=await api('/'+encodeURIComponent(id)+'/knowledge');state.knowledgeDocuments=linked.documents||[];state.knowledgeError='';}
         catch(error){state.knowledgeDocuments=[];state.knowledgeError=error.message||'Linked Knowledge is unavailable in Studio.';}
@@ -805,7 +806,7 @@
     }
     if(action==='save-view'){
       if(!state.workspace)return;
-      const body={name:state.view?.name||'Default',layout:state.view?.layout||{panels:[]}};
+      const body={name:state.view?.name||'Default',layout:{...(state.view?.layout||{panels:[]}),mode:state.layoutMode}};
       try{
         const path='/'+encodeURIComponent(state.workspace.id)+'/studio/views';
         const edit=Boolean(state.view?.id);
@@ -818,9 +819,9 @@
     if(action==='views'){
       if(!state.views.length){state.error='No saved views yet. Add panels and select Save View.';render();return;}
       const index=state.views.findIndex(x=>x.id===state.view?.id);
-      state.view=state.views[(index+1)%state.views.length];state.focusPanel=null;await loadDiagramSources();await load3DPreviews();render();return;
+      state.view=state.views[(index+1)%state.views.length];state.layoutMode=['grid','list','split'].includes(state.view?.layout?.mode)?state.view.layout.mode:'grid';state.focusPanel=null;await loadDiagramSources();await load3DPreviews();render();return;
     }
-    if(action==='layout'){state.layoutMode=state.layoutMode==='grid'?'list':'grid';render();return;}
+    if(action==='layout'){const modes=['grid','list','split'],current=modes.indexOf(state.layoutMode);state.layoutMode=modes[(current+1)%modes.length];render();return;}
     if(action==='unfocus'){state.focusPanel=null;render();return;}
     if(action==='link-project'){
       try{

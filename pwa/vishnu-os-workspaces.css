@@ -165,6 +165,7 @@
 #vishnuOs1620 .vos-studio-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 #vishnuOs1620 .vos-studio-grid.focused{grid-template-columns:minmax(0,1fr)}
 #vishnuOs1620 .vos-studio-grid.vos-list{grid-template-columns:minmax(0,1fr)}
+#vishnuOs1620 .vos-studio-grid.vos-split{grid-template-columns:repeat(2,minmax(0,1fr))}
 #vishnuOs1620 .vos-studio-panel{border:1px solid var(--vos-border);border-radius:12px;
  background:rgba(4,20,35,.87);padding:12px;min-height:200px;min-width:0}
 #vishnuOs1620 .vos-studio-panel[draggable="true"]{cursor:grab}
@@ -251,6 +252,7 @@
  #vishnuOs1620 .vos-workspace-grid,#vishnuOs1620 .vos-pinned,#vishnuOs1620 .vos-template-grid,
  #vishnuOs1620 .vos-overview-grid,#vishnuOs1620 .vos-studio-grid{
  grid-template-columns:minmax(0,1fr)}
+ #vishnuOs1620 .vos-studio-grid.vos-split{grid-template-columns:minmax(0,1fr)}
  #vishnuOs1620 .vos-studio-data{grid-template-columns:minmax(0,1fr)}
  #vishnuOs1620 .vos-workspace-card .vos-card-select{min-height:auto;padding:12px;
  display:grid;grid-template-columns:45px minmax(0,1fr) auto;gap:2px 10px}

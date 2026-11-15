@@ -307,6 +307,11 @@ class WorkspaceStore:
 
     def save_view(self, ident: str, owner_id: str, body: StudioViewBody, view_id: str | None = None):
         layout = body.layout
+        if set(layout) - {'version', 'mode', 'panels'} or layout.get('version', 1) != 1:
+            raise ValueError('Studio layout must use the supported version 1 view contract')
+        mode = layout.get('mode', 'grid')
+        if not isinstance(mode, str) or mode not in {'grid', 'list', 'split'}:
+            raise ValueError('Studio layout mode must be grid, list or split')
         panels = layout.get('panels', [])
         if not isinstance(panels, list) or len(panels) > MAX_PANELS:
             raise ValueError('Studio accepts at most 32 panels')
@@ -315,7 +320,7 @@ class WorkspaceStore:
                    len(str(panel.get('resource_id', ''))) <= 128
                    for panel in panels):
             raise ValueError('Invalid panel placement')
-        payload = json.dumps(layout, separators=(',', ':'))
+        payload = json.dumps({'version': 1, 'mode': mode, 'panels': panels}, separators=(',', ':'))
         if len(payload) > 64000:
             raise ValueError('Studio layout exceeds size limit')
         with self.lock, self._con() as con:

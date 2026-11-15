@@ -93,9 +93,11 @@ def test_studio_view_persists_references_and_rejects_unknown_panel(store):
     saved = store.save_view(
         created['id'], 'owner',
         os_api.StudioViewBody(name='Default', layout={
+            'mode': 'split',
             'panels': [{'kind': 'project', 'resource_id': 'existing-project'}],
         }),
     )
+    assert saved['layout']['mode'] == 'split'
     assert saved['layout']['panels'][0]['resource_id'] == 'existing-project'
     updated = store.save_view(
         created['id'], 'owner',
@@ -110,6 +112,11 @@ def test_studio_view_persists_references_and_rejects_unknown_panel(store):
             os_api.StudioViewBody(name='Unsafe', layout={
                 'panels': [{'kind': 'dangerous', 'resource_id': 'x'}],
             }),
+        )
+    with pytest.raises(ValueError):
+        store.save_view(
+            created['id'], 'owner',
+            os_api.StudioViewBody(name='Bad mode', layout={'mode': 'freeform', 'panels': []}),
         )
     with pytest.raises(ValueError):
         store.save_view(
