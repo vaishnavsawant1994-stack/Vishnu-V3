@@ -103,6 +103,12 @@ try {
   await page.getByRole('button', { name: 'Production readiness' }).click();
   await page.waitForURL(/\/capabilities\/forge\/production-readiness$/);
   await page.getByRole('heading', { name: 'Production readiness' }).waitFor();
+  await page.locator('#checks .check').first().waitFor();
+  assert.doesNotMatch(await page.locator('#checks').innerText(), /Loading/,
+    'Forge V3 readiness should load its owner-gated checks from Direct Home');
+  await page.locator('#refresh').click();
+  await page.locator('#checks .check').first().waitFor();
+  assert.deepEqual(forgeApiFailures, [], 'Forge V3 readiness and provider catalog reads should not be denied to the local owner device');
 
   await page.goto(`${base}/web/`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.body.classList.contains('home-landing'), { timeout: 20000 });
