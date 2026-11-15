@@ -8,21 +8,20 @@ Both local launchers use Ollama's `nomic-embed-text` for memory retrieval embedd
 
 ## Optional Direct Home mode
 
-To skip welcome, owner setup, sign-in, passkey, device approval, and recovery screens for local UI development, explicitly enable the shortcut in the same PowerShell window before starting the web or desktop launcher:
+To skip welcome, owner setup, sign-in, passkey, device approval, and recovery screens for local UI development, explicitly pass `-DirectHome` to either local launcher:
 
 ```powershell
-$env:VISHNU_DIRECT_HOME_DEV = '1'
-npm.cmd run dev
+npm.cmd run dev -- -DirectHome
 ```
 
-This shortcut is accepted only when the runtime is bound to loopback, insecure HTTP is enabled by the local launcher, and the connecting client is loopback with no forwarded-proxy headers. It creates a temporary local development device/session so Home APIs work; that device and its sessions are revoked on the next startup when the flag is off or the loopback safeguards do not pass. It does not create or alter an owner account, password, passkey, recovery code, or production configuration. Close the launcher and run `$env:VISHNU_DIRECT_HOME_DEV = '0'` before starting again to return to the normal first-run/sign-in flow. Never set this flag for a hosted runtime.
+This shortcut is accepted only when the runtime is bound to loopback, insecure HTTP is enabled by the local launcher, and the connecting client is loopback with no forwarded-proxy headers. It creates a temporary local development device/session so Home APIs work; that device and its sessions are revoked on the next startup when the flag is off or the loopback safeguards do not pass. It does not create or alter an owner account, password, passkey, recovery code, or production configuration. The launchers turn this flag off by default and set it on only when `-DirectHome` is supplied. Omit the switch to return to the normal first-run/sign-in flow. Never set this flag for a hosted runtime.
 
 ## Start the web app
 
 Open a PowerShell terminal in `E:\Vishnu 2.0` and run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start_web_dev.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start_web_dev.ps1 -DirectHome
 ```
 
 Keep this terminal open. Visit:
@@ -30,7 +29,7 @@ Keep this terminal open. Visit:
 - Web app: <http://127.0.0.1:8771/web/>
 - Screens 11â€“15 sample preview: <http://127.0.0.1:8771/web/campaign-demo>
 
-The sample preview is for visual review and uses local fixture data. The normal web app uses the isolated local development runtime. On a fresh runtime, create your owner directly in the browser; this loopback-only launcher does not ask for a setup code. The visible Create flow is Welcome â†’ Name â†’ Secure Vishnu â†’ Save Recovery Key. The current runtime requires an owner password; a passkey can be added when supported. Save the one-time recovery codes. This first owner is stored only in the isolated development data folder.
+The sample preview is for visual review and uses local fixture data. With -DirectHome, the normal web app opens Vishnu Home directly in the isolated local development runtime. Without the switch, the regular welcome and owner setup flow remains active; on a fresh runtime, create the local owner in the browser and save the one-time recovery codes.
 
 If the setup page asks for a **Local runtime setup code**, it is not being served with the local-development settings. Stop the web server currently using port 8771, then start it with the command above and reload `http://127.0.0.1:8771/web/`. The local loopback flow never needs a hosted runtime bootstrap code. Do not paste a production/hosted secret into local browser setup.
 
@@ -49,10 +48,10 @@ During maintenance restore, existing SQLite databases are updated through SQLite
 After the web app has started, open a second PowerShell terminal in `E:\Vishnu 2.0` and run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start_windows_dev.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start_windows_dev.ps1 -DirectHome
 ```
 
-The desktop app opens a native window that hosts the same local web interface. If the web server is already running on the selected port, the desktop reuses it. Otherwise, the desktop starts the local web runtime itself. Complete first-run setup once; Chrome and the desktop then share the same runtime and data directory.
+The desktop app opens a native window that hosts the same local web interface. If the web server is already running on the selected port, the desktop reuses it. Otherwise, the desktop starts the local web runtime itself with the selected mode. Chrome and the desktop then share the same runtime and data directory.
 
 ## What is and is not shared
 

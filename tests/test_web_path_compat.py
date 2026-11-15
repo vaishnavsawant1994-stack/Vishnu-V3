@@ -147,11 +147,12 @@ def test_web_dev_launcher_uses_the_same_data_directory_and_port_as_windows_deskt
     assert '[int]$Port = 8771' in launcher
 
 
-def test_local_launchers_default_to_installed_ollama_embeddings_without_enabling_direct_home():
+def test_local_launchers_default_to_installed_ollama_embeddings_and_gate_direct_home_explicitly():
     root = Path(__file__).resolve().parents[1]
     for name in ('start_web_dev.ps1', 'start_windows_dev.ps1'):
         launcher = (root / 'scripts' / name).read_text(encoding='utf-8')
         assert 'if (-not $env:EMBEDDING_MODEL)' in launcher
         assert "$env:EMBEDDING_MODEL = 'nomic-embed-text'" in launcher
-        # Direct Home remains a separate explicit user opt-in.
-        assert 'VISHNU_DIRECT_HOME_DEV' not in launcher
+        assert '[switch]$DirectHome' in launcher
+        assert "$env:VISHNU_DIRECT_HOME_DEV = if ($DirectHome) { '1' } else { '0' }" in launcher
+        assert 'if ($DirectHome)' in launcher

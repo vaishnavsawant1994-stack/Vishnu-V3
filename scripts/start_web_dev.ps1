@@ -1,6 +1,7 @@
 param(
     [string]$DataDirectory = (Join-Path $env:TEMP 'vishnu-owner-fresh-20261023'),
-    [int]$Port = 8771
+    [int]$Port = 8771,
+    [switch]$DirectHome
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,6 +20,7 @@ if (-not $env:EMBEDDING_MODEL) { $env:EMBEDDING_MODEL = 'nomic-embed-text' }
 $env:CONTROL_SERVER_HOST = '127.0.0.1'
 $env:CONTROL_SERVER_PORT = [string]$Port
 $env:PERSONAL_AI_IPHONE_ALLOW_INSECURE = '1'
+$env:VISHNU_DIRECT_HOME_DEV = if ($DirectHome) { '1' } else { '0' }
 # This launcher is intentionally a fresh, loopback-only development runtime;
 # ignore any owner bootstrap secret inherited from the shell or a .env file.
 $env:PERSONAL_AI_BOOTSTRAP_SECRET = ''
@@ -26,6 +28,8 @@ Remove-Item Env:PERSONAL_AI_IPHONE_ENROLLMENT_CODE -ErrorAction SilentlyContinue
 
 Write-Host "Starting the Vishnu web app with isolated local development data: $dataRoot"
 Write-Host "Web app: http://127.0.0.1:$Port/web/"
+if ($DirectHome) { Write-Host 'Direct Home: enabled for this loopback-only development run.' }
+else { Write-Host 'Direct Home: off (normal sign-in and setup flow).' }
 Write-Host "Screens 11-15 sample preview: http://127.0.0.1:$Port/web/campaign-demo"
 Push-Location $repoRoot
 try {
