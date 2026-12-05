@@ -4,6 +4,8 @@ import json
 
 from future_intelligence.engineering.contracts import EngineeringSpec, SecurityClass
 from future_intelligence.engineering.model_json import governed_engineering_json
+from future_intelligence.engineering.change_planner import ModelEngineeringChangePlanner
+from future_intelligence.engineering.repository_intelligence import RepositoryGraph, RepositoryNode
 from models.contracts import ModelResponse
 
 
@@ -78,3 +80,31 @@ def test_engineering_reviewer_uses_review_policy_on_same_work_budget_scope():
     assert request.task_id == "work-budget"
     assert request.routing_policy == "review"
     assert request.max_cost == 2.0
+
+
+def test_ordinary_repository_source_is_routed_as_sensitive_for_local_only_model_use():
+    models = RequestModels()
+    spec = EngineeringSpec(
+        id="eng-private-source",
+        work_order_id="work-private-source",
+        attempt_id="attempt-private-source",
+        repository="owner/private-repo",
+        base_revision="a" * 40,
+        objective="review ordinary application code",
+        allowed_paths=("app/",),
+    )
+    graph = RepositoryGraph(
+        revision=spec.base_revision,
+        fingerprint="private-source-graph",
+        nodes=(RepositoryNode("file:app/main.py", "file", "app/main.py", "main.py"),),
+        edges=(),
+    )
+
+    class Editor:
+        def read_text(self, path):
+            return "print('private repository source')", "digest"
+
+    ModelEngineeringChangePlanner(models).plan(spec=spec, graph=graph, editor=Editor())
+
+    assert len(models.requests) == 1
+    assert models.requests[0].sensitivity == "sensitive"

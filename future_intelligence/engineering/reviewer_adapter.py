@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping, Protocol
 
-from .contracts import EngineeringSpec, QualificationReport, SecurityClass
+from .contracts import EngineeringSpec, QualificationReport
 from .model_json import governed_engineering_json
 
 
@@ -39,11 +39,8 @@ class ModelEngineeringReviewer:
             "actions, merge, deploy or activate anything. Return JSON only with decision, summary and findings. decision must be "
             "approved or rejected; reject when required evidence is pending/failing or the diff exceeds the EngineeringSpec."
         )
-        sensitivity = (
-            "sensitive"
-            if spec.security_class in {SecurityClass.SENSITIVE, SecurityClass.AUTHORITY}
-            else "internal"
-        )
+        # Candidate diffs can contain repository source and must stay local.
+        sensitivity = "sensitive"
         payload = governed_engineering_json(
             self.models,
             spec=spec,

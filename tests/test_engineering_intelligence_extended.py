@@ -134,4 +134,4 @@ def test_model_engineering_reviewer_uses_supported_model_json_contract():
     )
     assert decision.decision == "approved"
     assert decision.reviewer == "independent-engineering-reviewer"
-    assert models.calls and models.calls[0]["sensitivity"] == "internal"
+    assert models.calls and models.calls[0]["sensitivity"] == "sensitive"

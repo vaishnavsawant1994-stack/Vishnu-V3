@@ -122,7 +122,7 @@ class RecordingRegistry:
 
 class EditModels:
     def json(self, prompt, *, system="Return valid JSON only.", sensitivity="internal"):
-        assert sensitivity == "internal"
+        assert sensitivity == "sensitive"
         return {
             "summary": "Change the requested constant",
             "operations": [{

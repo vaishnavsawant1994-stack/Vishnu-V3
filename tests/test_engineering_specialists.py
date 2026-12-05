@@ -104,5 +104,6 @@ def test_specialist_consultations_use_governed_model_requests_bound_to_same_work
     assert all(request.task_id == spec.work_order_id for request in models.requests)
     assert all(request.execution_id == f"engineering:{spec.attempt_id}" for request in models.requests)
     assert all(request.max_cost == 3.5 for request in models.requests)
+    assert all(request.sensitivity == "sensitive" for request in models.requests)
     assert all(request.metadata["model_output_authority"] is False for request in models.requests)
     assert all(request.agent_id.startswith("engineering-") for request in models.requests)

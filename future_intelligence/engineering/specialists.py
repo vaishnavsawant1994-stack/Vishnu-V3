@@ -176,7 +176,8 @@ class GovernedEngineeringSpecialistConsultations:
             return ()
         profiles = self.selector.select(spec, max_roles=self.max_roles)
         paths = tuple(node.path for node in graph.nodes if node.kind in {"file", "test"})[:200]
-        sensitivity = "sensitive" if spec.security_class in {SecurityClass.SENSITIVE, SecurityClass.AUTHORITY} else "internal"
+        # Repository identity/path metadata is private codebase context too.
+        sensitivity = "sensitive"
         advice: list[EngineeringSpecialistAdvice] = []
         for profile in profiles:
             system = (

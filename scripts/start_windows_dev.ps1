@@ -2,6 +2,7 @@ param(
     [string]$DataDirectory = (Join-Path $env:TEMP 'vishnu-owner-fresh-20261023'),
     [int]$WebPort = 8771,
     [switch]$DirectHome,
+    [switch]$EnableSelfDevelopment,
     [switch]$EnableIntelligenceLab,
     [switch]$EnableGovernedSkills,
     [switch]$DisableIntelligenceLab
@@ -16,6 +17,26 @@ if ($EnableGovernedSkills -and -not $DirectHome) {
 }
 if ($EnableGovernedSkills -and $DisableIntelligenceLab) {
     throw 'EnableGovernedSkills cannot be combined with DisableIntelligenceLab.'
+}
+if ($EnableSelfDevelopment -and -not $DirectHome) {
+    throw 'EnableSelfDevelopment requires DirectHome in this local loopback-only development launcher.'
+}
+if ($EnableSelfDevelopment) {
+    $targetRemote = (& git -C $repoRoot remote get-url vishnu-v3 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $targetRemote -notmatch '^https://github\.com/vaishnavsawant1994-stack/Vishnu-V3(?:\.git)?$|^git@github\.com:vaishnavsawant1994-stack/Vishnu-V3(?:\.git)?$') {
+        throw 'EnableSelfDevelopment requires the original Main Vishnu checkout with its vishnu-v3 remote.'
+    }
+    $hostedMarkers = @(
+        'RAILWAY_ENVIRONMENT_ID', 'RAILWAY_PROJECT_ID', 'RENDER_SERVICE_ID', 'RENDER_INSTANCE_ID',
+        'RENDER', 'VERCEL', 'VERCEL_ENV', 'NETLIFY', 'FLY_APP_NAME', 'DYNO', 'K_SERVICE',
+        'WEBSITE_INSTANCE_ID', 'AWS_LAMBDA_FUNCTION_NAME', 'CLOUD_RUNTIME_ENABLED'
+    )
+    foreach ($marker in $hostedMarkers) {
+        $markerValue = [Environment]::GetEnvironmentVariable($marker)
+        if ($markerValue -and $markerValue -notmatch '^(0|false|no|off)$') {
+            throw "EnableSelfDevelopment is restricted to a local runtime; $marker is active."
+        }
+    }
 }
 if ($EnableIntelligenceLab -and $DisableIntelligenceLab) {
     throw 'Choose either EnableIntelligenceLab or DisableIntelligenceLab, not both.'
@@ -38,6 +59,22 @@ $env:CONTROL_SERVER_HOST = '127.0.0.1'
 $env:CONTROL_SERVER_PORT = [string]$WebPort
 $env:PERSONAL_AI_IPHONE_ALLOW_INSECURE = '1'
 $env:VISHNU_DIRECT_HOME_DEV = if ($DirectHome) { '1' } else { '0' }
+
+if ($EnableSelfDevelopment) {
+    # Attach the governed engineering runtime only to this Main Vishnu checkout.
+    # It creates isolated local Git worktrees; push/merge/deploy remain unavailable.
+    $env:VISHNU_REPOSITORY_ROOT = $repoRoot
+    $env:VISHNU_SOFTWARE_REPOSITORY = 'vaishnavsawant1994-stack/Vishnu-V3'
+    $env:VISHNU_EVOLUTION_WORKSPACE_ROOT = Join-Path $dataRoot 'evolution-workspaces'
+    $env:VISHNU_LOCAL_CODE_VERIFICATION_ENABLED = 'true'
+    $env:VISHNU_CODE_VERIFICATION_TIMEOUT_SECONDS = '3600'
+}
+else {
+    # Do not inherit an accidental repository write target into ordinary launches.
+    $env:VISHNU_REPOSITORY_ROOT = ''
+    $env:VISHNU_EVOLUTION_WORKSPACE_ROOT = ''
+    $env:VISHNU_LOCAL_CODE_VERIFICATION_ENABLED = 'false'
+}
 
 if ($DirectHome) {
     # Local media providers are opt-in through this loopback-only development entry.
@@ -78,6 +115,7 @@ Write-Host "Starting Vishnu Windows desktop with shared local dev data: $dataRoo
 Write-Host "Web app: http://127.0.0.1:$WebPort/web/"
 if ($DirectHome) { Write-Host 'Direct Home: enabled for this loopback-only development run.' }
 else { Write-Host 'Direct Home: off (normal sign-in and setup flow).' }
+if ($EnableSelfDevelopment) { Write-Host 'Self-development: enabled for Main Vishnu in isolated local worktrees with local-only code models and full local verification; no push, merge or deploy authority.' }
 if ($EnableGovernedSkills) { Write-Host 'Skills Lab: local GOVERNED_EXECUTION opt-in. Every run still requires explicit confirmation, recent owner verification, and Vishnu Core policy.' }
 elseif ($intelligenceLabEnabled) { Write-Host 'Intelligence Lab: enabled locally at SIMULATE level with separate data; Core tool execution remains governed.' }
 Write-Host "Screens 11-15 preview: http://127.0.0.1:$WebPort/web/campaign-demo"

@@ -174,6 +174,25 @@ def test_local_launchers_default_to_installed_ollama_embeddings_and_gate_direct_
         assert 'recent owner verification, and Vishnu Core policy' in launcher
 
 
+def test_windows_self_development_is_direct_home_only_and_repository_scoped():
+    root = Path(__file__).resolve().parents[1]
+    launcher = (root / 'scripts' / 'start_windows_dev.ps1').read_text(encoding='utf-8')
+
+    assert '[switch]$EnableSelfDevelopment' in launcher
+    assert '$EnableSelfDevelopment -and -not $DirectHome' in launcher
+    assert 'git -C $repoRoot remote get-url vishnu-v3' in launcher
+    assert 'requires the original Main Vishnu checkout with its vishnu-v3 remote' in launcher
+    assert '$env:VISHNU_REPOSITORY_ROOT = $repoRoot' in launcher
+    assert "$env:VISHNU_SOFTWARE_REPOSITORY = 'vaishnavsawant1994-stack/Vishnu-V3'" in launcher
+    assert "$env:VISHNU_EVOLUTION_WORKSPACE_ROOT = Join-Path $dataRoot 'evolution-workspaces'" in launcher
+    assert "$env:VISHNU_LOCAL_CODE_VERIFICATION_ENABLED = 'true'" in launcher
+    assert "$env:VISHNU_REPOSITORY_ROOT = ''" in launcher
+    assert "$env:VISHNU_LOCAL_CODE_VERIFICATION_ENABLED = 'false'" in launcher
+    assert "'CLOUD_RUNTIME_ENABLED'" in launcher
+    assert 'EnableSelfDevelopment is restricted to a local runtime' in launcher
+    assert 'isolated local worktrees with local-only code models and full local verification' in launcher
+
+
 def test_desktop_refuses_to_reuse_a_server_with_a_different_direct_home_mode(monkeypatch):
     from types import SimpleNamespace
 

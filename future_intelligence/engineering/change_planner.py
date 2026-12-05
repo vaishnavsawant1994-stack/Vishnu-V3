@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from .contracts import EngineeringSpec, SecurityClass
+from .contracts import EngineeringSpec
 from .model_json import governed_engineering_json
 from .repository_intelligence import RepositoryGraph
 from .specialists import GovernedEngineeringSpecialistConsultations
@@ -203,11 +203,9 @@ class ModelEngineeringChangePlanner:
             "Generate the smallest edit plan that satisfies the objective and success criteria. If the supplied evidence is "
             "insufficient to make a safe edit, return an empty operations list and explain the missing information in assumptions."
         )
-        sensitivity = (
-            "sensitive"
-            if spec.security_class in {SecurityClass.SENSITIVE, SecurityClass.AUTHORITY}
-            else "internal"
-        )
+        # Repository source in the prompt is private code even when the Work
+        # itself is not security-classified. Fail closed to local/private models.
+        sensitivity = "sensitive"
         payload = governed_engineering_json(
             self.models,
             spec=spec,
