@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from scripts.audit_native_desktop_controls import build_inventory
@@ -21,5 +22,5 @@ def test_desktop_control_inventory_matches_current_source_and_keeps_button_wirin
     assert buttons, "the audit should find desktop button construction sites"
     assert all(row["wiring"] == "connected" and row["connections"] for row in buttons)
     assert generated["summary"]["buttons_with_no_connection_found_in_same_method"] == 0
-    assert generated["audit_provenance"]["base_sha"]
-    assert generated["audit_provenance"]["worktree_state"] in {"clean", "dirty"}
+    assert generated["audit_provenance"]["source_scope"] == "ui/*.py"
+    assert re.fullmatch(r"[0-9a-f]{64}", generated["audit_provenance"]["source_sha256"])

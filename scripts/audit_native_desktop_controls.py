@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
-import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,28 +164,27 @@ def scan_file(path: Path) -> list[dict]:
 
 def build_inventory(root: Path = ROOT) -> dict:
     rows = []
-    for path in sorted((root / "ui").rglob("*.py")):
+    source_paths = sorted((root / "ui").rglob("*.py"))
+    source_digest = hashlib.sha256()
+    for path in source_paths:
         if "__pycache__" in path.parts:
             continue
+        source_digest.update(path.relative_to(root).as_posix().encode("utf-8"))
+        source_digest.update(b"\0")
+        source_digest.update(path.read_bytes())
+        source_digest.update(b"\0")
         rows.extend(scan_file(path))
     rows.sort(key=lambda item: (item["file"], item["line"], item["control"]))
     kinds: dict[str, int] = {}
     for row in rows:
         kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
-    try:
-        base_sha = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=root, text=True, stderr=subprocess.DEVNULL,
-        ).strip()
-        dirty = bool(subprocess.check_output(
-            ["git", "status", "--porcelain"], cwd=root, text=True, stderr=subprocess.DEVNULL,
-        ).strip())
-        provenance = {"base_sha": base_sha, "worktree_state": "dirty" if dirty else "clean"}
-    except (OSError, subprocess.CalledProcessError):
-        provenance = {"base_sha": None, "worktree_state": "not-a-git-checkout"}
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "scope": "Static AST inventory of Qt control construction call sites in ui/*.py. A call inside a loop is counted once, not expanded to runtime instances. It does not prove reachability, callback behavior, backend persistence, or controls built in QML/HTML/native/PWA code.",
-        "audit_provenance": provenance,
+        "audit_provenance": {
+            "source_scope": "ui/*.py",
+            "source_sha256": source_digest.hexdigest(),
+        },
         "summary": {
             "controls": len(rows),
             "buttons": sum(row["kind"] in {"QPushButton", "QToolButton", "QCommandLinkButton"} for row in rows),
