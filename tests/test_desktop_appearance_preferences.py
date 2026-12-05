@@ -53,7 +53,8 @@ def test_appearance_style_tokens_use_safe_fallbacks_for_unknown_preferences():
     assert 'min-height: 44px' in result
 
 
-def test_capability_manager_uses_the_main_windows_saved_appearance(tmp_path):
+def test_capability_manager_uses_the_main_windows_saved_appearance(tmp_path, monkeypatch):
+    monkeypatch.setattr('keyring.get_password', lambda *_args, **_kwargs: None)
     app = QApplication.instance() or QApplication([])
     preferences = Preferences(tmp_path / 'preferences.json')
     preferences.update(appearance_accent='teal', appearance_density='compact', appearance_text_size='small')

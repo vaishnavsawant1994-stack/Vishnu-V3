@@ -3,7 +3,7 @@
   "scope": "Static AST inventory of Qt control construction call sites in ui/*.py. A call inside a loop is counted once, not expanded to runtime instances. It does not prove reachability, callback behavior, backend persistence, or controls built in QML/HTML/native/PWA code.",
   "audit_provenance": {
     "source_scope": "ui/*.py",
-    "source_sha256": "6fc525fc985027f0951df51c45df58661677a1e3a716fe793b9f40c1b4707f13"
+    "source_sha256": "06d6152dc707715d65ea1b4c1ee31d23db4c021a27e5c6ad1f846df53e154085"
   },
   "summary": {
     "controls": 450,

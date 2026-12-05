@@ -162,6 +162,11 @@ def scan_file(path: Path) -> list[dict]:
     return rows
 
 
+def canonical_source_bytes(source: str) -> bytes:
+    normalized = source.replace("\r\n", "\n").replace("\r", "\n")
+    return normalized.encode("utf-8")
+
+
 def build_inventory(root: Path = ROOT) -> dict:
     rows = []
     source_paths = sorted((root / "ui").rglob("*.py"))
@@ -171,7 +176,7 @@ def build_inventory(root: Path = ROOT) -> dict:
             continue
         source_digest.update(path.relative_to(root).as_posix().encode("utf-8"))
         source_digest.update(b"\0")
-        source_digest.update(path.read_bytes())
+        source_digest.update(canonical_source_bytes(path.read_text(encoding="utf-8")))
         source_digest.update(b"\0")
         rows.extend(scan_file(path))
     rows.sort(key=lambda item: (item["file"], item["line"], item["control"]))

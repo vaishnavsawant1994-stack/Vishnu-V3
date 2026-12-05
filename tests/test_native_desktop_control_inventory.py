@@ -4,10 +4,14 @@ import json
 import re
 from pathlib import Path
 
-from scripts.audit_native_desktop_controls import build_inventory
+from scripts.audit_native_desktop_controls import build_inventory, canonical_source_bytes
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_inventory_source_hash_normalizes_windows_and_unix_line_endings():
+    assert canonical_source_bytes("first\r\nsecond\rthird\n") == b"first\nsecond\nthird\n"
 
 
 def test_desktop_control_inventory_matches_current_source_and_keeps_button_wiring():
