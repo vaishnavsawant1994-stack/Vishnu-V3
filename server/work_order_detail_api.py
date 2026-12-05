@@ -94,6 +94,9 @@ class WorkOrderDetailService:
         if bool(completion.get("passed")):
             return {"type": "none", "label": "WorkOrder complete", "reason": "Completion Judge passed.", "authority": "deterministic_completion_judge"}
         if state in {"WAITING", "READY"}:
+            requested_tool = str(task.get("requested_tool") or task.get("action") or "").strip()
+            if not requested_tool:
+                return {"type": "request_execution_scope", "label": "Resolve execution scope", "reason": "No governed tool/action is assigned; refine the WorkPlan before execution.", "authority": "work_order_planner"}
             return {"type": "governed_execute", "label": "Start governed work", "reason": "Execution remains subject to Project mode, permissions, approvals, policy and recovery gates.", "authority": "existing_p10_p6_runtime"}
         if state in {"RECOVERY_REQUIRED", "UNCERTAIN", "RECOVERING"}:
             return {"type": "reconcile_recovery", "label": "Reconcile remote state", "reason": "Do not replay an uncertain external effect.", "authority": "recovery_authority"}
@@ -157,7 +160,7 @@ class WorkOrderDetailService:
         except (KeyError, RuntimeError):
             versions, deltas = [], []
 
-        requested_tool = str(((order.get("resource_scope") or {}).get("metadata") or {}).get("requested_tool") or "") or None
+        requested_tool = str(((order.get("resource_scope") or {}).get("metadata") or {}).get("requested_tool") or task.get("requested_tool") or task.get("action") or "") or None
         recovery_attention = [item for item in attention if item.get("kind") in {"recovery_required", "uncertain_effect"}]
         approval_attention = [item for item in attention if item.get("kind") in {"approval_required", "owner_decision_required", "reauthentication_required"}]
         review = work_plan.get("latest_review")

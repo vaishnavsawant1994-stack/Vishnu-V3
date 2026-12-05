@@ -92,3 +92,18 @@ def test_work_order_detail_aggregates_existing_authorities_without_mutation():
     assert not hasattr(WorkOrderDetailService, "execute")
     assert not hasattr(WorkOrderDetailService, "approve")
     assert not hasattr(WorkOrderDetailService, "complete")
+
+
+def test_ready_work_without_a_governed_tool_requests_scope_instead_of_execution():
+    missing = WorkOrderDetailService._safe_next_action(
+        {"status": "READY"}, {"passed": False}, []
+    )
+    assert missing["type"] == "request_execution_scope"
+    assert missing["authority"] == "work_order_planner"
+    assert "No governed tool/action is assigned" in missing["reason"]
+
+    assigned = WorkOrderDetailService._safe_next_action(
+        {"status": "READY", "requested_tool": "system_info"},
+        {"passed": False}, [],
+    )
+    assert assigned["type"] == "governed_execute"

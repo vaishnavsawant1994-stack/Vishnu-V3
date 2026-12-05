@@ -29,3 +29,13 @@ def test_work_order_detail_is_read_only_and_uses_authoritative_aggregate():
     assert "detail.onload=loadGlobal" in loader
     assert "'/iphone/workorder-detail.js'" in sw
     assert "url.pathname.startsWith('/iphone/api/')" in sw
+
+
+def test_projects_hides_start_for_ready_work_without_a_governed_tool():
+    runtime = Path('pwa/projects-work-runtime.js').read_text()
+    assert "task?.requested_tool||task?.action" in runtime
+    assert 'ready&&!requestedTool' in runtime
+    assert 'ready&&requestedTool' in runtime
+    assert 'ready.has(selectedTaskId)&&!toolFor(selected,selectedTask)' in runtime
+    assert 'ready.has(selectedTaskId)&&toolFor(selected,selectedTask)' in runtime
+    assert 'Execution scope required' in runtime
