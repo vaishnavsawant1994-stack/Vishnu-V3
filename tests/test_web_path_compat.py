@@ -180,6 +180,9 @@ def test_windows_self_development_is_direct_home_only_and_repository_scoped():
 
     assert '[switch]$EnableSelfDevelopment' in launcher
     assert '$EnableSelfDevelopment -and -not $DirectHome' in launcher
+    repo_root_assignment = launcher.index("$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path")
+    repository_guard = launcher.index("git -C $repoRoot remote get-url vishnu-v3")
+    assert repo_root_assignment < repository_guard
     assert 'git -C $repoRoot remote get-url vishnu-v3' in launcher
     assert 'requires the original Main Vishnu checkout with its vishnu-v3 remote' in launcher
     assert '$env:VISHNU_REPOSITORY_ROOT = $repoRoot' in launcher

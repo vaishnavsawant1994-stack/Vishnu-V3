@@ -9,6 +9,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 if ($EnableIntelligenceLab -and -not $DirectHome) {
     throw 'EnableIntelligenceLab requires DirectHome in this local development launcher.'
 }
@@ -42,7 +43,6 @@ if ($EnableIntelligenceLab -and $DisableIntelligenceLab) {
     throw 'Choose either EnableIntelligenceLab or DisableIntelligenceLab, not both.'
 }
 $intelligenceLabEnabled = [bool]($EnableIntelligenceLab -or $EnableGovernedSkills -or ($DirectHome -and -not $DisableIntelligenceLab))
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $python = Join-Path $repoRoot '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $python)) {
     throw "Vishnu virtual environment not found at $python"
