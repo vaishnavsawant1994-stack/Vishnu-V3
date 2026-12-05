@@ -11,7 +11,7 @@
     "MISSING",
     "LEGACY"
   ],
-  "scope_note": "Domain-level product truth; a PARTIAL row does not imply all subfeatures are partial. Evidence lists source/test anchors and not necessarily a successful run at this SHA.",
+  "scope_note": "Domain-level product truth. The 39 feature classifications below remain the historical assessment at as_of/audited_sha; latest_verification records later test runs but does not reclassify each feature. A PARTIAL row does not imply all subfeatures are partial.",
   "features": [
     {
       "id": "IDN-001",
@@ -965,5 +965,41 @@
         "No production deployment or release was performed."
       ]
     }
+  },
+  "latest_verification": {
+    "source_sha": "70b04f8b519c240bc5cbda8e1f4b0565d9cd9ee6",
+    "branch": "feat/local-direct-home-dev-20261114",
+    "recorded_at": "2026-12-06",
+    "worktree": "dirty with generated screenshots and local qualification artifacts",
+    "python_suite": {
+      "collected": 4483,
+      "passed": 4475,
+      "skipped": 8,
+      "subtests_passed": 8,
+      "warnings": 78,
+      "duration_seconds": 1097.06,
+      "report": "artifacts/direct-home-qualification/python-full-2026-12-06-70b04f8b.xml",
+      "scope": "complete repository pytest suite; no failures"
+    },
+    "direct_home_browser": {
+      "passed": 4,
+      "failed": 0,
+      "cases": [
+        "direct_home_access_bypass_browser.mjs",
+        "direct_home_main_modules_browser.mjs",
+        "direct_home_secondary_route_accessibility_browser.mjs",
+        "direct_home_control_inventory_browser.mjs"
+      ],
+      "secondary_route_families": 30,
+      "viewports": [
+        "1440px",
+        "390px"
+      ],
+      "axe_violations": 0,
+      "horizontal_overflow": false,
+      "visible_unlabeled_controls": 0,
+      "report": "artifacts/direct-home-qualification/current-70b04f8b/route-security-matrix.json"
+    },
+    "interpretation": "These results verify the named checks only; they do not establish full product completion or release readiness."
   }
 }
