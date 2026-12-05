@@ -9,7 +9,7 @@ This checklist separates tests that already exist from tests that still need a q
 - [x] All **185** test `.mjs` files passed `node --check` recursively; the repository inventory convention counts 169 browser journey/qualification scripts and excludes one helper runner. This is parse-only evidence; it does not count as a runtime journey pass. Result: `artifacts/direct-home-qualification/test-mjs-syntax-2026-12-05.json`.
 - [x] CI workflow inventory: **45** GitHub workflow files, including the new Windows Direct Home qualification workflow.
 - [x] Previous dirty-worktree Python regression snapshot: **4,473 passed, 7 skipped, 8 subtests passed**, 77 warnings across **4,480 cases**, on branch `feat/local-direct-home-dev-20261114`, HEAD `cecf9431` before the new Product concurrency regression case.
-- [x] Current updated dirty-worktree Python regression: **4,474 passed, 7 skipped, 8 subtests passed, 77 warnings** across all **4,481 collected cases**; JUnit result is `artifacts/direct-home-qualification/python-full-2026-12-05.xml`.
+- [x] Current updated dirty-worktree Python regression: **4,476 passed, 7 skipped, 8 subtests passed, 77 warnings** across all **4,483 collected cases**; JUnit result is `artifacts/direct-home-qualification/python-full-2026-12-05.xml`.
 - [x] Focused Direct Home config/session checks: **33/33**.
 - [x] Focused Direct Home security boundaries, native desktop UI, and iOS release-boundary tests: **136 passed** on the current worktree.
 - [x] Recent loopback browser qualification: Home + 19 primary modules; 30 secondary route families at desktop and phone sizes; 292 controls inspected over 22 phone-width surfaces in the latest run (one transient Agent control is reported as skipped). Five initially failing journeys were individually rerun and passed after correcting test setup/assumptions or URL matching. This remains a selected subset, not all 169 scripts; the original batch reused data between journeys.
@@ -32,7 +32,7 @@ This checklist separates tests that already exist from tests that still need a q
 
 ### 2. Python/backend regression — 4,480 collected cases
 
-- [x] The updated 4,481-case full Python suite passed on the current dirty worktree (**4,474 passed, 7 skipped, 8 subtests passed, 77 warnings**). Review skipped tests and warnings; rerun on the exact clean release candidate before release qualification.
+- [x] The updated 4,483-case full Python suite passed on the current dirty worktree at base commit `54a6b9d0` (**4,476 passed, 7 skipped, 8 subtests passed, 77 warnings**). A later deterministic inventory fix was committed as `ff48b0bb`; focused post-commit inventory and security checks passed. Review skipped tests and warnings; rerun on the exact clean release candidate before release qualification.
 - [ ] Run database/store tests against supported SQLite/Postgres configurations and validate migration forward/rollback compatibility with representative existing data.
 - [ ] Exercise API authentication/authorization for each route family: anonymous, signed-in owner, wrong owner, revoked session/device, invalid input, conflict, retry, and server error.
 - [ ] Verify persistence/readback, audit records, idempotency, concurrency, restart recovery, data isolation, retention/deletion, and backup/restore for each domain store.
