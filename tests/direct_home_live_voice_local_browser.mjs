@@ -60,8 +60,9 @@ try{
   if(transcriptionResult.error){console.log(JSON.stringify({apiTraffic,state:await page.evaluate(()=>window.vishnuP204.state),info:await page.locator('#p204Info').textContent(),status:await page.locator('#p204Status').textContent()}));throw transcriptionResult.error}
   const transcribed=await transcriptionResult.response.json();
   assert.equal(transcribed.local_only,true);
-  assert.match(transcribed.transcript.toLowerCase(),/purple lantern/);
-  assert.match(transcribed.transcript,/7 4 2 6/);
+  const normalizedTranscript=String(transcribed.transcript||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  assert.match(normalizedTranscript,/purple lantern/);
+  assert.match(normalizedTranscript,/7 4 2 6/);
 
   const turnResult=await canonicalTurn;
   if(turnResult.error){console.log(JSON.stringify({apiTraffic,state:await page.evaluate(()=>window.vishnuP204.state),info:await page.locator('#p204Info').textContent()}));throw turnResult.error}

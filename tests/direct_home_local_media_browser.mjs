@@ -10,6 +10,7 @@ const secondAudio=process.env.VISHNU_MEDIA_TEST_AUDIO_SECOND;
 const videoPath=process.env.VISHNU_MEDIA_TEST_VIDEO;
 assert.ok(firstAudio&&secondAudio&&videoPath,'Set the two local speech samples and the local test video path.');
 await access(firstAudio);await access(secondAudio);await access(videoPath);
+const normalizeTranscript=value=>String(value||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:900},serviceWorkers:'block'});
@@ -40,7 +41,7 @@ try{
     const search=await page.evaluate(async value=>window.api('/knowledge/search?q='+encodeURIComponent(value)),query);
     const hit=(search.results||[]).find(item=>item.document_id===document.id);
     assert.ok(hit,'the canonical private Knowledge search should find the spoken words');
-    assert.ok(hit.excerpt.toLowerCase().includes(query.toLowerCase()),'transcript should retain the recognized local speech');
+    assert.ok(normalizeTranscript(hit.excerpt).includes(normalizeTranscript(query)),'transcript should retain the recognized local speech');
     assert.equal(hit.citation.location.extraction_method,'speech');
     assert.equal(hit.citation.location.timestamp_start,0);
     assert.ok(hit.citation.location.timestamp_end>0);

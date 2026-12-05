@@ -195,8 +195,10 @@ try {
         $caseData = Join-Path $runRoot $case.Name
         $stdout = Join-Path $resultsDirectory "$($case.Name).server.stdout.log"
         $stderr = Join-Path $resultsDirectory "$($case.Name).server.stderr.log"
+        $browserStdout = Join-Path $resultsDirectory "$($case.Name).browser.stdout.log"
+        $browserStderr = Join-Path $resultsDirectory "$($case.Name).browser.stderr.log"
         $launcher = Join-Path $repoRoot 'scripts/start_web_dev.ps1'
-        Remove-Item -LiteralPath $stdout, $stderr -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $stdout, $stderr, $browserStdout, $browserStderr -Force -ErrorAction SilentlyContinue
         $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$launcher`" -DataDirectory `"$caseData`" -Port $port"
         if ($case.DirectHome) { $arguments += ' -DirectHome' }
         if ($case.DisableLab) { $arguments += ' -DisableIntelligenceLab' }
@@ -232,9 +234,18 @@ try {
             $env:PWA_PREVIEW_URL = "http://127.0.0.1:$port"
             $env:DIRECT_HOME_TEST_DATA_DIR = $caseData
             $testPath = Join-Path $repoRoot "tests/$($case.Name).mjs"
-            $testOutput = & node $testPath 2>&1
-            $exitCode = $LASTEXITCODE
-            $outputText = ($testOutput | Out-String).Trim()
+            $node = Get-Command 'node.exe' -ErrorAction Stop
+            $nodeArguments = "`"$testPath`""
+            $browserProcess = Start-Process -FilePath $node.Source -ArgumentList $nodeArguments -WorkingDirectory $repoRoot -PassThru -WindowStyle Hidden -RedirectStandardOutput $browserStdout -RedirectStandardError $browserStderr -Wait
+            $exitCode = $browserProcess.ExitCode
+            $browserOutput = [System.Collections.Generic.List[string]]::new()
+            foreach ($browserLog in @($browserStdout, $browserStderr)) {
+                if (Test-Path -LiteralPath $browserLog) {
+                    $browserText = [IO.File]::ReadAllText($browserLog)
+                    if (-not [string]::IsNullOrWhiteSpace($browserText)) { $browserOutput.Add($browserText.Trim()) }
+                }
+            }
+            $outputText = [string]::Join("`n", $browserOutput)
             if ($exitCode -eq 0) { $status = 'passed' }
         } catch {
             $outputText = (($_.ToString()) + "`n" + $outputText).Trim()
@@ -253,6 +264,8 @@ try {
             output = $outputText
             server_stdout = [System.IO.Path]::GetFileName($stdout)
             server_stderr = [System.IO.Path]::GetFileName($stderr)
+            browser_stdout = [System.IO.Path]::GetFileName($browserStdout)
+            browser_stderr = [System.IO.Path]::GetFileName($browserStderr)
         })
         Save-Results
         Write-Host "[$status] $($case.Name) ($port)"
