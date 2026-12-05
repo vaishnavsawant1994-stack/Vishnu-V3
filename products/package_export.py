@@ -11,6 +11,7 @@ from .signing import canonical_json, sha256_bytes, sign_payload
 
 _SAFE_NAME = re.compile(r"[^a-zA-Z0-9._-]+")
 _SECRET_REFERENCE_KEYS = {"secret_ref", "credential_ref", "credentials_ref", "vault_ref"}
+_OWNER_ONLY_KEYS = {"source_project_id"}
 
 
 def package_filename(name: str, version: str) -> str:
@@ -26,6 +27,10 @@ def _distribution_safe(value):
         stripped_reference = False
         for key, item in value.items():
             normalized = str(key).strip().lower()
+            # Project linkage is useful inside the owner's Product workspace,
+            # but has no client-runtime meaning and can disclose internal IDs.
+            if normalized in _OWNER_ONLY_KEYS:
+                continue
             if normalized in _SECRET_REFERENCE_KEYS or normalized.endswith("_secret_ref"):
                 if item not in (None, ""):
                     stripped_reference = True
@@ -51,7 +56,12 @@ def distribution_safe_manifest(manifest: dict) -> dict:
     return _distribution_safe(manifest)
 
 
-def build_portable_package(manifest: dict, *, require_signature: bool = True) -> tuple[str, bytes, dict]:
+def build_portable_package(
+    manifest: dict,
+    *,
+    require_signature: bool = True,
+    unsigned_development: bool = False,
+) -> tuple[str, bytes, dict]:
     """Build a deterministic, secret-free Vishnu portable product package.
 
     A .vishnu-product file is a ZIP-compatible envelope containing only the
@@ -62,7 +72,9 @@ def build_portable_package(manifest: dict, *, require_signature: bool = True) ->
     distribution_manifest = distribution_safe_manifest(manifest)
     manifest_bytes = canonical_json(distribution_manifest)
     manifest_sha = sha256_bytes(manifest_bytes)
-    signature = sign_payload(manifest_bytes, require_key=require_signature)
+    if unsigned_development and require_signature:
+        raise ValueError("Development unsigned packages cannot satisfy required signing")
+    signature = None if unsigned_development else sign_payload(manifest_bytes, require_key=require_signature)
     created_at = datetime.now(timezone.utc).isoformat()
     metadata = {
         "schema": "vishnu.portable-product/v1",

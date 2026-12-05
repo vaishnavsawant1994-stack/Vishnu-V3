@@ -40,6 +40,13 @@ class ApprovalsProjection:
         status = str(record.get('status') or 'pending')
         return 'expired' if status == 'pending' and now >= float(ticket.expires_at) else status
 
+    @staticmethod
+    def _safe_destination(value, *, limit=200):
+        destination = str(value or '')
+        if destination.lower().strip().startswith(('javascript:', 'data:', 'vbscript:')):
+            return '[redacted]'
+        return sanitize_sensitive_text(destination)[:limit]
+
     def project_record(self, record, *, now=None):
         ticket = record['ticket']; now = time.time() if now is None else float(now)
         return {
@@ -49,10 +56,11 @@ class ApprovalsProjection:
             'status': self._status(record, ticket, now),
             'created_at': ticket.created_at,
             'expires_at': ticket.expires_at,
-            'destination': '[redacted]' if str(ticket.destination or '').lower().startswith(('javascript:', 'data:', 'vbscript:')) else sanitize_sensitive_text(str(ticket.destination or ''))[:1000],
+            'destination': self._safe_destination(ticket.destination, limit=1000),
             'data_classification': str(ticket.data_classification or 'internal')[:40],
             'device_bound': ticket.device_id is not None,
             'session_bound': ticket.session_id is not None,
+            'max_uses': max(1, int(ticket.max_uses)),
             'dispatch_started_at': record.get('dispatch_started_at'),
             'completed_at': record.get('completed_at'),
             'failure_code': str(record.get('failure_code') or '')[:160] or None,
@@ -77,8 +85,9 @@ class ApprovalsProjection:
             'approval_id': row['approval_id'], 'execution_id': row['execution_id'],
             'tool_id': row['action'], 'status': row['status'],
             'created_at': row['created_at'], 'expires_at': row['expires_at'],
-            'destination': str(row.get('destination') or '')[:200],
+            'destination': self._safe_destination(row.get('destination'), limit=200),
             'data_classification': str(row.get('data_classification') or 'internal')[:40],
             'device_bound': row.get('device_id') is not None,
             'session_bound': row.get('session_id') is not None,
+            'max_uses': max(1, int(row.get('max_uses') or 1)),
         } for row in rows[:limit]]

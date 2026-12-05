@@ -1,11 +1,16 @@
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from data_plane.runtime import get_data_plane
 from core.preferences import Preferences
 from core.personal_ai_runtime import CanonicalTurnRuntime
+from desktop.operator_context import OperatorRequestContext, reset_operator_request, set_operator_request
+from devices.registry import DeviceRegistry
 from memory.governance import GovernedMemory
 from memory.second_brain import MemoryCandidate
+from memory.second_brain import SecondBrain
 from memory.store import MemoryStore
 from tools import memory_tools
 
@@ -71,6 +76,47 @@ def test_governed_memory_toggle_blocks_runtime_recall_and_writes(tmp_path: Path)
     assert governed.context('private') == []
     assert governed.temporal('private') == []
     assert governed.remember(MemoryCandidate(type='note', subject='x', content='y', confidence=1.0)) is None
+
+
+def test_explicit_memory_tool_write_registers_policy_only_for_new_canonical_memory(tmp_path: Path):
+    store = MemoryStore(tmp_path / 'memory.sqlite3')
+    device_registry = DeviceRegistry(tmp_path / 'devices.sqlite3')
+    device, _ = device_registry.enroll('Local test device', 'pytest')
+    settings = SimpleNamespace(data_dir=tmp_path / 'runtime')
+    registered = Registry()
+    memory_tools.register(
+        registered, store, second_brain=SecondBrain(store), settings=settings,
+        device_registry=device_registry,
+    )
+    data_plane = get_data_plane({'settings': settings, 'device_registry': device_registry})
+    data_plane.update_settings(default_policy='sync_everywhere')
+    context = OperatorRequestContext('owner', device['id'], 'session-1', 0)
+    token = set_operator_request(context)
+    try:
+        created = registered.tools['remember'].handler({
+            'type': 'fact', 'subject': 'Local policy', 'content': 'Normal text stays out of Data Plane metadata.',
+        })
+        item = data_plane.item(f"memory:{created['memory_id']}")
+        assert item['storage_policy'] == 'sync_everywhere'
+        assert 'Normal text' not in str(item['metadata'])
+
+        sensitive = registered.tools['remember'].handler({
+            'type': 'fact', 'subject': 'Private policy', 'content': 'sensitive local text',
+            'sensitivity': 'sensitive',
+        })
+        private_item = data_plane.item(f"memory:{sensitive['memory_id']}")
+        assert private_item['storage_policy'] == 'device_only'
+        assert not private_item['remote_access_allowed']
+        assert 'sensitive local text' not in str(private_item['metadata'])
+
+        replay = registered.tools['remember'].handler({
+            'type': 'fact', 'subject': 'Private policy', 'content': 'sensitive local text',
+            'sensitivity': 'sensitive',
+        })
+        assert replay['memory_id'] == sensitive['memory_id']
+        assert data_plane.item(f"memory:{sensitive['memory_id']}")['storage_policy'] == 'device_only'
+    finally:
+        reset_operator_request(token)
 
 
 def test_clearing_chat_messages_preserves_saved_memories(tmp_path: Path):

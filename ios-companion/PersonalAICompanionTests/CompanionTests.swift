@@ -2,6 +2,62 @@ import XCTest
 @testable import PersonalAICompanion
 
 final class CompanionTests: XCTestCase {
+#if DEBUG
+    func testLocalDirectHomeAcceptsOnlyExplicitLoopbackWebEntry() throws {
+        XCTAssertEqual(LocalDirectHomeLaunch.validatedURL("http://127.0.0.1:8771/web/")?.absoluteString,
+                       "http://127.0.0.1:8771/web/")
+        XCTAssertEqual(LocalDirectHomeLaunch.validatedURL("http://localhost:8771/web/")?.absoluteString,
+                       "http://localhost:8771/web/")
+        XCTAssertEqual(LocalDirectHomeLaunch.accessOptionsURL(
+            for: try XCTUnwrap(LocalDirectHomeLaunch.validatedURL("http://127.0.0.1:8771/web/")))?.absoluteString,
+            "http://127.0.0.1:8771/iphone/api/access/options")
+        for unsafe in [
+            "https://127.0.0.1:8771/web/", "http://192.168.1.10:8771/web/",
+            "http://127.0.0.1/web/", "http://127.0.0.1:80/web/",
+            "http://user@127.0.0.1:8771/web/", "http://127.0.0.1:8771/web/?next=/login",
+            "http://127.0.0.1:8771/web/#login", "http://127.0.0.1:8771/",
+            " http://127.0.0.1:8771/web/ ",
+        ] {
+            XCTAssertNil(LocalDirectHomeLaunch.validatedURL(unsafe), "Must reject \(unsafe)")
+        }
+    }
+
+    func testLocalDirectHomeRequiresServerConfirmationAndDisabledSetupRoutes() throws {
+        let accepted = Data(#"{"direct_home_dev":true,"creation_available":false,"restore_available":false,"local_setup_available":false}"#.utf8)
+        XCTAssertTrue(LocalDirectHomeLaunch.confirmsDirectHome(accepted))
+        let publicSetup = Data(#"{"direct_home_dev":true,"creation_available":true,"restore_available":false,"local_setup_available":false}"#.utf8)
+        XCTAssertFalse(LocalDirectHomeLaunch.confirmsDirectHome(publicSetup))
+        let production = Data(#"{"direct_home_dev":false,"creation_available":true,"restore_available":false,"local_setup_available":true}"#.utf8)
+        XCTAssertFalse(LocalDirectHomeLaunch.confirmsDirectHome(production))
+        XCTAssertFalse(LocalDirectHomeLaunch.confirmsDirectHome(Data("not-json".utf8)))
+    }
+#endif
+
+    func testNativeDataPlacementPoliciesUseCanonicalValuesAndClearCopy() {
+        XCTAssertEqual(NativeDataPolicy.allCases.map(\.rawValue), [
+            "device_only", "progress_only", "sync_everywhere", "on_demand",
+        ])
+        XCTAssertEqual(NativeDataPolicy.progressOnly.title, "Progress Only — Recommended")
+        XCTAssertTrue(NativeDataPolicy.deviceOnly.explanation(runtimeLocation: "vishnu.local").contains("vishnu.local"))
+        XCTAssertTrue(NativeDataPolicy.syncEverywhere.explanation(runtimeLocation: "vishnu.local")
+            .contains("never moves existing data"))
+        XCTAssertTrue(NativeDataPolicy.onDemand.explanation(runtimeLocation: "vishnu.local")
+            .contains("No automatic copies"))
+    }
+
+    func testNativeDataStorageSettingsRouteUsesValidatedSecureRuntimeOrigin() throws {
+        XCTAssertEqual(
+            NativeDataStorageRoute.settingsURL(baseURL: "https://vishnu.example:8443", allowLocalHTTP: false)?.absoluteString,
+            "https://vishnu.example:8443/iphone/#settings/storage"
+        )
+        XCTAssertEqual(
+            NativeDataStorageRoute.settingsURL(baseURL: "http://127.0.0.1:8771", allowLocalHTTP: true)?.absoluteString,
+            "http://127.0.0.1:8771/iphone/#settings/storage"
+        )
+        XCTAssertNil(NativeDataStorageRoute.settingsURL(baseURL: "http://127.0.0.1:8771", allowLocalHTTP: false))
+        XCTAssertNil(NativeDataStorageRoute.settingsURL(baseURL: "http://vishnu.example", allowLocalHTTP: true))
+    }
+
     func testPairRequestEncodesIOSPlatform() throws {
         let data = try JSONEncoder().encode(PairRequest(token:"token",code:"123456",name:"iPhone",platform:"ios"))
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with:data) as? [String:Any])
@@ -18,6 +74,17 @@ final class CompanionTests: XCTestCase {
         let value = try JSONDecoder().decode(PairResponse.self,from:json)
         XCTAssertEqual(value.device.id,"ios-device")
         XCTAssertEqual(value.bearer_token,"placeholder")
+    }
+
+    func testOwnerSessionInventoryDecodesBoundedServerProjection() throws {
+        let json = #"{"current_session_id":"ios-session","scope":"all_trusted_devices","sessions":[{"id":"ios-session","created_at":100,"last_seen_at":150,"expires_at":200,"kind":"native","current":true,"same_device":true,"device_name":"This iPhone","device_platform":"ios"},{"id":"browser-session","created_at":110,"last_seen_at":160,"expires_at":210,"kind":"browser","current":false,"same_device":false,"device_name":"Travel phone","device_platform":"ios"}]}"#.data(using: .utf8)!
+        let inventory = try JSONDecoder().decode(OwnerSessionInventory.self, from: json)
+        XCTAssertEqual(inventory.scope, "all_trusted_devices")
+        XCTAssertEqual(inventory.sessions.count, 2)
+        XCTAssertTrue(inventory.sessions[0].isCurrent)
+        XCTAssertTrue(inventory.sessions[1].isRemote)
+        XCTAssertEqual(inventory.sessions[1].title, "Browser session")
+        XCTAssertEqual(inventory.sessions[1].deviceLabel, "Travel phone · ios")
     }
 
     func testPairingQRParsesAndNormalizesOrigin() throws {
@@ -82,6 +149,10 @@ final class CompanionTests: XCTestCase {
         let status=await store.status()
         XCTAssertEqual(status["pending_local_events"] as? Int,0)
         XCTAssertEqual(status["raw_file_bytes_stored"] as? Bool,false)
+        let localStatus=await store.localStatus()
+        XCTAssertEqual(localStatus.rawFileBytesStored,false)
+        XCTAssertEqual(localStatus.secretsStored,false)
+        XCTAssertEqual(localStatus.fileProtection,"complete")
     }
 
     func testMobileDataPlaneRejectsSecretRawContentAndDivergentSameVersion() async throws {

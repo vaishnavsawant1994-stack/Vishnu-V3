@@ -14,13 +14,13 @@ try {
   await page.waitForFunction(() => document.body.classList.contains('home-landing'), { timeout: 20000 });
   await page.waitForFunction(() => document.querySelector('#devicePill')?.textContent === 'Trusted device', { timeout: 20000 });
 
-  await page.locator('.p2-tile-spaces').click();
-  await page.locator('#moduleBody .ws-page').waitFor();
-  await page.locator('#moduleBody .ws-page h1', { hasText: 'Workspaces' }).waitFor();
+  await page.locator('#referenceDesktopSidebar [data-app-module="labs"]').click();
+  await page.locator('#vishnuOs1620:not(.vos-hidden)').waitFor();
+  await page.locator('#vishnuOs1620 h1', { hasText: 'Workspaces' }).waitFor();
 
-  await page.locator('#referenceDesktopSidebar [data-app-module="home"]').click();
+  await page.locator('#vishnuOs1620 [data-vos="nav:home"]').first().click();
   await page.waitForFunction(() => document.body.classList.contains('home-landing'), { timeout: 15000 });
-  await page.locator('.p2-tile-files').click();
+  await page.locator('#referenceDesktopSidebar [data-app-module="file-preview"]').click();
   await page.locator('#moduleBody .p3fl-page').waitFor({ timeout: 15000 });
   await page.waitForFunction(() => document.querySelector('#modulePanel')?.dataset.surface === 'file-preview', { timeout: 15000 });
   await page.getByRole('heading', { name: 'My Files & AI Analysis' }).waitFor();

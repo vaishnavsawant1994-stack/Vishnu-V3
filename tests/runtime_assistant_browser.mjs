@@ -98,11 +98,51 @@ try {
   await page.locator('[data-runtime-open]').click();
   assert.match(await page.locator('#rtaStatus').innerText(),/has NOT verified/);
 
+  await page.evaluate(() => {
+    window.__qrTrackStopped = false; window.__qrScanValue='https://scanned-runtime.example.test/?token=secret';
+    Object.defineProperty(navigator, 'mediaDevices', {configurable:true,value:{getUserMedia:async()=>{
+      const stream=new MediaStream();stream.getTracks=()=>[{stop(){window.__qrTrackStopped=true}}];return stream;
+    }}});
+    Object.defineProperty(window, 'BarcodeDetector', {configurable:true,value:class {
+      static async getSupportedFormats(){return ['qr_code']}
+      async detect(){return [{rawValue:window.__qrScanValue}]}
+    }});
+    Object.defineProperty(HTMLMediaElement.prototype, 'play', {configurable:true,value:async function(){
+      Object.defineProperty(this,'readyState',{configurable:true,value:HTMLMediaElement.HAVE_CURRENT_DATA});
+    }});
+  });
+  await page.locator('[data-runtime-scan]').click();
+  await page.waitForFunction(()=>document.querySelector('#rtaStatus')?.textContent.includes('Do not include'));
+  assert.equal(await page.locator('#rtaAddress').inputValue(),'https://other-runtime.example.test/','a QR code containing a token is rejected without replacing the address');
+  await page.evaluate(()=>{window.__qrScanValue='https://scanned-runtime.example.test'});
+  await page.waitForFunction(()=>document.querySelector('#rtaStatus')?.textContent.includes('QR address scanned'));
+  assert.equal(await page.locator('#rtaAddress').inputValue(),'https://scanned-runtime.example.test/iphone/');
+  assert.equal(await page.evaluate(()=>window.__qrTrackStopped),true,'camera is stopped after a QR is read');
+  assert.equal(new URL(page.url()).hostname,'localhost','scanning never navigates or grants trust');
+  await page.locator('[data-runtime-open]').click();
+  assert.match(await page.locator('#rtaStatus').innerText(),/NOT verified/,'scanned URL still requires manual review');
+  assert.equal(new URL(page.url()).hostname,'localhost','the first review step does not navigate');
+  await page.evaluate(()=>{Object.defineProperty(window,'BarcodeDetector',{configurable:true,value:undefined})});
+  await page.locator('[data-runtime-scan]').click();
+  assert.match(await page.locator('#rtaStatus').innerText(),/QR scanning is unavailable.*Enter the runtime HTTPS address/);
+  assert.equal(await page.locator('#rtaAddress').inputValue(),'https://scanned-runtime.example.test/iphone/','manual address remains usable without QR support');
+
+  await page.evaluate(() => {
+    window.__lateCameraStopped=false;
+    Object.defineProperty(window,'BarcodeDetector',{configurable:true,value:class {static async getSupportedFormats(){return ['qr_code']} }});
+    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:()=>new Promise(resolve=>{window.__resolveLateCamera=resolve})}});
+  });
+  await page.locator('[data-runtime-scan]').click();
+  await page.waitForFunction(()=>typeof window.__resolveLateCamera==='function');
+  await page.getByRole('button',{name:'Cancel camera request'}).click();
+  await page.evaluate(()=>{const stream=new MediaStream();stream.getTracks=()=>[{stop(){window.__lateCameraStopped=true}}];window.__resolveLateCamera(stream)});
+  await page.waitForFunction(()=>window.__lateCameraStopped===true);
+
   const available=await page.evaluate(()=>window.vishnuRuntimeAssistant.probe());
   assert.equal(available.reachable,true);
   await page.route('http://localhost/iphone/api/access/options',route=>route.abort('failed'));
   const offline=await page.evaluate(()=>window.vishnuRuntimeAssistant.probe());
   assert.equal(offline.status,'offline');
   await page.evaluate(()=>window.vishnuRuntimeAssistant.stop());
-  console.log('P1-10 runtime selection, safe address navigation, offline detection and seven preview viewports passed');
+  console.log('P1-10 runtime selection, QR validation/camera cleanup and cancellation, safe address navigation, offline detection and seven preview viewports passed');
 } finally { await browser.close(); }

@@ -113,6 +113,46 @@ class WorkDurabilityMixin:
             for row in rows
         ]
 
+    def list_recent_work_events(self, limit: int = 1000) -> list[dict[str, Any]]:
+        """Return a bounded owner-safe index of recent canonical Work events.
+
+        Event payloads are intentionally not returned here. Activity Timeline
+        needs stable IDs and navigation metadata, not execution arguments,
+        evidence contents, or provider output.
+        """
+        bounded = max(1, min(int(limit), 1000))
+        rows = self.connection.execute(
+            """
+            SELECT e.id, e.work_order_id, e.attempt_id, e.event_type, e.created_at,
+                   w.plan_id, w.project_id, w.project_task_id, w.payload_json
+            FROM work_events AS e
+            JOIN work_orders AS w ON w.id = e.work_order_id
+            ORDER BY e.created_at DESC, e.id DESC
+            LIMIT ?
+            """,
+            (bounded,),
+        ).fetchall()
+        result = []
+        for row in rows:
+            try:
+                order = json.loads(row["payload_json"] or "{}")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                order = {}
+            if not isinstance(order, dict):
+                order = {}
+            result.append({
+                "id": str(row["id"]),
+                "work_order_id": str(row["work_order_id"]),
+                "attempt_id": str(row["attempt_id"]) if row["attempt_id"] else None,
+                "event_type": str(row["event_type"]),
+                "created_at": str(row["created_at"]),
+                "plan_id": str(row["plan_id"]),
+                "project_id": str(row["project_id"]) if row["project_id"] else None,
+                "project_task_id": str(row["project_task_id"]) if row["project_task_id"] else None,
+                "title": str(order.get("title") or "")[:180],
+            })
+        return result
+
     def _attempt_from_row(self, row: sqlite3.Row) -> WorkAttempt:
         return WorkAttempt(
             id=str(row["id"]),

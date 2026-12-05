@@ -16,7 +16,7 @@ const summary={workspace,projects:[project],counts:{projects:1,active_tasks:2,fi
 const html='<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/client.css"></head>'+
 '<body><div id="view"></div><div id="error"></div><script src="/client.js"></script><script>'+
 'window.errors=[]; const api=async(path,options={})=>{const res=await fetch("/iphone/api"+path,{method:options.method||"GET",headers:{"Content-Type":"application/json"},body:options.body});const data=await res.json();if(!res.ok)throw Error(data.detail||"Request failed");return data};'+
-'window.vishnuChatBridge={api,showToast:msg=>window.errors.push(msg),openModule:async()=>{},openTodayScreen:async()=>{}};'+
+'window.calls=[];window.vishnuChatBridge={api,showToast:msg=>window.errors.push(msg),openModule:async()=>{},openTodayScreen:async()=>{},openAISettings:async()=>window.calls.push("models")};'+
 'window.vishnuP202D.mount(document.querySelector("#view"),{id:"workspace-one",name:"Product Development",description:"Canonical Workspace browser fixture"},window.vishnuChatBridge,'+
 '{library:async()=>{},overview:async()=>{},studio:async()=>{},settings:async()=>{},agents:async()=>{},assets:async()=>{},linkProject:async()=>{}}).catch(err=>document.querySelector("#error").textContent=err.message);'+
 '</script></body></html>';
@@ -85,6 +85,9 @@ try{
   assert.equal(sent[0].transcript,'Show me authorized Workspace progress');
   assert.equal(created,1,'New Chat and immediate send share one conversation creation request');
   assert.equal(chats.length,1);
+  await page.locator('.p202d-quick button').filter({hasText:'Vishnu AI'}).click();
+  await page.locator('dialog[open]').getByRole('button',{name:'AI Settings'}).click();
+  assert.deepEqual(await page.evaluate(()=>window.calls),['models'],'Workspace AI Settings opens the shared Models & Intelligence action');
   assert.deepEqual(errors,[],'P2-02D must not cause runtime page errors');
   if(screenshotDir)await page.screenshot({path:screenshotDir+'/workspace-chat-'+width+'.png',fullPage:false});
   await page.close();

@@ -47,6 +47,7 @@
     return url.origin + '/iphone/';
   };
   let activePanel = null, destroySphere = null, busy = false, origin = 'welcome';
+  let cameraStream = null, cameraFrame = 0, cameraToken = 0;
   let selected = 'existing', awaitingConfirmation = false, confirmedAddress = '', address = '', reachable = false;
   let backCallback = null, resumeCallback = null;
 
@@ -72,8 +73,19 @@
     } finally { clearTimeout(timeout); }
   }
   function stop() {
+    stopQrCamera();
     destroySphere?.(); destroySphere = null;
     activePanel = null; busy = false;
+  }
+  function stopQrCamera() {
+    cameraToken++;
+    if (cameraFrame) cancelAnimationFrame(cameraFrame);
+    cameraFrame = 0;
+    for (const track of cameraStream?.getTracks?.() || []) track.stop();
+    cameraStream = null;
+    activePanel?.querySelector('[data-runtime-scan-host]')?.replaceChildren();
+    const scanButton = activePanel?.querySelector('[data-runtime-scan]');
+    if (scanButton) scanButton.disabled = false;
   }
   function setStatus(message, type = 'info') {
     const el = activePanel?.querySelector('#rtaStatus');
@@ -83,11 +95,12 @@
   }
   function setBusy(value) {
     busy = value;
-    activePanel?.querySelectorAll('button[data-runtime-continue], button[data-runtime-open], button[data-runtime-check]')
+    activePanel?.querySelectorAll('button[data-runtime-continue], button[data-runtime-open], button[data-runtime-check], button[data-runtime-scan]')
       .forEach(button => { button.disabled = value; });
   }
   function selection(key) {
     if (busy || !choices.some(item => item[0] === key)) return;
+    stopQrCamera();
     selected = key; awaitingConfirmation = false; confirmedAddress = '';
     const host = activePanel;
     if (!host) return;
@@ -127,6 +140,7 @@
     field.id = 'rtaAddress'; field.type = 'url'; field.autocomplete = 'url';
     field.placeholder = 'https://your-vishnu.example'; field.value = address;
     field.addEventListener('input', () => {
+      stopQrCamera();
       address = field.value; awaitingConfirmation = false; confirmedAddress = '';
       const action = activePanel.querySelector('[data-runtime-open]');
       if (action) action.textContent = 'Validate address and review navigation';
@@ -134,8 +148,95 @@
     });
     section.append(label, field);
     const notice = document.createElement('p'); notice.className = 'rta-hint';
-    notice.textContent = 'QR scanning and automatic LAN discovery are not implemented in the web app. You can use an approved HTTPS address instead.';
-    section.append(notice);
+    notice.textContent = 'Scan a Vishnu runtime QR code or enter its HTTPS address. Scanning only fills the address; you still review it before opening and sign in on that runtime.';
+    const scan = document.createElement('button');
+    scan.type = 'button'; scan.className = 'rta-inline-action'; scan.dataset.runtimeScan = '';
+    scan.textContent = 'Scan runtime QR code';
+    const scanHost = document.createElement('div'); scanHost.dataset.runtimeScanHost = '';
+    scanHost.setAttribute('aria-live', 'polite');
+    scan.onclick = async () => {
+      if (busy) return;
+      if (!window.isSecureContext || typeof window.BarcodeDetector !== 'function'
+          || !navigator.mediaDevices?.getUserMedia) {
+        setStatus('QR scanning is unavailable in this browser. Enter the runtime HTTPS address below.', 'error');
+        return;
+      }
+      let detector;
+      try {
+        const formats = await window.BarcodeDetector.getSupportedFormats?.();
+        if (formats && !formats.includes('qr_code')) throw new Error('QR scanning is not supported by this browser.');
+        detector = new window.BarcodeDetector({formats: ['qr_code']});
+      } catch (error) {
+        setStatus((error.message || 'QR scanning is unavailable.') + ' Enter the runtime HTTPS address below.', 'error');
+        return;
+      }
+      stopQrCamera();
+      const token = ++cameraToken;
+      setBusy(true); setStatus('Allow camera access to scan a runtime QR code.');
+      const cancelRequest = document.createElement('button');
+      cancelRequest.type = 'button'; cancelRequest.className = 'rta-scan-stop'; cancelRequest.dataset.runtimeScanStop = '';
+      cancelRequest.textContent = 'Cancel camera request';
+      cancelRequest.onclick = () => { stopQrCamera(); setBusy(false); setStatus('Camera request cancelled. Enter the runtime address or scan again.'); scan.focus(); };
+      scanHost.replaceChildren(cancelRequest);
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}}, audio: false});
+        if (token !== cameraToken) { for (const track of stream.getTracks?.() || []) track.stop(); return; }
+        cameraStream = stream;
+        const video = document.createElement('video');
+        video.className = 'rta-scan-video'; video.muted = true; video.playsInline = true;
+        video.setAttribute('aria-label', 'Camera view for scanning a Vishnu runtime QR code');
+        const stopButton = document.createElement('button');
+        stopButton.type = 'button'; stopButton.className = 'rta-scan-stop'; stopButton.dataset.runtimeScanStop = '';
+        stopButton.textContent = 'Stop camera';
+        stopButton.onclick = () => { stopQrCamera(); setBusy(false); setStatus('Camera closed. Enter the runtime address or scan again.'); scan.focus(); };
+        scanHost.replaceChildren(video, stopButton);
+        video.srcObject = stream;
+        await video.play();
+        if (token !== cameraToken) return;
+        setBusy(false);
+        scan.disabled = true;
+        setStatus('Point the camera at a Vishnu runtime QR code. No device trust is granted by scanning.');
+        let lastScanAt = 0, rejectedValue = '';
+        const detect = async () => {
+          if (token !== cameraToken || !cameraStream) return;
+          try {
+            const now = performance.now();
+            if (now - lastScanAt >= 250 && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+              lastScanAt = now;
+              const results = await detector.detect(video);
+              if (token !== cameraToken) return;
+              if (results?.length) {
+                try {
+                  const target = inputAddress(results[0].rawValue);
+                  stopQrCamera();
+                  field.value = target; address = target; awaitingConfirmation = false; confirmedAddress = '';
+                  button.textContent = 'Validate address and review navigation';
+                  setStatus('QR address scanned: ' + target + ' — The runtime and this device are NOT verified. Validate the address, then choose Open runtime securely to continue.', 'info');
+                  field.focus();
+                  return;
+                } catch (error) {
+                  const rawValue = String(results[0].rawValue || '');
+                  if (rawValue !== rejectedValue) {
+                    rejectedValue = rawValue;
+                    setStatus((error.message || 'This QR code is not a valid runtime address.') + ' Keep scanning or enter an HTTPS address.', 'error');
+                  }
+                }
+              }
+            }
+          } catch {
+            if (token === cameraToken) setStatus('The camera could not read a QR code yet. Adjust the view or stop scanning.');
+          }
+          if (token === cameraToken) cameraFrame = requestAnimationFrame(detect);
+        };
+        cameraFrame = requestAnimationFrame(detect);
+      } catch (error) {
+        if (token !== cameraToken) return;
+        stopQrCamera(); setBusy(false);
+        const denied = error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError';
+        setStatus(denied ? 'Camera access was not allowed. Enter the runtime HTTPS address below.' : 'Camera access is unavailable. Enter the runtime HTTPS address below.', 'error');
+      }
+    };
+    section.append(notice, scan, scanHost);
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'rta-inline-action'; button.dataset.runtimeOpen = '';
     button.textContent = 'Validate address and review navigation';

@@ -1,0 +1,6726 @@
+{
+  "schema_version": 1,
+  "scope": "Static AST inventory of Qt control construction call sites in ui/*.py. A call inside a loop is counted once, not expanded to runtime instances. It does not prove reachability, callback behavior, backend persistence, or controls built in QML/HTML/native/PWA code.",
+  "audit_provenance": {
+    "base_sha": "cecf9431ae55bc5b05cac96f91fabadc7082bdbe",
+    "worktree_state": "dirty"
+  },
+  "summary": {
+    "controls": 450,
+    "buttons": 228,
+    "buttons_with_signal_connection_in_same_method": 228,
+    "buttons_with_no_connection_found_in_same_method": 0,
+    "with_signal_connection_in_same_method": 289,
+    "no_connection_found_in_same_method": 161,
+    "by_kind": {
+      "QCheckBox": 26,
+      "QComboBox": 59,
+      "QDoubleSpinBox": 1,
+      "QLineEdit": 76,
+      "QListWidget": 9,
+      "QPlainTextEdit": 8,
+      "QPushButton": 228,
+      "QSpinBox": 2,
+      "QTabWidget": 10,
+      "QTableWidget": 17,
+      "QTextEdit": 12,
+      "QTreeWidget": 2
+    }
+  },
+  "controls": [
+    {
+      "file": "ui/activities_panel.py",
+      "class": "ActivitiesPanel",
+      "method": "__init__",
+      "control": "self.search",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 42,
+      "connections": [
+        {
+          "signal": "textChanged",
+          "callback": "self._render",
+          "line": 45
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/activities_panel.py",
+      "class": "ActivitiesPanel",
+      "method": "__init__",
+      "control": "self.category",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 47,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self.refresh",
+          "line": 52
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/activities_panel.py",
+      "class": "ActivitiesPanel",
+      "method": "__init__",
+      "control": "self.status_filter",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 54,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self.refresh",
+          "line": 59
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/activities_panel.py",
+      "class": "ActivitiesPanel",
+      "method": "__init__",
+      "control": "self.project_filter",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 61,
+      "connections": [
+        {
+          "signal": "editingFinished",
+          "callback": "self.refresh",
+          "line": 65
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/activities_panel.py",
+      "class": "ActivitiesPanel",
+      "method": "__init__",
+      "control": "self.system_filter",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 67,
+      "connections": [
+        {
+          "signal": "editingFinished",
+          "callback": "self.refresh",
+          "line": 71
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/activities_panel.py",
+      "class": "ActivitiesPanel",
+      "method": "__init__",
+      "control": "self.time_filter",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 73,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self._render",
+          "line": 77
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/activities_panel.py",
+      "class": "ActivitiesPanel",
+      "method": "__init__",
+      "control": "self.refresh_button",
+      "kind": "QPushButton",
+      "label": "Refresh",
+      "line": 79,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 80
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/activities_panel.py",
+      "class": "ActivitiesPanel",
+      "method": "__init__",
+      "control": "self.list",
+      "kind": "QListWidget",
+      "label": "",
+      "line": 84,
+      "connections": [
+        {
+          "signal": "itemDoubleClicked",
+          "callback": "self._open_selected",
+          "line": 86
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/activities_panel.py",
+      "class": "ActivitiesPanel",
+      "method": "__init__",
+      "control": "self.more_button",
+      "kind": "QPushButton",
+      "label": "Load more",
+      "line": 94,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._load_more",
+          "line": 95
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/activities_panel.py",
+      "class": "ActivitiesPanel",
+      "method": "_open_selected",
+      "control": "button",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 221,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → dialog.accept, self.open_related",
+          "line": 222
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/approvals_panel.py",
+      "class": "ApprovalsPanel",
+      "method": "__init__",
+      "control": "self.refresh_button",
+      "kind": "QPushButton",
+      "label": "Refresh approvals",
+      "line": 50,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 51
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/approvals_panel.py",
+      "class": "ApprovalsPanel",
+      "method": "_add_card",
+      "control": "inspect",
+      "kind": "QPushButton",
+      "label": "Details",
+      "line": 196,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._details",
+          "line": 198
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/approvals_panel.py",
+      "class": "ApprovalsPanel",
+      "method": "_add_card",
+      "control": "allow",
+      "kind": "QPushButton",
+      "label": "Approve once…",
+      "line": 200,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.decide",
+          "line": 203
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/approvals_panel.py",
+      "class": "ApprovalsPanel",
+      "method": "_add_card",
+      "control": "decline",
+      "kind": "QPushButton",
+      "label": "Decline",
+      "line": 205,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.decide",
+          "line": 207
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/apps_tools_panel.py",
+      "class": "AppsToolsPanel",
+      "method": "__init__",
+      "control": "self.search",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 60,
+      "connections": [
+        {
+          "signal": "textChanged",
+          "callback": "self._render",
+          "line": 63
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/apps_tools_panel.py",
+      "class": "AppsToolsPanel",
+      "method": "__init__",
+      "control": "self.capabilities_button",
+      "kind": "QPushButton",
+      "label": "Open Universal Capabilities Manager",
+      "line": 65,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._open_capabilities",
+          "line": 67
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/apps_tools_panel.py",
+      "class": "AppsToolsPanel",
+      "method": "__init__",
+      "control": "self.refresh_button",
+      "kind": "QPushButton",
+      "label": "Refresh",
+      "line": 69,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 70
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/apps_tools_panel.py",
+      "class": "AppsToolsPanel",
+      "method": "__init__",
+      "control": "self.tabs",
+      "kind": "QTabWidget",
+      "label": "",
+      "line": 77,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/apps_tools_panel.py",
+      "class": "AppsToolsPanel",
+      "method": "_table",
+      "control": "table",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 94,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/apps_tools_panel.py",
+      "class": "AppsToolsPanel",
+      "method": "_render",
+      "control": "button",
+      "kind": "QPushButton",
+      "label": "Details",
+      "line": 191,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._show_detail",
+          "line": 193
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/apps_tools_panel.py",
+      "class": "AppsToolsPanel",
+      "method": "_show_detail",
+      "control": "open_in_web",
+      "kind": "QPushButton",
+      "label": "Open connector in Vishnu Web",
+      "line": 241,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → setattr, dialog.accept",
+          "line": 244
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/apps_tools_panel.py",
+      "class": "AppsToolsPanel",
+      "method": "_add_service_detail",
+      "control": "table",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 332,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "__init__",
+      "control": "self.create_button",
+      "kind": "QPushButton",
+      "label": "New workflow",
+      "line": 40,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._create_workflow",
+          "line": 42
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "__init__",
+      "control": "self.search",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 44,
+      "connections": [
+        {
+          "signal": "textChanged",
+          "callback": "self._render_workflows",
+          "line": 47
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "__init__",
+      "control": "self.show_archived",
+      "kind": "QCheckBox",
+      "label": "Show archived",
+      "line": 49,
+      "connections": [
+        {
+          "signal": "toggled",
+          "callback": "self.refresh",
+          "line": 51
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "__init__",
+      "control": "self.refresh_button",
+      "kind": "QPushButton",
+      "label": "Refresh",
+      "line": 53,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 54
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "__init__",
+      "control": "self.workflow_list",
+      "kind": "QListWidget",
+      "label": "",
+      "line": 63,
+      "connections": [
+        {
+          "signal": "currentItemChanged",
+          "callback": "self._select_workflow",
+          "line": 65
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "__init__",
+      "control": "self.pause_button",
+      "kind": "QPushButton",
+      "label": "Pause workflow",
+      "line": 76,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._toggle_paused",
+          "line": 78
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "__init__",
+      "control": "self.enable_button",
+      "kind": "QPushButton",
+      "label": "Disable workflow",
+      "line": 80,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._toggle_enabled",
+          "line": 82
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "__init__",
+      "control": "self.edit_button",
+      "kind": "QPushButton",
+      "label": "Edit definition",
+      "line": 86,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._edit_definition",
+          "line": 89
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "__init__",
+      "control": "self.archive_button",
+      "kind": "QPushButton",
+      "label": "Archive workflow",
+      "line": 91,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._toggle_archived",
+          "line": 93
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "__init__",
+      "control": "self.run_detail_button",
+      "kind": "QPushButton",
+      "label": "Open run details",
+      "line": 106,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._show_run_detail",
+          "line": 109
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "__init__",
+      "control": "self.runs_table",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 112,
+      "connections": [
+        {
+          "signal": "itemSelectionChanged",
+          "callback": "self._sync_run_detail_action",
+          "line": 118
+        },
+        {
+          "signal": "cellDoubleClicked",
+          "callback": "inline lambda → self._show_run_detail",
+          "line": 119
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "_create_workflow",
+      "control": "title",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 151,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "_create_workflow",
+      "control": "next_run",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 172,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "_create_workflow",
+      "control": "interval",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 176,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "_edit_definition",
+      "control": "title",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 385,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "_edit_definition",
+      "control": "next_run",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 406,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/automation_panel.py",
+      "class": "AutomationPanel",
+      "method": "_edit_definition",
+      "control": "interval",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 410,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/canonical_main_window.py",
+      "class": "CanonicalMainWindow",
+      "method": "_settings_content",
+      "control": "storage",
+      "kind": "QPushButton",
+      "label": "Data & Cloud Storage",
+      "line": 89,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.open_storage_settings",
+          "line": 92
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/canonical_main_window.py",
+      "class": "CanonicalMainWindow",
+      "method": "_settings_content",
+      "control": "connect",
+      "kind": "QPushButton",
+      "label": "Connect phone or device",
+      "line": 94,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.open_mobile_pairing",
+          "line": 97
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/capability_manager.py",
+      "class": "NativeCapabilityManager",
+      "method": "__init__",
+      "control": "self.list",
+      "kind": "QListWidget",
+      "label": "",
+      "line": 134,
+      "connections": [
+        {
+          "signal": "currentRowChanged",
+          "callback": "self.show_detail",
+          "line": 135
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/capability_manager.py",
+      "class": "NativeCapabilityManager",
+      "method": "__init__",
+      "control": "button",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 145,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "slot",
+          "line": 146
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/control_panel.py",
+      "class": "DeviceDetailDialog",
+      "method": "__init__",
+      "control": "close",
+      "kind": "QPushButton",
+      "label": "Close",
+      "line": 115,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.accept",
+          "line": 116
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/control_panel.py",
+      "class": "ControlPanel",
+      "method": "__init__",
+      "control": "voice",
+      "kind": "QPushButton",
+      "label": "Voice Studio",
+      "line": 157,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.open_voice_studio",
+          "line": 159
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/control_panel.py",
+      "class": "ControlPanel",
+      "method": "__init__",
+      "control": "lab",
+      "kind": "QPushButton",
+      "label": "Voice Lab",
+      "line": 161,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.open_voice_lab",
+          "line": 163
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/control_panel.py",
+      "class": "ControlPanel",
+      "method": "__init__",
+      "control": "refresh",
+      "kind": "QPushButton",
+      "label": "Refresh",
+      "line": 165,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 166
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/control_panel.py",
+      "class": "ControlPanel",
+      "method": "__init__",
+      "control": "self.tabs",
+      "kind": "QTabWidget",
+      "label": "",
+      "line": 169,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/control_panel.py",
+      "class": "ControlPanel",
+      "method": "__init__",
+      "control": "self.device_select",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 192,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/control_panel.py",
+      "class": "ControlPanel",
+      "method": "__init__",
+      "control": "detail",
+      "kind": "QPushButton",
+      "label": "View device details",
+      "line": 195,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.open_device_detail",
+          "line": 196
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/conversation_history_panel.py",
+      "class": "ConversationHistoryPanel",
+      "method": "__init__",
+      "control": "self.search",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 30,
+      "connections": [
+        {
+          "signal": "textChanged",
+          "callback": "self.refresh",
+          "line": 32
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/conversation_history_panel.py",
+      "class": "ConversationHistoryPanel",
+      "method": "__init__",
+      "control": "self.kind",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 34,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self.refresh",
+          "line": 38
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/conversation_history_panel.py",
+      "class": "ConversationHistoryPanel",
+      "method": "__init__",
+      "control": "self.status_filter",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 40,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self.refresh",
+          "line": 43
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/conversation_history_panel.py",
+      "class": "ConversationHistoryPanel",
+      "method": "__init__",
+      "control": "self.refresh_button",
+      "kind": "QPushButton",
+      "label": "Refresh",
+      "line": 45,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 46
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/conversation_history_panel.py",
+      "class": "ConversationHistoryPanel",
+      "method": "__init__",
+      "control": "self.table",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 49,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/conversation_history_panel.py",
+      "class": "ConversationHistoryPanel",
+      "method": "refresh",
+      "control": "open_button",
+      "kind": "QPushButton",
+      "label": "Open",
+      "line": 122,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._open",
+          "line": 124
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/conversation_history_panel.py",
+      "class": "ConversationHistoryPanel",
+      "method": "refresh",
+      "control": "rename_button",
+      "kind": "QPushButton",
+      "label": "Rename",
+      "line": 126,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._rename",
+          "line": 128
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/conversation_history_panel.py",
+      "class": "ConversationHistoryPanel",
+      "method": "refresh",
+      "control": "archive_button",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 130,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._archive",
+          "line": 131
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/conversation_history_panel.py",
+      "class": "ConversationHistoryPanel",
+      "method": "refresh",
+      "control": "delete_button",
+      "kind": "QPushButton",
+      "label": "Delete…",
+      "line": 133,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._delete",
+          "line": 135
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "__init__",
+      "control": "self.back_button",
+      "kind": "QPushButton",
+      "label": "Back",
+      "line": 153,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._back",
+          "line": 154
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "__init__",
+      "control": "privacy",
+      "kind": "QPushButton",
+      "label": "Privacy",
+      "line": 157,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._open_privacy_help",
+          "line": 160
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "__init__",
+      "control": "accessibility",
+      "kind": "QPushButton",
+      "label": "Accessibility",
+      "line": 162,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._open_accessibility_settings",
+          "line": 165
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "__init__",
+      "control": "self.cancel_button",
+      "kind": "QPushButton",
+      "label": "Exit setup",
+      "line": 168,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.reject",
+          "line": 169
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_open_accessibility_settings",
+      "control": "reduced_motion",
+      "kind": "QCheckBox",
+      "label": "Reduce motion",
+      "line": 200,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_open_accessibility_settings",
+      "control": "high_contrast",
+      "kind": "QCheckBox",
+      "label": "High contrast",
+      "line": 203,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_open_accessibility_settings",
+      "control": "save",
+      "kind": "QPushButton",
+      "label": "Save accessibility settings",
+      "line": 210,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "save_preferences",
+          "line": 241
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_open_accessibility_settings",
+      "control": "cancel",
+      "kind": "QPushButton",
+      "label": "Cancel",
+      "line": 211,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "dialog.reject",
+          "line": 216
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_next_button",
+      "control": "button",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 308,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "callback",
+          "line": 310
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_welcome_page",
+      "control": "create",
+      "kind": "QPushButton",
+      "label": "Create my Vishnu  →",
+      "line": 324,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._choose_mode",
+          "line": 327
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_welcome_page",
+      "control": "connect",
+      "kind": "QPushButton",
+      "label": "I already have Vishnu",
+      "line": 330,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._choose_mode",
+          "line": 332
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_welcome_page",
+      "control": "restore",
+      "kind": "QPushButton",
+      "label": "Restore Vishnu",
+      "line": 333,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._choose_mode",
+          "line": 335
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_owner_page",
+      "control": "self.first_name",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 347,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_owner_page",
+      "control": "self.last_name",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 348,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_owner_page",
+      "control": "self.display_name",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 349,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_security_choice_page",
+      "control": "self.password",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 362,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_security_choice_page",
+      "control": "self.password_confirm",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 365,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_security_choice_page",
+      "control": "self.device_name",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 370,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_recovery_page",
+      "control": "self.download_codes_button",
+      "kind": "QPushButton",
+      "label": "Save recovery codes as a private file",
+      "line": 397,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._download_recovery_codes",
+          "line": 398
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_recovery_page",
+      "control": "self.saved_codes",
+      "kind": "QCheckBox",
+      "label": "I saved these recovery codes in a safe place",
+      "line": 404,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_privacy_page",
+      "control": "self.privacy",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 423,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_privacy_page",
+      "control": "self.autonomy",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 428,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_privacy_page",
+      "control": "self.memory_enabled",
+      "kind": "QCheckBox",
+      "label": "Enable governed personal memory",
+      "line": 437,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_data_page",
+      "control": "self.data_policy",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 447,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_model_page",
+      "control": "self.provider",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 465,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self._provider_changed",
+          "line": 473
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_model_page",
+      "control": "self.model",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 474,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_model_page",
+      "control": "self.api_key",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 476,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_model_page",
+      "control": "self.skip_model",
+      "kind": "QCheckBox",
+      "label": "Skip model configuration for now",
+      "line": 483,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_restore_page",
+      "control": "self.restore_path",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 513,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_restore_page",
+      "control": "browse",
+      "kind": "QPushButton",
+      "label": "Choose backup",
+      "line": 515,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._choose_backup",
+          "line": 516
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_restore_page",
+      "control": "self.restore_key_path",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 521,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_restore_page",
+      "control": "key_browse",
+      "kind": "QPushButton",
+      "label": "Choose encrypted recovery key…",
+      "line": 523,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._choose_recovery_key",
+          "line": 524
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_restore_page",
+      "control": "self.restore_passphrase",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 528,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/first_run_wizard.py",
+      "class": "FirstRunWizard",
+      "method": "_connect_page",
+      "control": "self.connect_url",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 542,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeSourceDialog",
+      "method": "__init__",
+      "control": "self.tabs",
+      "kind": "QTabWidget",
+      "label": "",
+      "line": 56,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeSourceDialog",
+      "method": "__init__",
+      "control": "self.collection_selector",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 72,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeSourceDialog",
+      "method": "__init__",
+      "control": "self.save_collection_button",
+      "kind": "QPushButton",
+      "label": "Save collection",
+      "line": 75,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.save_collection",
+          "line": 76
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeSourceDialog",
+      "method": "__init__",
+      "control": "self.within_source_query",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 90,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeSourceDialog",
+      "method": "__init__",
+      "control": "self.search_button",
+      "kind": "QPushButton",
+      "label": "Search source",
+      "line": 93,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.search_source",
+          "line": 94
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeSourceDialog",
+      "method": "__init__",
+      "control": "self.edit_note_button",
+      "kind": "QPushButton",
+      "label": "Edit note",
+      "line": 101,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.edit_note",
+          "line": 102
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeSourceDialog",
+      "method": "__init__",
+      "control": "self.trash_button",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 104,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.toggle_trash",
+          "line": 105
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeSourceDialog",
+      "method": "__init__",
+      "control": "self.refresh_link_button",
+      "kind": "QPushButton",
+      "label": "Fetch link content",
+      "line": 107,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh_link",
+          "line": 108
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeSourceDialog",
+      "method": "__init__",
+      "control": "self.reingest_button",
+      "kind": "QPushButton",
+      "label": "Rebuild index from stored copy",
+      "line": 110,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.reingest_source",
+          "line": 111
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeSourceDialog",
+      "method": "__init__",
+      "control": "self.link_availability_button",
+      "kind": "QPushButton",
+      "label": "Exclude from Vishnu",
+      "line": 113,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.toggle_link_availability",
+          "line": 115
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeSourceDialog",
+      "method": "__init__",
+      "control": "close",
+      "kind": "QPushButton",
+      "label": "Close",
+      "line": 118,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.accept",
+          "line": 119
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeSourceDialog",
+      "method": "__init__",
+      "control": "self.summary_button",
+      "kind": "QPushButton",
+      "label": "Generate AI summary",
+      "line": 123,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.generate_analysis",
+          "line": 124
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeSourceDialog",
+      "method": "__init__",
+      "control": "self.points_button",
+      "kind": "QPushButton",
+      "label": "Extract key points",
+      "line": 126,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.generate_analysis",
+          "line": 127
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeSourceDialog",
+      "method": "__init__",
+      "control": "self.related_button",
+      "kind": "QPushButton",
+      "label": "Find related sources",
+      "line": 129,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.find_related",
+          "line": 130
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeCollectionsDialog",
+      "method": "__init__",
+      "control": "self.items",
+      "kind": "QListWidget",
+      "label": "",
+      "line": 475,
+      "connections": [
+        {
+          "signal": "currentRowChanged",
+          "callback": "self._update_actions",
+          "line": 496
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeCollectionsDialog",
+      "method": "__init__",
+      "control": "self.create_button",
+      "kind": "QPushButton",
+      "label": "New collection",
+      "line": 479,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.create_collection",
+          "line": 480
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeCollectionsDialog",
+      "method": "__init__",
+      "control": "self.edit_button",
+      "kind": "QPushButton",
+      "label": "Edit",
+      "line": 482,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.edit_collection",
+          "line": 483
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeCollectionsDialog",
+      "method": "__init__",
+      "control": "self.delete_button",
+      "kind": "QPushButton",
+      "label": "Delete",
+      "line": 485,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.delete_collection",
+          "line": 486
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgeCollectionsDialog",
+      "method": "__init__",
+      "control": "close",
+      "kind": "QPushButton",
+      "label": "Close",
+      "line": 489,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.accept",
+          "line": 490
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgePanel",
+      "method": "__init__",
+      "control": "self.query",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 600,
+      "connections": [
+        {
+          "signal": "textChanged",
+          "callback": "self.refresh",
+          "line": 602
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgePanel",
+      "method": "__init__",
+      "control": "self.full_text_search_button",
+      "kind": "QPushButton",
+      "label": "Search full text",
+      "line": 604,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.search_full_text",
+          "line": 606
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgePanel",
+      "method": "__init__",
+      "control": "self.collection_filter",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 608,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self.refresh",
+          "line": 610
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgePanel",
+      "method": "__init__",
+      "control": "self.manage_collections_button",
+      "kind": "QPushButton",
+      "label": "Manage collections…",
+      "line": 612,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.manage_collections",
+          "line": 613
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgePanel",
+      "method": "__init__",
+      "control": "self.trash_filter",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 615,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self.refresh",
+          "line": 618
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgePanel",
+      "method": "__init__",
+      "control": "refresh",
+      "kind": "QPushButton",
+      "label": "Refresh list",
+      "line": 620,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 621
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgePanel",
+      "method": "__init__",
+      "control": "self.add_source_button",
+      "kind": "QPushButton",
+      "label": "Add source…",
+      "line": 623,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.add_source_file",
+          "line": 624
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgePanel",
+      "method": "__init__",
+      "control": "self.add_link_button",
+      "kind": "QPushButton",
+      "label": "Add web link…",
+      "line": 626,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.add_link",
+          "line": 627
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgePanel",
+      "method": "__init__",
+      "control": "self.new_note_button",
+      "kind": "QPushButton",
+      "label": "New note",
+      "line": 629,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.create_note",
+          "line": 630
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgePanel",
+      "method": "__init__",
+      "control": "self.table",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 633,
+      "connections": [
+        {
+          "signal": "cellDoubleClicked",
+          "callback": "self.open_row",
+          "line": 638
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgePanel",
+      "method": "__init__",
+      "control": "self.full_text_hits",
+      "kind": "QListWidget",
+      "label": "",
+      "line": 640,
+      "connections": [
+        {
+          "signal": "itemDoubleClicked",
+          "callback": "self.open_full_text_hit",
+          "line": 643
+        },
+        {
+          "signal": "itemSelectionChanged",
+          "callback": "self._update_full_text_open",
+          "line": 644
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/knowledge_panel.py",
+      "class": "KnowledgePanel",
+      "method": "__init__",
+      "control": "self.open_full_text_result_button",
+      "kind": "QPushButton",
+      "label": "Open cited source",
+      "line": 647,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.open_full_text_hit",
+          "line": 651
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/locale_settings_panel.py",
+      "class": "LocaleSettingsPanel",
+      "method": "__init__",
+      "control": "self.region",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 44,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/locale_settings_panel.py",
+      "class": "LocaleSettingsPanel",
+      "method": "__init__",
+      "control": "self.timezone",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 56,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/locale_settings_panel.py",
+      "class": "LocaleSettingsPanel",
+      "method": "__init__",
+      "control": "self.device_timezone",
+      "kind": "QCheckBox",
+      "label": "Use this computer’s time zone",
+      "line": 64,
+      "connections": [
+        {
+          "signal": "toggled",
+          "callback": "self._device_zone_changed",
+          "line": 98
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/locale_settings_panel.py",
+      "class": "LocaleSettingsPanel",
+      "method": "__init__",
+      "control": "self.save_button",
+      "kind": "QPushButton",
+      "label": "Save regional preferences",
+      "line": 93,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.save",
+          "line": 94
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/locale_settings_panel.py",
+      "class": "LocaleSettingsPanel",
+      "method": "_combo",
+      "control": "combo",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 106,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_build_top_nav",
+      "control": "self.dashboard_btn",
+      "kind": "QPushButton",
+      "label": "Search anything…   Ctrl K",
+      "line": 423,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._show_page",
+          "line": 426
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_build_top_nav",
+      "control": "self.cloud_btn",
+      "kind": "QPushButton",
+      "label": "Web Vishnu  ↗",
+      "line": 429,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.open_cloud",
+          "line": 432
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_build_top_nav",
+      "control": "self.menu_btn",
+      "kind": "QPushButton",
+      "label": "●",
+      "line": 435,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._toggle_main_menu",
+          "line": 438
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_build_main_menu",
+      "control": "button",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 470,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._show_page",
+          "line": 473
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_home_page",
+      "control": "self.mic_btn",
+      "kind": "QPushButton",
+      "label": "●",
+      "line": 683,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.toggle_voice",
+          "line": 686
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_home_page",
+      "control": "self.input",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 689,
+      "connections": [
+        {
+          "signal": "returnPressed",
+          "callback": "inline lambda → self.submit",
+          "line": 692
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_home_page",
+      "control": "send_btn",
+      "kind": "QPushButton",
+      "label": "↑",
+      "line": 695,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.submit",
+          "line": 698
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_home_page",
+      "control": "action",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 709,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._show_page",
+          "line": 711
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_home_page",
+      "control": "self.memory_indicator",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 718,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._show_page",
+          "line": 720
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_home_page",
+      "control": "self.context_indicator",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 723,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._show_page",
+          "line": 725
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_home_page",
+      "control": "self.activity_indicator",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 728,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._show_page",
+          "line": 730
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_conversation_page",
+      "control": "self.conversation_mic_btn",
+      "kind": "QPushButton",
+      "label": "●",
+      "line": 763,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.toggle_voice",
+          "line": 765
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_conversation_page",
+      "control": "self.conversation_input",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 768,
+      "connections": [
+        {
+          "signal": "returnPressed",
+          "callback": "inline lambda → self.submit",
+          "line": 770
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_conversation_page",
+      "control": "send_btn",
+      "kind": "QPushButton",
+      "label": "↑",
+      "line": 775,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.submit",
+          "line": 777
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_memory_content",
+      "control": "button",
+      "kind": "QPushButton",
+      "label": "Open Memory — Ambient / Graph / Tree / Detail",
+      "line": 818,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.open_memory",
+          "line": 820
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_inbox_content",
+      "control": "refresh",
+      "kind": "QPushButton",
+      "label": "Refresh approvals",
+      "line": 872,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._refresh_inbox",
+          "line": 874
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_refresh_inbox",
+      "control": "approve",
+      "kind": "QPushButton",
+      "label": "Approve once…",
+      "line": 935,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._decide_inbox_approval",
+          "line": 938
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_refresh_inbox",
+      "control": "decline",
+      "kind": "QPushButton",
+      "label": "Decline",
+      "line": 941,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._decide_inbox_approval",
+          "line": 944
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_refresh_inbox",
+      "control": "inspect",
+      "kind": "QPushButton",
+      "label": "Discuss this with Vishnu",
+      "line": 991,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._open_attention_detail",
+          "line": 993
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/main_window.py",
+      "class": "MainWindow",
+      "method": "_dashboard_content",
+      "control": "button",
+      "kind": "QPushButton",
+      "label": "Open Detailed Control Dashboard",
+      "line": 1230,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.open_control",
+          "line": 1232
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/memory_panel.py",
+      "class": "MemoryPanel",
+      "method": "__init__",
+      "control": "self.search",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 23,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/memory_panel.py",
+      "class": "MemoryPanel",
+      "method": "__init__",
+      "control": "btn",
+      "kind": "QPushButton",
+      "label": "Search",
+      "line": 24,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 24
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/memory_panel.py",
+      "class": "MemoryPanel",
+      "method": "__init__",
+      "control": "self.tabs",
+      "kind": "QTabWidget",
+      "label": "",
+      "line": 25,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/memory_panel.py",
+      "class": "MemoryPanel",
+      "method": "__init__",
+      "control": "self.tree",
+      "kind": "QTreeWidget",
+      "label": "",
+      "line": 26,
+      "connections": [
+        {
+          "signal": "itemSelectionChanged",
+          "callback": "self.show_selected_explanation",
+          "line": 32
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/memory_panel.py",
+      "class": "MemoryPanel",
+      "method": "__init__",
+      "control": "self.timeline",
+      "kind": "QTreeWidget",
+      "label": "",
+      "line": 27,
+      "connections": [
+        {
+          "signal": "itemSelectionChanged",
+          "callback": "self.show_selected_explanation",
+          "line": 33
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/mobile_pairing_dialog.py",
+      "class": "MobilePairingDialog",
+      "method": "__init__",
+      "control": "generate",
+      "kind": "QPushButton",
+      "label": "Generate secure connection QR",
+      "line": 60,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.generate",
+          "line": 61
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/mobile_pairing_dialog.py",
+      "class": "MobilePairingDialog",
+      "method": "__init__",
+      "control": "self.base",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 90,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/mobile_pairing_dialog.py",
+      "class": "MobilePairingDialog",
+      "method": "__init__",
+      "control": "close",
+      "kind": "QPushButton",
+      "label": "Close",
+      "line": 116,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.accept",
+          "line": 117
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/mobile_pairing_dialog.py",
+      "class": "MobilePairingDialog",
+      "method": "_readonly",
+      "control": "field",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 128,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/notifications_settings_panel.py",
+      "class": "NotificationsSettingsPanel",
+      "method": "__init__",
+      "control": "self.quiet_hours",
+      "kind": "QCheckBox",
+      "label": "Enable quiet hours",
+      "line": 58,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/notifications_settings_panel.py",
+      "class": "NotificationsSettingsPanel",
+      "method": "__init__",
+      "control": "self.quiet_timezone",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 66,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/notifications_settings_panel.py",
+      "class": "NotificationsSettingsPanel",
+      "method": "__init__",
+      "control": "self.urgent_reviews",
+      "kind": "QCheckBox",
+      "label": "Allow urgent review alerts during quiet hours",
+      "line": 71,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/notifications_settings_panel.py",
+      "class": "NotificationsSettingsPanel",
+      "method": "__init__",
+      "control": "self.daily_summary",
+      "kind": "QCheckBox",
+      "label": "Send a daily summary",
+      "line": 87,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/notifications_settings_panel.py",
+      "class": "NotificationsSettingsPanel",
+      "method": "__init__",
+      "control": "self.weekly_summary",
+      "kind": "QCheckBox",
+      "label": "Send a weekly summary",
+      "line": 91,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/notifications_settings_panel.py",
+      "class": "NotificationsSettingsPanel",
+      "method": "__init__",
+      "control": "self.weekly_day",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 92,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/notifications_settings_panel.py",
+      "class": "NotificationsSettingsPanel",
+      "method": "__init__",
+      "control": "self.save_button",
+      "kind": "QPushButton",
+      "label": "Save notification preferences",
+      "line": 116,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.save",
+          "line": 117
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/notifications_settings_panel.py",
+      "class": "NotificationsSettingsPanel",
+      "method": "_load",
+      "control": "enabled",
+      "kind": "QCheckBox",
+      "label": "",
+      "line": 147,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/notifications_settings_panel.py",
+      "class": "NotificationsSettingsPanel",
+      "method": "_load",
+      "control": "in_app",
+      "kind": "QCheckBox",
+      "label": "In app",
+      "line": 151,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/notifications_settings_panel.py",
+      "class": "NotificationsSettingsPanel",
+      "method": "_load",
+      "control": "push",
+      "kind": "QCheckBox",
+      "label": "Push",
+      "line": 154,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "CreateProductDialog",
+      "method": "__init__",
+      "control": "self.name",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 71,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "CreateProductDialog",
+      "method": "__init__",
+      "control": "self.client",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 74,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "CreateProductDialog",
+      "method": "__init__",
+      "control": "self.kind",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 77,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "CreateProductDialog",
+      "method": "__init__",
+      "control": "self.ai_mode",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 81,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "CreateProductDialog",
+      "method": "__init__",
+      "control": "self.description",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 85,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "CreateProductDialog",
+      "method": "__init__",
+      "control": "check",
+      "kind": "QCheckBox",
+      "label": "",
+      "line": 97,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductDetailDialog",
+      "method": "__init__",
+      "control": "self.tabs",
+      "kind": "QTabWidget",
+      "label": "",
+      "line": 141,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductDetailDialog",
+      "method": "__init__",
+      "control": "self.components",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 146,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductDetailDialog",
+      "method": "__init__",
+      "control": "check",
+      "kind": "QCheckBox",
+      "label": "",
+      "line": 155,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductDetailDialog",
+      "method": "__init__",
+      "control": "save_targets",
+      "kind": "QPushButton",
+      "label": "Save delivery targets",
+      "line": 159,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.save_targets",
+          "line": 160
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductDetailDialog",
+      "method": "__init__",
+      "control": "self.build_target",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 171,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductDetailDialog",
+      "method": "__init__",
+      "control": "self.request_build_button",
+      "kind": "QPushButton",
+      "label": "Record build request",
+      "line": 173,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.request_build",
+          "line": 174
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductDetailDialog",
+      "method": "__init__",
+      "control": "self.builds",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 177,
+      "connections": [
+        {
+          "signal": "itemSelectionChanged",
+          "callback": "self._update_open_artifact_button",
+          "line": 181
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductDetailDialog",
+      "method": "__init__",
+      "control": "self.open_artifact_button",
+      "kind": "QPushButton",
+      "label": "Open selected verified artifact",
+      "line": 183,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.open_selected_artifact",
+          "line": 186
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductDetailDialog",
+      "method": "__init__",
+      "control": "freeze",
+      "kind": "QPushButton",
+      "label": "Freeze current version",
+      "line": 195,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.freeze_version",
+          "line": 196
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductDetailDialog",
+      "method": "__init__",
+      "control": "self.versions",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 198,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductDetailDialog",
+      "method": "__init__",
+      "control": "edit",
+      "kind": "QPushButton",
+      "label": "Edit product details",
+      "line": 208,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.edit_product",
+          "line": 209
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductDetailDialog",
+      "method": "__init__",
+      "control": "add_component",
+      "kind": "QPushButton",
+      "label": "Add component",
+      "line": 211,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.add_component",
+          "line": 212
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductDetailDialog",
+      "method": "__init__",
+      "control": "remove_component",
+      "kind": "QPushButton",
+      "label": "Remove selected component",
+      "line": 214,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.remove_component",
+          "line": 215
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductDetailDialog",
+      "method": "__init__",
+      "control": "close",
+      "kind": "QPushButton",
+      "label": "Close",
+      "line": 218,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.accept",
+          "line": 219
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductsPanel",
+      "method": "_build_ui",
+      "control": "self.convert_button",
+      "kind": "QPushButton",
+      "label": "Import / Convert from Project",
+      "line": 461,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._convert_project",
+          "line": 463
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductsPanel",
+      "method": "_build_ui",
+      "control": "create",
+      "kind": "QPushButton",
+      "label": "＋  Create Product",
+      "line": 465,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._create_product",
+          "line": 467
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductsPanel",
+      "method": "_build_ui",
+      "control": "self.type_filter",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 484,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self.refresh",
+          "line": 488
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductsPanel",
+      "method": "_build_ui",
+      "control": "self.search",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 490,
+      "connections": [
+        {
+          "signal": "textChanged",
+          "callback": "self.refresh",
+          "line": 492
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductsPanel",
+      "method": "_build_ui",
+      "control": "self.sort",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 494,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self.refresh",
+          "line": 498
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductsPanel",
+      "method": "_product_card",
+      "control": "open_button",
+      "kind": "QPushButton",
+      "label": "Open",
+      "line": 616,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._open_product",
+          "line": 618
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/products_panel.py",
+      "class": "ProductsPanel",
+      "method": "_product_card",
+      "control": "manifest_button",
+      "kind": "QPushButton",
+      "label": "Manifest",
+      "line": 620,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._show_manifest",
+          "line": 621
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectMetadataDialog",
+      "method": "__init__",
+      "control": "self.name",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 78,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectMetadataDialog",
+      "method": "__init__",
+      "control": "self.goal",
+      "kind": "QTextEdit",
+      "label": "",
+      "line": 80,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectMetadataDialog",
+      "method": "__init__",
+      "control": "self.description",
+      "kind": "QTextEdit",
+      "label": "",
+      "line": 82,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectMetadataDialog",
+      "method": "__init__",
+      "control": "self.target_date_enabled",
+      "kind": "QCheckBox",
+      "label": "Set a target date",
+      "line": 84,
+      "connections": [
+        {
+          "signal": "toggled",
+          "callback": "self.target_date.setEnabled",
+          "line": 92
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectMetadataDialog",
+      "method": "__init__",
+      "control": "self.success_criteria",
+      "kind": "QTextEdit",
+      "label": "",
+      "line": 93,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectMetadataDialog",
+      "method": "__init__",
+      "control": "self.instructions",
+      "kind": "QTextEdit",
+      "label": "",
+      "line": 95,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectMetadataDialog",
+      "method": "__init__",
+      "control": "self.context_notes",
+      "kind": "QTextEdit",
+      "label": "",
+      "line": 97,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectMilestoneDialog",
+      "method": "__init__",
+      "control": "self.title",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 133,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectMilestoneDialog",
+      "method": "__init__",
+      "control": "self.outcome",
+      "kind": "QTextEdit",
+      "label": "",
+      "line": 135,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectMilestoneDialog",
+      "method": "__init__",
+      "control": "self.completion_criteria",
+      "kind": "QTextEdit",
+      "label": "",
+      "line": 137,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectMilestoneDialog",
+      "method": "__init__",
+      "control": "self.status",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 139,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectMilestoneDialog",
+      "method": "__init__",
+      "control": "self.target_date_enabled",
+      "kind": "QCheckBox",
+      "label": "Set a target date",
+      "line": 146,
+      "connections": [
+        {
+          "signal": "toggled",
+          "callback": "self.target_date.setEnabled",
+          "line": 154
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectMilestoneDialog",
+      "method": "__init__",
+      "control": "self.task_list",
+      "kind": "QListWidget",
+      "label": "",
+      "line": 163,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectProposalDialog",
+      "method": "__init__",
+      "control": "self.title",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 205,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectProposalDialog",
+      "method": "__init__",
+      "control": "self.summary",
+      "kind": "QTextEdit",
+      "label": "",
+      "line": 207,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectProposalDialog",
+      "method": "__init__",
+      "control": "self.impact_summary",
+      "kind": "QTextEdit",
+      "label": "",
+      "line": 209,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectProposalDialog",
+      "method": "__init__",
+      "control": "self.scope_summary",
+      "kind": "QTextEdit",
+      "label": "",
+      "line": 211,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectProposalDialog",
+      "method": "_checklist",
+      "control": "widget",
+      "kind": "QListWidget",
+      "label": "",
+      "line": 233,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectTaskDialog",
+      "method": "__init__",
+      "control": "self.title",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 276,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectTaskDialog",
+      "method": "__init__",
+      "control": "self.description",
+      "kind": "QTextEdit",
+      "label": "",
+      "line": 278,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectTaskDialog",
+      "method": "__init__",
+      "control": "self.context_notes",
+      "kind": "QTextEdit",
+      "label": "",
+      "line": 280,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectTaskDialog",
+      "method": "__init__",
+      "control": "self.priority",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 282,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectTaskDialog",
+      "method": "__init__",
+      "control": "self.owner",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 286,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self._update_status_enabled",
+          "line": 294
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectTaskDialog",
+      "method": "__init__",
+      "control": "self.status",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 290,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectTaskDialog",
+      "method": "__init__",
+      "control": "self.target_date_enabled",
+      "kind": "QCheckBox",
+      "label": "Set a due date",
+      "line": 295,
+      "connections": [
+        {
+          "signal": "toggled",
+          "callback": "self.target_date.setEnabled",
+          "line": 303
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectTaskDialog",
+      "method": "__init__",
+      "control": "self.milestone",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 304,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.tabs",
+      "kind": "QTabWidget",
+      "label": "",
+      "line": 376,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.tasks",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 379,
+      "connections": [
+        {
+          "signal": "itemSelectionChanged",
+          "callback": "self._sync_task_actions",
+          "line": 384
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.add_milestone_button",
+      "kind": "QPushButton",
+      "label": "Add milestone",
+      "line": 391,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.add_milestone",
+          "line": 392
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.edit_milestone_button",
+      "kind": "QPushButton",
+      "label": "Edit selected milestone",
+      "line": 394,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.edit_milestone",
+          "line": 395
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.milestones_table",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 400,
+      "connections": [
+        {
+          "signal": "itemSelectionChanged",
+          "callback": "self._sync_milestone_actions",
+          "line": 406
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.file_search",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 411,
+      "connections": [
+        {
+          "signal": "textChanged",
+          "callback": "self._filter_project_files",
+          "line": 413
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.add_project_link_button",
+      "kind": "QPushButton",
+      "label": "Add link",
+      "line": 415,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.add_project_link",
+          "line": 416
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.add_knowledge_source_button",
+      "kind": "QPushButton",
+      "label": "Add Knowledge source",
+      "line": 418,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.add_knowledge_source",
+          "line": 419
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.upload_project_file_button",
+      "kind": "QPushButton",
+      "label": "Upload file",
+      "line": 421,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.upload_project_file",
+          "line": 422
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.project_link_refresh_button",
+      "kind": "QPushButton",
+      "label": "Import page snapshot",
+      "line": 424,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh_project_link_snapshot",
+          "line": 425
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.download_project_file_button",
+      "kind": "QPushButton",
+      "label": "Download original",
+      "line": 428,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.download_project_file",
+          "line": 429
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.pin_project_file_button",
+      "kind": "QPushButton",
+      "label": "Pin source",
+      "line": 432,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.toggle_project_file_pin",
+          "line": 433
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.project_file_versions_button",
+      "kind": "QPushButton",
+      "label": "View versions",
+      "line": 436,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.view_project_file_versions",
+          "line": 437
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.trash_project_file_button",
+      "kind": "QPushButton",
+      "label": "Move to Trash",
+      "line": 440,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.toggle_project_file_trash",
+          "line": 441
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.project_files_table",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 445,
+      "connections": [
+        {
+          "signal": "itemSelectionChanged",
+          "callback": "self._show_project_file",
+          "line": 451
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.new_project_proposal_button",
+      "kind": "QPushButton",
+      "label": "New proposal",
+      "line": 460,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.new_project_proposal",
+          "line": 461
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.approve_project_proposal_button",
+      "kind": "QPushButton",
+      "label": "Approve proposal",
+      "line": 463,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.approve_project_proposal",
+          "line": 464
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.request_project_changes_button",
+      "kind": "QPushButton",
+      "label": "Request changes",
+      "line": 467,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.request_project_changes",
+          "line": 468
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.resubmit_project_proposal_button",
+      "kind": "QPushButton",
+      "label": "Resubmit proposal",
+      "line": 471,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.resubmit_project_proposal",
+          "line": 472
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.project_approvals_table",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 477,
+      "connections": [
+        {
+          "signal": "itemSelectionChanged",
+          "callback": "self._show_project_approval",
+          "line": 483
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.project_chat_threads",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 499,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self.refresh_project_chat",
+          "line": 500
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.new_project_chat_button",
+      "kind": "QPushButton",
+      "label": "New project conversation",
+      "line": 502,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.new_project_conversation",
+          "line": 503
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.refresh_project_chat_button",
+      "kind": "QPushButton",
+      "label": "Refresh",
+      "line": 505,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh_project_chat",
+          "line": 506
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.project_chat_input",
+      "kind": "QPlainTextEdit",
+      "label": "",
+      "line": 515,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.send_project_chat_button",
+      "kind": "QPushButton",
+      "label": "Send to Vishnu",
+      "line": 520,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.send_project_message",
+          "line": 521
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.cancel_project_chat_button",
+      "kind": "QPushButton",
+      "label": "Cancel response",
+      "line": 522,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.cancel_project_message",
+          "line": 523
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.discussion_selector",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 532,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self._show_discussion",
+          "line": 533
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.new_discussion_button",
+      "kind": "QPushButton",
+      "label": "New discussion",
+      "line": 535,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.new_discussion",
+          "line": 536
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.discussion_link_selector",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 540,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.update_discussion_link_button",
+      "kind": "QPushButton",
+      "label": "Update selected link",
+      "line": 544,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.update_discussion_link",
+          "line": 545
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.reply_button",
+      "kind": "QPushButton",
+      "label": "Reply",
+      "line": 552,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.reply_to_discussion",
+          "line": 553
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.resolve_discussion_button",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 554,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.toggle_discussion_status",
+          "line": 555
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.follow_discussion_button",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 556,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.toggle_discussion_follow",
+          "line": 557
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.add_task_button",
+      "kind": "QPushButton",
+      "label": "Add task",
+      "line": 568,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.add_task",
+          "line": 569
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.complete_task_button",
+      "kind": "QPushButton",
+      "label": "Mark selected task complete",
+      "line": 571,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.complete_task",
+          "line": 572
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.edit_task_button",
+      "kind": "QPushButton",
+      "label": "Edit selected task",
+      "line": 574,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.edit_task",
+          "line": 575
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.edit_project_button",
+      "kind": "QPushButton",
+      "label": "Edit project details",
+      "line": 578,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.edit_metadata",
+          "line": 579
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectWorkspaceDialog",
+      "method": "__init__",
+      "control": "self.archive_button",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 581,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.toggle_archive",
+          "line": 582
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectsPanel",
+      "method": "__init__",
+      "control": "self.search",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 1658,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectsPanel",
+      "method": "__init__",
+      "control": "self.status_filter",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 1664,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self.refresh",
+          "line": 1668
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectsPanel",
+      "method": "__init__",
+      "control": "self.create_button",
+      "kind": "QPushButton",
+      "label": "New project",
+      "line": 1670,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.create_project",
+          "line": 1671
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectsPanel",
+      "method": "__init__",
+      "control": "self.refresh_button",
+      "kind": "QPushButton",
+      "label": "Refresh",
+      "line": 1673,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 1674
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectsPanel",
+      "method": "__init__",
+      "control": "self.table",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 1677,
+      "connections": [
+        {
+          "signal": "cellDoubleClicked",
+          "callback": "self.open_selected",
+          "line": 1682
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/projects_panel.py",
+      "class": "ProjectsPanel",
+      "method": "refresh",
+      "control": "open_button",
+      "kind": "QPushButton",
+      "label": "Open workspace",
+      "line": 1710,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.open_selected",
+          "line": 1711
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/security_history_panel.py",
+      "class": "SecurityHistoryPanel",
+      "method": "__init__",
+      "control": "self.search",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 41,
+      "connections": [
+        {
+          "signal": "textChanged",
+          "callback": "self._render",
+          "line": 44
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/security_history_panel.py",
+      "class": "SecurityHistoryPanel",
+      "method": "__init__",
+      "control": "self.category",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 46,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self._render",
+          "line": 51
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/security_history_panel.py",
+      "class": "SecurityHistoryPanel",
+      "method": "__init__",
+      "control": "self.status_filter",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 53,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self._render",
+          "line": 58
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/security_history_panel.py",
+      "class": "SecurityHistoryPanel",
+      "method": "__init__",
+      "control": "self.time_filter",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 60,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self._render",
+          "line": 64
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/security_history_panel.py",
+      "class": "SecurityHistoryPanel",
+      "method": "__init__",
+      "control": "self.refresh_button",
+      "kind": "QPushButton",
+      "label": "Refresh",
+      "line": 66,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 67
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/security_history_panel.py",
+      "class": "SecurityHistoryPanel",
+      "method": "__init__",
+      "control": "self.list",
+      "kind": "QListWidget",
+      "label": "",
+      "line": 71,
+      "connections": [
+        {
+          "signal": "itemDoubleClicked",
+          "callback": "self._open_selected",
+          "line": 73
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/security_history_panel.py",
+      "class": "SecurityHistoryPanel",
+      "method": "_open_selected",
+      "control": "button",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 189,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → dialog.accept, self.open_related",
+          "line": 191
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/security_overview_panel.py",
+      "class": "SecurityOverviewPanel",
+      "method": "__init__",
+      "control": "self.refresh_button",
+      "kind": "QPushButton",
+      "label": "Refresh",
+      "line": 31,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 32
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/security_overview_panel.py",
+      "class": "SecurityOverviewPanel",
+      "method": "__init__",
+      "control": "self.events_list",
+      "kind": "QListWidget",
+      "label": "",
+      "line": 54,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/security_overview_panel.py",
+      "class": "SecurityOverviewPanel",
+      "method": "__init__",
+      "control": "self.owner_controls_button",
+      "kind": "QPushButton",
+      "label": "Open Devices & Owner Controls",
+      "line": 65,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._open_owner_controls",
+          "line": 66
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/security_overview_panel.py",
+      "class": "SecurityOverviewPanel",
+      "method": "__init__",
+      "control": "self.recovery_button",
+      "kind": "QPushButton",
+      "label": "Open Recovery Settings",
+      "line": 68,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._open_recovery",
+          "line": 69
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/security_overview_panel.py",
+      "class": "SecurityOverviewPanel",
+      "method": "__init__",
+      "control": "self.history_button",
+      "kind": "QPushButton",
+      "label": "Open Security History",
+      "line": 71,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._open_history",
+          "line": 72
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_hub_panel.py",
+      "class": "SettingsHubPanel",
+      "method": "__init__",
+      "control": "button",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 71,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "non-callable expression: self.actions[action_key]",
+          "line": 74
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.name",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 80,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.wake",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 84,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.mode",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 87,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.privacy",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 92,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.voice",
+      "kind": "QCheckBox",
+      "label": "Start voice when Vishnu opens",
+      "line": 97,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.hints",
+      "kind": "QCheckBox",
+      "label": "Show contextual memory hints",
+      "line": 100,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.motion",
+      "kind": "QCheckBox",
+      "label": "Reduce motion",
+      "line": 103,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.contrast",
+      "kind": "QCheckBox",
+      "label": "High contrast",
+      "line": 106,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.accent",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 109,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.density",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 119,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.text_size",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 126,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "save",
+      "kind": "QPushButton",
+      "label": "Save settings",
+      "line": 135,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.save",
+          "line": 136
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "backup",
+      "kind": "QPushButton",
+      "label": "Create backup",
+      "line": 137,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.create_backup",
+          "line": 138
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "restore",
+      "kind": "QPushButton",
+      "label": "Restore backup…",
+      "line": 139,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.restore_backup",
+          "line": 140
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "recovery",
+      "kind": "QPushButton",
+      "label": "Export recovery package…",
+      "line": 141,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.export_recovery_package",
+          "line": 142
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.policy_type",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 153,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.policy_target",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 155,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.policy_ops",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 161,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.policy_expiry",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 163,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.policy_password",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 168,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "add",
+      "kind": "QPushButton",
+      "label": "Add permission",
+      "line": 173,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.add_policy",
+          "line": 174
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.policy_revoke_id",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 175,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "toggle",
+      "kind": "QPushButton",
+      "label": "Enable / Disable",
+      "line": 177,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.toggle_policy",
+          "line": 178
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "revoke",
+      "kind": "QPushButton",
+      "label": "Revoke",
+      "line": 179,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.revoke_policy",
+          "line": 180
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "reset",
+      "kind": "QPushButton",
+      "label": "Reset safe defaults",
+      "line": 181,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.reset_policies",
+          "line": 182
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.policy_view",
+      "kind": "QPlainTextEdit",
+      "label": "",
+      "line": 189,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "prefresh",
+      "kind": "QPushButton",
+      "label": "Refresh permissions",
+      "line": 193,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh_policy_view",
+          "line": 194
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.recovery_tx",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 200,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "rrefresh",
+      "kind": "QPushButton",
+      "label": "Inspect recovery",
+      "line": 202,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh_recovery_view",
+          "line": 203
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "rexport",
+      "kind": "QPushButton",
+      "label": "Export recovery report",
+      "line": 204,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.export_recovery_report",
+          "line": 205
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.recovery_view",
+      "kind": "QPlainTextEdit",
+      "label": "",
+      "line": 210,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.model_provider",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 218,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.model_key",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 220,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.model_name",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 223,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "model_test",
+      "kind": "QPushButton",
+      "label": "Test",
+      "line": 233,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.test_model_provider",
+          "line": 234
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "model_connect",
+      "kind": "QPushButton",
+      "label": "Connect / replace",
+      "line": 235,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.connect_model_provider",
+          "line": 236
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "model_default",
+      "kind": "QPushButton",
+      "label": "Make default",
+      "line": 237,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.default_model_provider",
+          "line": 238
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "model_disconnect",
+      "kind": "QPushButton",
+      "label": "Disconnect",
+      "line": 239,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.disconnect_model_provider",
+          "line": 240
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.model_owner_password",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 246,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.model_view",
+      "kind": "QPlainTextEdit",
+      "label": "",
+      "line": 250,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "mrefresh",
+      "kind": "QPushButton",
+      "label": "Refresh model status",
+      "line": 255,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh_model_view",
+          "line": 256
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "mprobe",
+      "kind": "QPushButton",
+      "label": "Run bounded health check",
+      "line": 257,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.refresh_model_view",
+          "line": 258
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "self.diagnostics",
+      "kind": "QPlainTextEdit",
+      "label": "",
+      "line": 264,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/settings_panel.py",
+      "class": "SettingsPanel",
+      "method": "__init__",
+      "control": "refresh",
+      "kind": "QPushButton",
+      "label": "Refresh diagnostics",
+      "line": 268,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 269
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "self.cloud",
+      "kind": "QCheckBox",
+      "label": "Enable online / cloud storage",
+      "line": 70,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "self.cloud_mode",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 75,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "self.default_policy",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 82,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "combo",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 103,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "inline lambda → self._on_entity_policy_changed",
+          "line": 107
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "self.remote_access",
+      "kind": "QCheckBox",
+      "label": "Allow secure remote view/use from my trusted devices",
+      "line": 121,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "self.backup",
+      "kind": "QCheckBox",
+      "label": "Allow optional encrypted online backup",
+      "line": 124,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "self.owner_password",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 135,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "save",
+      "kind": "QPushButton",
+      "label": "Save data policy",
+      "line": 138,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.save_policy",
+          "line": 139
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "self.provider",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 150,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self._show_provider_detail",
+          "line": 151
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "self.provider_ref",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 152,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "enable",
+      "kind": "QPushButton",
+      "label": "Enable provider",
+      "line": 159,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.set_provider",
+          "line": 160
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "disable",
+      "kind": "QPushButton",
+      "label": "Disable provider",
+      "line": 161,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.set_provider",
+          "line": 162
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "self.verify_provider_button",
+      "kind": "QPushButton",
+      "label": "Test provider connection",
+      "line": 163,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.verify_provider",
+          "line": 164
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "self.remove_provider_button",
+      "kind": "QPushButton",
+      "label": "Remove from Data Plane",
+      "line": 165,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.remove_provider",
+          "line": 166
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "refresh",
+      "kind": "QPushButton",
+      "label": "Refresh",
+      "line": 167,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 168
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "self.provider_detail",
+      "kind": "QPlainTextEdit",
+      "label": "",
+      "line": 177,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/storage_settings_dialog.py",
+      "class": "StorageSettingsDialog",
+      "method": "__init__",
+      "control": "self.status",
+      "kind": "QPlainTextEdit",
+      "label": "",
+      "line": 184,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/system_info_panel.py",
+      "class": "SystemInfoPanel",
+      "method": "__init__",
+      "control": "refresh",
+      "kind": "QPushButton",
+      "label": "Refresh status",
+      "line": 37,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 38
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/system_info_panel.py",
+      "class": "SystemInfoPanel",
+      "method": "__init__",
+      "control": "settings",
+      "kind": "QPushButton",
+      "label": "Open Settings",
+      "line": 40,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.open_settings",
+          "line": 41
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/system_info_panel.py",
+      "class": "SystemInfoPanel",
+      "method": "__init__",
+      "control": "security",
+      "kind": "QPushButton",
+      "label": "Open Owner Control Center",
+      "line": 43,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.open_control",
+          "line": 44
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/today_panel.py",
+      "class": "TodayPanel",
+      "method": "__init__",
+      "control": "self.refresh_button",
+      "kind": "QPushButton",
+      "label": "Refresh Today",
+      "line": 68,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 70
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/today_panel.py",
+      "class": "TodayPanel",
+      "method": "__init__",
+      "control": "self.items",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 73,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/today_panel.py",
+      "class": "TodayPanel",
+      "method": "refresh",
+      "control": "complete",
+      "kind": "QPushButton",
+      "label": "Complete",
+      "line": 136,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._complete",
+          "line": 138
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/today_panel.py",
+      "class": "TodayPanel",
+      "method": "refresh",
+      "control": "snooze",
+      "kind": "QPushButton",
+      "label": "Snooze 1 hour",
+      "line": 142,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._snooze",
+          "line": 144
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/today_panel.py",
+      "class": "TodayPanel",
+      "method": "refresh",
+      "control": "reschedule",
+      "kind": "QPushButton",
+      "label": "Reschedule",
+      "line": 145,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._reschedule",
+          "line": 147
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/today_panel.py",
+      "class": "TodayPanel",
+      "method": "refresh",
+      "control": "cancel",
+      "kind": "QPushButton",
+      "label": "Cancel",
+      "line": 148,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._confirm_cancel",
+          "line": 150
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/today_panel.py",
+      "class": "TodayPanel",
+      "method": "refresh",
+      "control": "dismiss",
+      "kind": "QPushButton",
+      "label": "Dismiss",
+      "line": 154,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._confirm_dismiss",
+          "line": 156
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/today_panel.py",
+      "class": "TodayPanel",
+      "method": "refresh",
+      "control": "details",
+      "kind": "QPushButton",
+      "label": "Details",
+      "line": 171,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._details",
+          "line": 173
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/today_panel.py",
+      "class": "TodayPanel",
+      "method": "_details",
+      "control": "open_button",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 350,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self._open_related_memory",
+          "line": 353
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "__init__",
+      "control": "self.tabs",
+      "kind": "QTabWidget",
+      "label": "",
+      "line": 113,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "__init__",
+      "control": "refresh",
+      "kind": "QPushButton",
+      "label": "Refresh Voice Lab",
+      "line": 133,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 134
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_experiments_page",
+      "control": "self.exp_provider",
+      "kind": "QLineEdit",
+      "label": "local",
+      "line": 144,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_experiments_page",
+      "control": "self.exp_model",
+      "kind": "QLineEdit",
+      "label": "qualification-model",
+      "line": 145,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_experiments_page",
+      "control": "self.exp_device",
+      "kind": "QLineEdit",
+      "label": "desktop",
+      "line": 146,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_experiments_page",
+      "control": "self.exp_language",
+      "kind": "QLineEdit",
+      "label": "en",
+      "line": 147,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_experiments_page",
+      "control": "self.exp_fixtures",
+      "kind": "QLineEdit",
+      "label": "clean-short",
+      "line": 148,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_experiments_page",
+      "control": "self.run_button",
+      "kind": "QPushButton",
+      "label": "Run isolated experiment",
+      "line": 156,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.run_experiment",
+          "line": 157
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_experiments_page",
+      "control": "self.cancel_button",
+      "kind": "QPushButton",
+      "label": "Cancel experiment",
+      "line": 158,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.cancel_experiment",
+          "line": 159
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_benchmarks_page",
+      "control": "self.compare_evidence_ids",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 174,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_benchmarks_page",
+      "control": "self.compare_metrics",
+      "kind": "QLineEdit",
+      "label": "wer,first_audio_latency_ms,real_time_factor",
+      "line": 176,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_benchmarks_page",
+      "control": "self.compare_lower",
+      "kind": "QLineEdit",
+      "label": "wer,first_audio_latency_ms,real_time_factor",
+      "line": 177,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_benchmarks_page",
+      "control": "compare",
+      "kind": "QPushButton",
+      "label": "Compare exact fixtures",
+      "line": 182,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.compare_evidence",
+          "line": 183
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_benchmarks_page",
+      "control": "self.baseline_evidence_id",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 186,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_benchmarks_page",
+      "control": "accept",
+      "kind": "QPushButton",
+      "label": "Accept immutable baseline",
+      "line": 188,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.accept_baseline",
+          "line": 189
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_release_page",
+      "control": "self.release_capabilities",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 201,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_release_page",
+      "control": "self.release_evidence",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 203,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_release_page",
+      "control": "prepare",
+      "kind": "QPushButton",
+      "label": "Prepare immutable candidate",
+      "line": 209,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.prepare_release",
+          "line": 210
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_lab.py",
+      "class": "VoiceLabDialog",
+      "method": "_release_page",
+      "control": "approve",
+      "kind": "QPushButton",
+      "label": "Owner approve candidate",
+      "line": 211,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.approve_release",
+          "line": 212
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_lab_telephony.py",
+      "class": "TelephonyLabPage",
+      "method": "__init__",
+      "control": "self.provider",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 85,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab_telephony.py",
+      "class": "TelephonyLabPage",
+      "method": "__init__",
+      "control": "self.destination",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 87,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab_telephony.py",
+      "class": "TelephonyLabPage",
+      "method": "__init__",
+      "control": "self.purpose",
+      "kind": "QLineEdit",
+      "label": "Voice Lab telephony qualification",
+      "line": 89,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab_telephony.py",
+      "class": "TelephonyLabPage",
+      "method": "__init__",
+      "control": "self.recording_consent",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 90,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_lab_telephony.py",
+      "class": "TelephonyLabPage",
+      "method": "__init__",
+      "control": "self.call_button",
+      "kind": "QPushButton",
+      "label": "Owner approve & place governed call",
+      "line": 99,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.place_call",
+          "line": 100
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_lab_telephony.py",
+      "class": "TelephonyLabPage",
+      "method": "__init__",
+      "control": "self.cancel_button",
+      "kind": "QPushButton",
+      "label": "Cancel call setup",
+      "line": 101,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.cancel_call",
+          "line": 102
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_lab_telephony.py",
+      "class": "TelephonyLabPage",
+      "method": "__init__",
+      "control": "self.hangup_button",
+      "kind": "QPushButton",
+      "label": "Hang up current call",
+      "line": 104,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.hangup_call",
+          "line": 105
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "__init__",
+      "control": "self.tabs",
+      "kind": "QTabWidget",
+      "label": "",
+      "line": 62,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_preferences_tab",
+      "control": "self.default_persona",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 75,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_preferences_tab",
+      "control": "self.default_language",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 76,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_preferences_tab",
+      "control": "self.default_style",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 78,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_preferences_tab",
+      "control": "save",
+      "kind": "QPushButton",
+      "label": "Save voice preferences",
+      "line": 92,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.save_preferences",
+          "line": 93
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_preferences_tab",
+      "control": "self.test_text",
+      "kind": "QLineEdit",
+      "label": "Hello. I am Vishnu, and this is my current voice persona.",
+      "line": 96,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_preferences_tab",
+      "control": "test",
+      "kind": "QPushButton",
+      "label": "Generate & play",
+      "line": 98,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.test_voice",
+          "line": 99
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_personas_tab",
+      "control": "create",
+      "kind": "QPushButton",
+      "label": "Create custom persona",
+      "line": 119,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.create_persona",
+          "line": 120
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_personas_tab",
+      "control": "delete",
+      "kind": "QPushButton",
+      "label": "Delete custom persona",
+      "line": 121,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.delete_persona",
+          "line": 122
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_profiles_tab",
+      "control": "enroll",
+      "kind": "QPushButton",
+      "label": "Enroll authorized WAV…",
+      "line": 141,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.enroll_profile",
+          "line": 142
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_profiles_tab",
+      "control": "revoke",
+      "kind": "QPushButton",
+      "label": "Revoke profile",
+      "line": 143,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.revoke_profile",
+          "line": 144
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_profiles_tab",
+      "control": "delete",
+      "kind": "QPushButton",
+      "label": "Delete profile",
+      "line": 145,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.delete_profile",
+          "line": 146
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_pronunciation_tab",
+      "control": "self.pronunciation_term",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 163,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_pronunciation_tab",
+      "control": "self.pronunciation_value",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 164,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_pronunciation_tab",
+      "control": "save",
+      "kind": "QPushButton",
+      "label": "Save pronunciation",
+      "line": 169,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.save_pronunciation",
+          "line": 170
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_pronunciation_tab",
+      "control": "remove",
+      "kind": "QPushButton",
+      "label": "Remove pronunciation",
+      "line": 171,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.remove_pronunciation",
+          "line": 172
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_status_tab",
+      "control": "refresh",
+      "kind": "QPushButton",
+      "label": "Refresh",
+      "line": 186,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh_all",
+          "line": 187
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/voice_studio.py",
+      "class": "VoiceStudioDialog",
+      "method": "_number",
+      "control": "widget",
+      "kind": "QDoubleSpinBox",
+      "label": "",
+      "line": 193,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/work_detail_panel.py",
+      "class": "WorkDetailDialog",
+      "method": "__init__",
+      "control": "tabs",
+      "kind": "QTabWidget",
+      "label": "",
+      "line": 68,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/work_detail_panel.py",
+      "class": "WorkDetailDialog",
+      "method": "__init__",
+      "control": "close",
+      "kind": "QPushButton",
+      "label": "Close",
+      "line": 84,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.accept",
+          "line": 85
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/work_detail_panel.py",
+      "class": "WorkDetailPage",
+      "method": "__init__",
+      "control": "self.back",
+      "kind": "QPushButton",
+      "label": "‹ Back",
+      "line": 102,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._go_back",
+          "line": 104
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/work_detail_panel.py",
+      "class": "WorkDetailPage",
+      "method": "__init__",
+      "control": "self.tabs",
+      "kind": "QTabWidget",
+      "label": "",
+      "line": 123,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/work_panel.py",
+      "class": "WorkPanel",
+      "method": "__init__",
+      "control": "self.filter",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 63,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self.render_rows",
+          "line": 69
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/work_panel.py",
+      "class": "WorkPanel",
+      "method": "__init__",
+      "control": "self.refresh_button",
+      "kind": "QPushButton",
+      "label": "Refresh work",
+      "line": 72,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 74
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/work_panel.py",
+      "class": "WorkPanel",
+      "method": "__init__",
+      "control": "self.table",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 78,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/work_panel.py",
+      "class": "WorkPanel",
+      "method": "render_rows",
+      "control": "button",
+      "kind": "QPushButton",
+      "label": "Details",
+      "line": 179,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.open_detail",
+          "line": 183
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "TeamProvisionDialog",
+      "method": "__init__",
+      "control": "count",
+      "kind": "QSpinBox",
+      "label": "",
+      "line": 30,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "CandidateVersionDialog",
+      "method": "__init__",
+      "control": "self.parent_select",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 62,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "CandidateVersionDialog",
+      "method": "__init__",
+      "control": "self.version_edit",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 66,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "CandidateVersionDialog",
+      "method": "__init__",
+      "control": "self.instructions_edit",
+      "kind": "QPlainTextEdit",
+      "label": "",
+      "line": 69,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforceDetailDialog",
+      "method": "__init__",
+      "control": "self.version_select",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 108,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self._update_version_actions",
+          "line": 109
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforceDetailDialog",
+      "method": "__init__",
+      "control": "self.new_version_button",
+      "kind": "QPushButton",
+      "label": "Create candidate version",
+      "line": 112,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.create_candidate_version",
+          "line": 113
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforceDetailDialog",
+      "method": "__init__",
+      "control": "self.qualify_button",
+      "kind": "QPushButton",
+      "label": "Run governance checks",
+      "line": 116,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.qualify_selected",
+          "line": 117
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforceDetailDialog",
+      "method": "__init__",
+      "control": "self.state_button",
+      "kind": "QPushButton",
+      "label": "Mark experimental",
+      "line": 119,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.toggle_candidate_state",
+          "line": 120
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforceDetailDialog",
+      "method": "__init__",
+      "control": "self.stable_button",
+      "kind": "QPushButton",
+      "label": "Mark stable",
+      "line": 122,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.promote_selected",
+          "line": 123
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforceDetailDialog",
+      "method": "__init__",
+      "control": "self.preferred_button",
+      "kind": "QPushButton",
+      "label": "Make preferred",
+      "line": 125,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.promote_selected",
+          "line": 126
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforceDetailDialog",
+      "method": "__init__",
+      "control": "close",
+      "kind": "QPushButton",
+      "label": "Close",
+      "line": 134,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.accept",
+          "line": 135
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforcePanel",
+      "method": "__init__",
+      "control": "self.project_select",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 298,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self.refresh_team",
+          "line": 299
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforcePanel",
+      "method": "__init__",
+      "control": "self.add_team_button",
+      "kind": "QPushButton",
+      "label": "Add specialists",
+      "line": 301,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.add_specialists",
+          "line": 302
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforcePanel",
+      "method": "__init__",
+      "control": "self.assign_button",
+      "kind": "QPushButton",
+      "label": "Assign to WorkOrder",
+      "line": 305,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.assign_to_work_order",
+          "line": 306
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforcePanel",
+      "method": "__init__",
+      "control": "self.pause_resume_button",
+      "kind": "QPushButton",
+      "label": "Pause worker",
+      "line": 309,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.toggle_pause_resume",
+          "line": 310
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforcePanel",
+      "method": "__init__",
+      "control": "self.stop_worker_button",
+      "kind": "QPushButton",
+      "label": "Stop worker",
+      "line": 313,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.stop_worker",
+          "line": 314
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforcePanel",
+      "method": "__init__",
+      "control": "refresh",
+      "kind": "QPushButton",
+      "label": "Refresh workforce",
+      "line": 317,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 318
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforcePanel",
+      "method": "__init__",
+      "control": "self.team",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 321,
+      "connections": [
+        {
+          "signal": "itemSelectionChanged",
+          "callback": "self._update_assignment_enabled",
+          "line": 325
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforcePanel",
+      "method": "__init__",
+      "control": "self.catalog",
+      "kind": "QTableWidget",
+      "label": "",
+      "line": 328,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/workforce_panel.py",
+      "class": "WorkforcePanel",
+      "method": "refresh",
+      "control": "button",
+      "kind": "QPushButton",
+      "label": "View details",
+      "line": 361,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.open_detail",
+          "line": 362
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspace_studio.py",
+      "class": "WorkspaceStudioDialog",
+      "method": "_build",
+      "control": "self.view_selector",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 81,
+      "connections": [
+        {
+          "signal": "currentTextChanged",
+          "callback": "self._load_selected_view",
+          "line": 82
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspace_studio.py",
+      "class": "WorkspaceStudioDialog",
+      "method": "_build",
+      "control": "self.new_button",
+      "kind": "QPushButton",
+      "label": "New view",
+      "line": 85,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.new_view",
+          "line": 86
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspace_studio.py",
+      "class": "WorkspaceStudioDialog",
+      "method": "_build",
+      "control": "self.delete_button",
+      "kind": "QPushButton",
+      "label": "Delete view",
+      "line": 88,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.delete_view",
+          "line": 89
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspace_studio.py",
+      "class": "WorkspaceStudioDialog",
+      "method": "_build",
+      "control": "self.panel_type",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 94,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/workspace_studio.py",
+      "class": "WorkspaceStudioDialog",
+      "method": "_build",
+      "control": "self.add_button",
+      "kind": "QPushButton",
+      "label": "Add panel",
+      "line": 99,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.add_panel",
+          "line": 100
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspace_studio.py",
+      "class": "WorkspaceStudioDialog",
+      "method": "_build",
+      "control": "self.mode_selector",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 102,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self._mode_changed",
+          "line": 105
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspace_studio.py",
+      "class": "WorkspaceStudioDialog",
+      "method": "_build",
+      "control": "self.split_ratio_selector",
+      "kind": "QSpinBox",
+      "label": "",
+      "line": 110,
+      "connections": [
+        {
+          "signal": "valueChanged",
+          "callback": "self._split_ratio_changed",
+          "line": 113
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspace_studio.py",
+      "class": "WorkspaceStudioDialog",
+      "method": "_build",
+      "control": "self.save_button",
+      "kind": "QPushButton",
+      "label": "Save view",
+      "line": 115,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.save_view",
+          "line": 116
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspace_studio.py",
+      "class": "WorkspaceStudioDialog",
+      "method": "_build",
+      "control": "close",
+      "kind": "QPushButton",
+      "label": "Close",
+      "line": 131,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.accept",
+          "line": 132
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspace_studio.py",
+      "class": "WorkspaceStudioDialog",
+      "method": "_render",
+      "control": "open_button",
+      "kind": "QPushButton",
+      "label": "",
+      "line": 464,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.open_conversation",
+          "line": 467
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspace_studio.py",
+      "class": "WorkspaceStudioDialog",
+      "method": "_render",
+      "control": "remove",
+      "kind": "QPushButton",
+      "label": "Remove panel",
+      "line": 471,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "inline lambda → self.remove_panel",
+          "line": 472
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspaceEditor",
+      "method": "__init__",
+      "control": "self.name",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 36,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspaceEditor",
+      "method": "__init__",
+      "control": "self.description",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 39,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspaceEditor",
+      "method": "__init__",
+      "control": "self.kind",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 42,
+      "connections": [],
+      "wiring": "no_connection_found_in_method"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspacesPanel",
+      "method": "_build_ui",
+      "control": "self.create_button",
+      "kind": "QPushButton",
+      "label": "＋  New Workspace",
+      "line": 103,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.create_workspace",
+          "line": 105
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspacesPanel",
+      "method": "_build_ui",
+      "control": "self.search",
+      "kind": "QLineEdit",
+      "label": "",
+      "line": 110,
+      "connections": [
+        {
+          "signal": "textChanged",
+          "callback": "self.refresh",
+          "line": 112
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspacesPanel",
+      "method": "_build_ui",
+      "control": "self.status",
+      "kind": "QComboBox",
+      "label": "",
+      "line": 114,
+      "connections": [
+        {
+          "signal": "currentIndexChanged",
+          "callback": "self._status_changed",
+          "line": 118
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspacesPanel",
+      "method": "_build_ui",
+      "control": "self.refresh_button",
+      "kind": "QPushButton",
+      "label": "Refresh",
+      "line": 120,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.refresh",
+          "line": 121
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspacesPanel",
+      "method": "_build_ui",
+      "control": "self.edit_button",
+      "kind": "QPushButton",
+      "label": "Edit",
+      "line": 140,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.edit_workspace",
+          "line": 141
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspacesPanel",
+      "method": "_build_ui",
+      "control": "self.pin_button",
+      "kind": "QPushButton",
+      "label": "Pin",
+      "line": 142,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.toggle_pin",
+          "line": 143
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspacesPanel",
+      "method": "_build_ui",
+      "control": "self.archive_button",
+      "kind": "QPushButton",
+      "label": "Archive",
+      "line": 144,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.toggle_archive",
+          "line": 145
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspacesPanel",
+      "method": "_build_ui",
+      "control": "self.projects_button",
+      "kind": "QPushButton",
+      "label": "Open Projects",
+      "line": 146,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self._open_projects",
+          "line": 147
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspacesPanel",
+      "method": "_build_ui",
+      "control": "self.open_linked_project_button",
+      "kind": "QPushButton",
+      "label": "Open Linked Project",
+      "line": 148,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.open_linked_project",
+          "line": 149
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspacesPanel",
+      "method": "_build_ui",
+      "control": "self.link_project_button",
+      "kind": "QPushButton",
+      "label": "Link Project",
+      "line": 150,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.link_project",
+          "line": 151
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspacesPanel",
+      "method": "_build_ui",
+      "control": "self.link_knowledge_button",
+      "kind": "QPushButton",
+      "label": "Link Knowledge",
+      "line": 152,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.link_knowledge",
+          "line": 153
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspacesPanel",
+      "method": "_build_ui",
+      "control": "self.unlink_resource_button",
+      "kind": "QPushButton",
+      "label": "Unlink Resource",
+      "line": 154,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.unlink_resource",
+          "line": 155
+        }
+      ],
+      "wiring": "connected"
+    },
+    {
+      "file": "ui/workspaces_panel.py",
+      "class": "WorkspacesPanel",
+      "method": "_build_ui",
+      "control": "self.studio_button",
+      "kind": "QPushButton",
+      "label": "Open Studio",
+      "line": 156,
+      "connections": [
+        {
+          "signal": "clicked",
+          "callback": "self.open_studio",
+          "line": 157
+        }
+      ],
+      "wiring": "connected"
+    }
+  ]
+}

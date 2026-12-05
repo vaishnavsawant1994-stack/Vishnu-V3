@@ -41,7 +41,7 @@ All implementation is contained in `intelligence_lab/`. Stable `app.main` does n
 
 ### 3. Execution isolation
 
-The Lab is disabled by default:
+The Lab is disabled by default in the application runtime. The local web/Windows development launchers may explicitly attach it when `-DirectHome` is requested; that development path fixes its level at `SIMULATE` and places Lab state in the separate local development data directory. The launcher supports `-DisableIntelligenceLab` for a Direct Home run that should omit the Lab.
 
 ```text
 VISHNU_INTELLIGENCE_LAB_ENABLED=false
@@ -180,6 +180,18 @@ Defaults:
 
 The standalone backend provides status, reasoning, deliberation, affect estimation, proposal, research-cycle, evaluation and Lab-memory inspection surfaces. It intentionally provides **no execution endpoint**. Real actions require an explicitly attached in-process bridge to Vishnu Core.
 
+## Local governed Skills Lab runs
+
+`-DirectHome` alone keeps Skills Lab at SIMULATE, where package runs never execute tools. To opt into real Core-governed runs on the loopback-only local development runtime:
+
+```powershell
+.\scripts\start_web_dev.ps1 -DirectHome -EnableGovernedSkills
+# or
+.\scripts\start_windows_dev.ps1 -DirectHome -EnableGovernedSkills
+```
+
+This raises only the isolated Lab to `GOVERNED_EXECUTION` (level 5). Vishnu Core still checks action registration, fresh owner verification, the explicit run confirmation, policy and any approval requirement. Keep this switch off unless you intend to run qualified skills against the local development data.
+
 ## Configuration
 
 ```text
@@ -196,4 +208,4 @@ VISHNU_INTELLIGENCE_LAB_ALLOW_REMOTE=false
 
 ## Stable-runtime guarantee
 
-The initial Lab workstream deliberately does not edit `app/main.py`, ToolRegistry, AgentExecutor, DeviceGateway, SecretVault, stable memory, owner-access storage, security policy, or Core runtime composition. With the feature flag absent (the default), normal Vishnu starts and behaves exactly as before.
+With the Lab flag absent (the default), normal Vishnu starts and behaves exactly as before. Main Vishnu's web runtime attaches the Lab only when Direct Home has passed its loopback, hosted-runtime and proxy checks; the Lab uses its separate database and never registers Lab compute tools in Core's ToolRegistry. Both local development launchers keep the Lab at `SIMULATE` by default. To request real runs during local development, use `-DirectHome -EnableGovernedSkills` with `scripts/start_web_dev.ps1` or `scripts/start_windows_dev.ps1`. The launcher rejects this switch without Direct Home or when the Lab is explicitly disabled. This sets Lab level `GOVERNED_EXECUTION` (level 5); it does not grant actions by itself. Every run still needs current owner reauthentication, explicit confirmation, a currently registered tool and the stable AgentExecutor. Core policy may require a separate approval and can reject the action. Hosted, proxied and non-Direct-Home runs do not attach the Lab. The standalone backend still has no execution endpoint.

@@ -6,7 +6,10 @@ from fastapi.testclient import TestClient
 from security.pwa_sessions import PwaSessionStore
 from security.request_context import current_trusted_request
 from devices.registry import DeviceRegistry
-from server.local_direct_home import direct_home_allowed
+from server.local_direct_home import (
+    direct_home_allowed, direct_home_configuration_allowed, local_bootstrap_allowed,
+    revoke_stale_direct_home_devices,
+)
 from server.pwa_session_middleware import PwaSessionMiddleware
 from server.web_path_compat import CanonicalWebPathMiddleware
 
@@ -273,7 +276,19 @@ def test_direct_home_is_locked_out_when_opt_in_or_loopback_bind_is_missing(tmp_p
     assert secure_flag_missing.get('/iphone/api/protected').status_code == 401
 
 
-def test_direct_home_gate_requires_loopback_peer_and_rejects_forwarded_headers():
+def test_direct_home_forwarded_proxy_requests_never_receive_a_synthetic_session(tmp_path):
+    client, *_ = _direct_home_client(tmp_path)
+
+    for name in ('forwarded', 'via', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto',
+                 'x-real-ip', 'cf-connecting-ip', 'true-client-ip'):
+        response = client.get('/iphone/', headers={name: '127.0.0.1'})
+        assert response.status_code == 200
+        assert client.cookies.get('pa_session') is None, f'{name} must not enable Direct Home'
+        protected = client.get('/iphone/api/protected', headers={name: '127.0.0.1'})
+        assert protected.status_code == 401, f'{name} must not bypass the protected-route session gate'
+
+
+def test_direct_home_gate_requires_loopback_peer_and_rejects_proxy_headers():
     from starlette.requests import Request
 
     def request(client, headers=()):
@@ -288,5 +303,66 @@ def test_direct_home_gate_requires_loopback_peer_and_rejects_forwarded_headers()
     kwargs = {'enabled': True, 'bind_host': '127.0.0.1', 'allow_insecure': True}
     assert direct_home_allowed(request('127.0.0.1'), **kwargs)
     assert not direct_home_allowed(request('192.0.2.5'), **kwargs)
-    assert not direct_home_allowed(request('127.0.0.1', [('x-forwarded-for', '127.0.0.1')]), **kwargs)
+    for header in ('x-forwarded-for', 'x-forwarded-prefix', 'via', 'x-real-ip',
+                   'cf-connecting-ip', 'true-client-ip', 'x-original-url'):
+        assert not direct_home_allowed(request('127.0.0.1', [(header, '127.0.0.1')]), **kwargs), header
     assert not direct_home_allowed(request('127.0.0.1'), **{**kwargs, 'enabled': False})
+
+
+def test_direct_home_configuration_is_locked_out_on_hosted_runtime():
+    base = {'enabled': True, 'bind_host': '127.0.0.1', 'allow_insecure': True}
+    assert direct_home_configuration_allowed(**base, hosted_runtime=False)
+    assert not direct_home_configuration_allowed(**base, hosted_runtime=True)
+    assert not direct_home_configuration_allowed(**base, hosted_runtime=False, cloud_runtime_enabled=True)
+    assert not direct_home_configuration_allowed(**{**base, 'bind_host': '0.0.0.0'}, hosted_runtime=False)
+    assert not direct_home_configuration_allowed(**{**base, 'enabled': False}, hosted_runtime=False)
+    assert not direct_home_configuration_allowed(**{**base, 'allow_insecure': False}, hosted_runtime=False)
+
+
+def test_startup_revokes_only_previous_direct_home_device_and_keeps_owner_data(tmp_path):
+    sessions = PwaSessionStore(tmp_path / 'pwa-sessions.sqlite3', ttl_seconds=600)
+    devices = DeviceRegistry(tmp_path / 'devices.sqlite3')
+    direct_device, _ = devices.enroll('Local Direct Home (development only)', 'local-direct-home-dev')
+    owner_device, _ = devices.enroll('Owner laptop', 'windows')
+    _, direct_session = sessions.issue(direct_device['id'], reauthenticated=True)
+    _, owner_session = sessions.issue(owner_device['id'], reauthenticated=True)
+
+    revoked = revoke_stale_direct_home_devices(devices, sessions)
+
+    assert revoked == (direct_device['id'],)
+    assert not devices.is_active(direct_device['id'])
+    assert sessions.get(direct_session.id) is None
+    assert devices.is_active(owner_device['id'])
+    assert sessions.get(owner_session.id) is not None
+    records = {row['id']: row for row in devices.list()}
+    assert set(records) == {direct_device['id'], owner_device['id']}, 'revocation must retain device records'
+    assert (tmp_path / 'devices.sqlite3').is_file()
+    assert (tmp_path / 'pwa-sessions.sqlite3').is_file()
+
+
+def test_secretless_bootstrap_is_locked_out_on_hosted_cloud_and_forwarded_requests():
+    from starlette.requests import Request
+
+    def request(client='127.0.0.1', headers=()):
+        scope = {
+            'type': 'http', 'method': 'GET', 'path': '/iphone/api/access/options',
+            'headers': [(key.lower().encode(), value.encode()) for key, value in headers],
+            'client': (client, 50000), 'server': ('127.0.0.1', 8771),
+            'scheme': 'http', 'query_string': b'',
+        }
+        return Request(scope)
+
+    base = {
+        'allow_insecure': True,
+        'bind_host': '127.0.0.1',
+        'hosted_runtime': False,
+        'cloud_runtime_enabled': False,
+    }
+    assert local_bootstrap_allowed(request(), **base)
+    assert not local_bootstrap_allowed(request(), **{**base, 'hosted_runtime': True})
+    assert not local_bootstrap_allowed(request(), **{**base, 'cloud_runtime_enabled': True})
+    assert not local_bootstrap_allowed(request(), **{**base, 'bind_host': '0.0.0.0'})
+    assert not local_bootstrap_allowed(request('192.0.2.10'), **base)
+    for header in ('forwarded', 'via', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto',
+                   'x-real-ip', 'cf-connecting-ip', 'true-client-ip'):
+        assert not local_bootstrap_allowed(request(headers=[(header, '127.0.0.1')]), **base), header

@@ -1,5 +1,6 @@
 .global-work-page{max-width:1180px;margin:0 auto;padding:clamp(20px,4vw,42px)}
 .global-work-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:24px}
+.global-work-header-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 .global-work-header h1{margin:0;font-size:clamp(24px,3vw,34px)}
 .global-work-header p,.global-work-order p,.global-work-authority{color:var(--text-muted,#9aabba);line-height:1.55}
 .global-work-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:16px}

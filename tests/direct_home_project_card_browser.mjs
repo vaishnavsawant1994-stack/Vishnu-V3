@@ -67,6 +67,14 @@ try{
   await page.locator('#modulePanel .project-workspace-sidebar').waitFor();
   assert.equal(await page.locator('#modulePanel .project-sidebar-identity strong').innerText(),projectName,
     'selecting the Home card should open the canonical Project workspace');
+  await page.locator('#modulePanel .project-workspace-sidebar [data-project-tab="plan"]').click();
+  const autonomy=page.locator('#modulePanel [data-project-autonomy-controls]');
+  await autonomy.waitFor({timeout:10000});
+  await page.waitForFunction(()=>{const card=document.querySelector('#modulePanel [data-project-autonomy-controls]');return ['true','error'].includes(card?.dataset.autonomyLoaded||'')},{timeout:15000});
+  assert.match(await autonomy.innerText(),/Project autonomy · Assisted/i,
+    'the real Project Plan should render the default owner-controlled autonomy policy');
+  assert.deepEqual(await page.evaluate(()=>{const context=window.vishnuProjectContext?.();return {id:context?.id,section:context?.section}}),{id:project.id,section:'plan'},
+    'Project Autonomy should receive active identity and section through the supported context bridge');
   assert.deepEqual(errors,[],'Home Project card recovery and navigation should not produce browser errors');
-  console.log('Direct Home project card passed: canonical Project creation, list failure with Retry, live card summary, and workspace navigation.');
+  console.log('Direct Home project card passed: canonical Project creation, list failure with Retry, live card summary, workspace navigation, and rendered Project Autonomy policy.');
 }finally{await browser.close();}

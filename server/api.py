@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from cloud_runtime import CloudSessionStore, OwnerAuthenticator, SecureCloudRelay
+from server.api_cache_control import ApiNoStoreMiddleware
 from core.security import PairingManager
 
 
@@ -116,6 +117,7 @@ def create_app(
     runtime=None,
 ):
     app = FastAPI(title='Vishnu Control', docs_url=None, redoc_url=None)
+    app.add_middleware(ApiNoStoreMiddleware)
     pairing = PairingManager(settings.pairing_ttl_seconds)
     cloud = None
 

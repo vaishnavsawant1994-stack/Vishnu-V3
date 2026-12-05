@@ -1,14 +1,21 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from file_intelligence import (
     ContentKind,
+    FasterWhisperProvider,
     FileIntelligenceEngine,
+    LocalMediaDecoder,
+    MediaUnavailable,
     OcrUnavailable,
+    OllamaVisionOcrProvider,
     Stage18ProductionMultimodalRuntime,
     TesseractOcrProvider,
     VishnuDocument,
+    WhisperCppProvider,
+    discover_local_speech_provider,
 )
 from file_intelligence.models import ExtractionMethod, SourceReference, VishnuBlock
 from file_intelligence.readers import ContentReadError, sanitize_image
@@ -19,10 +26,13 @@ class UniversalKnowledgeStore(LegacyKnowledgeStore):
     """KnowledgeStore compatibility layer backed by Stage 18 File Intelligence."""
 
     MAX_FILE_BYTES = FileIntelligenceEngine.MAX_FILE_BYTES
+    AUDIO_EXTENSIONS = {".wav", ".flac", ".mp3", ".m4a", ".aac", ".ogg", ".opus"}
+    VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi"}
 
     def __init__(self, path, object_dir, *, ocr_provider=None, allow_external_private_ocr: bool = False):
         if ocr_provider is None:
-            ocr_provider = TesseractOcrProvider()
+            local_vision_model = os.environ.get("VISHNU_OLLAMA_OCR_MODEL", "").strip()
+            ocr_provider = OllamaVisionOcrProvider(local_vision_model) if local_vision_model else TesseractOcrProvider()
         super().__init__(
             path,
             object_dir,
@@ -39,13 +49,80 @@ class UniversalKnowledgeStore(LegacyKnowledgeStore):
         self.content_index = self.stage18_runtime.content_index
         self.semantic_graph = self.stage18_runtime.semantic_graph
 
+    @property
+    def ocr_available(self):
+        provider = self.ocr_provider
+        if provider is None:
+            return False
+        if isinstance(provider, TesseractOcrProvider):
+            try:
+                # The default provider object exists even when Tesseract or its
+                # language data is absent. Report image support only when the
+                # local executable can actually enumerate a usable language.
+                return bool(provider.available_languages())
+            except Exception:
+                return False
+        if isinstance(provider, OllamaVisionOcrProvider):
+            return provider.available()
+        return True
+
+    @property
+    def media_status(self):
+        speech_provider = None
+        try:
+            speech_provider = discover_local_speech_provider()
+        except MediaUnavailable:
+            speech_provider = None
+        try:
+            speech_available = bool(speech_provider and speech_provider.available())
+        except Exception:
+            speech_available = False
+        try:
+            decoder_available = LocalMediaDecoder.available()
+        except Exception:
+            decoder_available = False
+        audio_formats = sorted(self.AUDIO_EXTENSIONS) if speech_available and decoder_available else []
+        video_formats = (
+            sorted(self.VIDEO_EXTENSIONS)
+            if decoder_available and (speech_available or self.ocr_available)
+            else []
+        )
+        return {
+            "available": bool(audio_formats or video_formats),
+            "speech_available": speech_available,
+            "decoder_available": decoder_available,
+            "audio_formats": audio_formats,
+            "video_formats": video_formats,
+            "supported_formats": sorted(set(audio_formats) | set(video_formats)),
+            "max_file_bytes": self.MAX_FILE_BYTES,
+        }
+
     def _segments_for(self, filename: str, data: bytes, access_class: str):
+        suffix = Path(filename).suffix.lower()
+        media_kind = suffix in self.AUDIO_EXTENSIONS | self.VIDEO_EXTENSIONS
+        media_status = self.media_status if media_kind else None
+        accepted_media = set(media_status["supported_formats"]) if media_status else set()
+        if suffix not in self.ALLOWED_EXTENSIONS and suffix not in accepted_media:
+            raise KnowledgeError(f"Unsupported file type: {suffix or 'unknown'}")
+        speech_provider = None
+        if suffix in self.AUDIO_EXTENSIONS:
+            try:
+                speech_provider = discover_local_speech_provider()
+            except MediaUnavailable as exc:
+                raise KnowledgeError("Local speech transcription is not ready") from exc
+            try:
+                speech_ready = bool(speech_provider and speech_provider.available())
+            except Exception:
+                speech_ready = False
+            if not speech_ready:
+                raise KnowledgeError("Local speech transcription is not ready")
         provider = self.ocr_provider
         if provider is not None and access_class == "private" and bool(getattr(provider, "external", False)) and not self.allow_external_private_ocr:
             raise KnowledgeOcrUnavailable("OCR unavailable: private content cannot be sent to the configured external OCR provider")
         try:
             engine = FileIntelligenceEngine(
                 ocr_provider=provider,
+                speech_provider=speech_provider,
                 max_file_bytes=self.MAX_FILE_BYTES,
                 allow_external_ocr=(not bool(getattr(provider, "external", False))) or access_class != "private" or self.allow_external_private_ocr,
             )
@@ -204,6 +281,15 @@ class UniversalKnowledgeStore(LegacyKnowledgeStore):
                         "source_name": detail.get("source"),
                     }
                 )
+                position = int(hit.get("position") or 0)
+                chunks = detail.get("chunks") or []
+                chunk = chunks[position] if 0 <= position < len(chunks) else {}
+                location = dict(chunk.get("location") or {})
+                extraction_method = str(location.get("extraction_method") or "").strip()
+                if extraction_method:
+                    hit["citation"]["extraction_method"] = extraction_method
+                if hit.get("confidence") is not None:
+                    hit["citation"]["confidence"] = hit["confidence"]
                 results.append(hit)
         results.sort(key=lambda item: item["score"], reverse=True)
         return results[: max(1, min(int(limit), 100))]

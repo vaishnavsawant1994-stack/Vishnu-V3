@@ -34,16 +34,16 @@ from training import (
 from training.specialists import SpecialistAdapterRegistry
 
 
-def attach_e9_runtime(runtime: dict) -> dict:
-    """Attach E9 convergence and governed self-improvement services."""
+def attach_identity_runtime(runtime: dict) -> IdentityRuntime:
+    """Attach live Body/Self context to reasoning and guard Body mutations."""
 
-    events = runtime["events"]
     trusted_release_revision = str(os.environ.get("VISHNU_TRUSTED_RELEASE_REVISION") or "").strip() or None
     trusted_release_activate = str(os.environ.get("VISHNU_TRUSTED_RELEASE_ACTIVATE") or "").strip().lower() in {"1", "true", "yes", "activate"}
     identity = IdentityRuntime(
         store=runtime["identity_store"],
         running_git_revision=runtime.get("running_git_revision"),
-        events=events,
+        body_manifest_path=runtime.get("body_manifest_path"),
+        events=runtime.get("events"),
         trusted_release_revision=trusted_release_revision,
         allow_trusted_release_activation=trusted_release_activate,
     )
@@ -59,6 +59,16 @@ def attach_e9_runtime(runtime: dict) -> dict:
             authority.assert_active()
             identity.assert_body_compatible()
         code_body.attach_continuation_authority(body_mutation_guard)
+    return identity
+
+
+def attach_e9_runtime(runtime: dict) -> dict:
+    """Attach E9 convergence and governed self-improvement services."""
+
+    events = runtime["events"]
+    identity = attach_identity_runtime(runtime)
+    agent_executor = runtime.get("agent_executor")
+    code_body = runtime.get("code_body")
 
     preferences = runtime.get("preferences")
     intelligence_settings = IntelligenceSettingsService(preferences, events=events)

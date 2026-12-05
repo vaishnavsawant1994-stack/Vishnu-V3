@@ -65,6 +65,10 @@ class SessionBoundExecutor:
         call_kwargs['session_id'] = context.session_id
         call_kwargs['reauthenticated_at'] = context.reauthenticated_at
         call_kwargs.setdefault('surface', self._surface)
+        if self._continuity is not None:
+            call_kwargs['continuity_override'] = self._continuity
+            saving_enabled = getattr(self._continuity, 'saving_enabled', None)
+            call_kwargs['persist_conversation'] = bool(saving_enabled(context.device_id)) if callable(saving_enabled) else True
         logical_request_id = current_logical_request_id()
         if logical_request_id:
             explicit = call_kwargs.get('request_id')

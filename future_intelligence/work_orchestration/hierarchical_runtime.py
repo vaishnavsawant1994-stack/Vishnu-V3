@@ -17,6 +17,23 @@ from .planner import StrategicWorkPlanner
 from .reviewer import PlanReviewStore
 
 
+def _parse_json_response(text: str):
+    """Read the first JSON object from a model response with optional wrapping text."""
+    if not isinstance(text, str):
+        raise ValueError("invalid strategic model response")
+    decoder = json.JSONDecoder()
+    for offset, character in enumerate(text):
+        if character != "{":
+            continue
+        try:
+            value, _ = decoder.raw_decode(text[offset:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, dict):
+            return value
+    raise ValueError("invalid strategic model response")
+
+
 def install(cls) -> None:
     """Install strategic planning above P10 without creating execution authority."""
     if getattr(cls, "_hierarchical_work_planning_installed", False):
@@ -64,14 +81,14 @@ def install(cls) -> None:
         original_project_goal = bridge.project_goal
         original_project_plan = bridge.project_plan
 
-        def project_goal_preserving(p10_goal):
+        def project_goal_preserving(p10_goal, *, commit=True):
             with bridge.lock:
                 incoming = dict(p10_goal)
                 if not incoming.get("project_id"):
                     existing_goal = bridge.work.get_goal(str(incoming.get("id") or ""))
                     if existing_goal is not None and existing_goal.project_id:
                         incoming["project_id"] = existing_goal.project_id
-                return original_project_goal(incoming)
+                return original_project_goal(incoming, commit=commit)
 
         bridge.project_goal = project_goal_preserving
 
@@ -203,7 +220,7 @@ def install(cls) -> None:
         )
         text = self.models.hybrid_chat(prompt, request=request, context=safe_context, system=system)
         try:
-            parsed = json.loads(text)
+            parsed = _parse_json_response(text)
         except (TypeError, ValueError, json.JSONDecodeError) as exc:
             raise ValueError("invalid strategic model response") from exc
         return parsed
@@ -299,6 +316,7 @@ def install(cls) -> None:
             goal_spec,
             context,
             available_tools=tools,
+            worker_options=self._worker_registry.planner_options(capabilities, allowed_tools=tools),
             planning_guidance=combined_guidance or None,
         )
         selection_payload = selection.to_dict() if selection is not None else {

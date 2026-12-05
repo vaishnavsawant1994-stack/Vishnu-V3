@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import os
+import time
 
 from PyQt6.QtCore import QEasingCurve, QPropertyAnimation, QThread, QTimer, Qt, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
@@ -9,11 +10,13 @@ from PyQt6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QStackedWidget,
     QTextBrowser,
     QVBoxLayout,
@@ -22,12 +25,12 @@ from PyQt6.QtWidgets import (
 
 from agent.executor import ConfirmationRequired
 from core.config import settings
-from ui.control_panel import ControlPanel
+from ui.control_panel import ControlPanel, DeviceDetailDialog
 from ui.memory_panel import MemoryPanel
 from ui.pulse import PulseWidget
 from ui.settings_panel import SettingsPanel
 from ui.capability_manager import NativeCapabilityManager
-from ui.design_tokens import fit_window_to_screen, stylesheet as design_system_stylesheet
+from ui.design_tokens import fit_window_to_screen, stylesheet_for_preferences
 
 
 class Worker(QThread):
@@ -45,6 +48,22 @@ class Worker(QThread):
             self.failed.emit(exc)
 
 
+def _direct_home_notice(enabled):
+    if not enabled:
+        return None
+    notice = QLabel(
+        "LOCAL DEVELOPMENT SESSION — Sign-in is bypassed only for this local run. "
+        "Do not expose this runtime publicly."
+    )
+    notice.setObjectName("directHomeNotice")
+    notice.setWordWrap(True)
+    notice.setStyleSheet(
+        "QLabel#directHomeNotice { background: #382b12; color: #ffe2a1; "
+        "border: 1px solid #76581f; border-radius: 8px; padding: 8px 12px; }"
+    )
+    return notice
+
+
 class MainWindow(QMainWindow):
     """Vishnu Home V1.
 
@@ -56,11 +75,22 @@ class MainWindow(QMainWindow):
     NAV = (
         "Home",
         "Conversation",
+        "Conversations",
         "Memory",
         "Knowledge",
+        "Today",
+        "Live Work",
+        "Agent Workforce",
+        "Workspaces",
+        "Projects",
+        "Automations",
+        "Inbox",
         "Activities",
         "Dashboard",
         "Apps & Tools",
+        "Security",
+        "Updates & Release",
+        "About & Notices",
         "Settings",
     )
     STATE_COPY = {
@@ -324,7 +354,8 @@ class MainWindow(QMainWindow):
             }}
             """
         )
-        self.setStyleSheet(self.styleSheet() + design_system_stylesheet(high_contrast=high))
+        self._base_stylesheet = self.styleSheet()
+        self.apply_appearance_preferences()
 
         root = QWidget()
         self.setCentralWidget(root)
@@ -343,12 +374,23 @@ class MainWindow(QMainWindow):
         content_layout.setSpacing(12)
         content_layout.addLayout(self._build_top_nav())
 
+        # Make the explicitly opted-in loopback authentication bypass visible
+        # throughout the native app. The flag defaults off and is rejected by
+        # production configuration guards.
+        direct_home_notice = _direct_home_notice(settings.direct_home_dev)
+        if direct_home_notice is not None:
+            content_layout.addWidget(direct_home_notice)
+
         self.stack = QStackedWidget()
         self.pages = {}
         for name in self.NAV:
             page = self._build_page(name)
             self.pages[name] = page
             self.stack.addWidget(page)
+        # Entity-specific Work Detail lives in the shared stack, but only
+        # appears after an owner opens a canonical WorkOrder.
+        self.pages["Work Detail"] = self._build_page("Work Detail")
+        self.stack.addWidget(self.pages["Work Detail"])
         content_layout.addWidget(self.stack, 1)
         outer.addWidget(content, 1)
 
@@ -416,7 +458,12 @@ class MainWindow(QMainWindow):
         self.menu_buttons = {}
         icons = {
             "Home": "⌂", "Conversation": "◫", "Memory": "◎", "Knowledge": "▤",
-            "Activities": "⌁", "Dashboard": "◉", "Apps & Tools": "▦",
+            "Today": "▣", "Live Work": "⌁", "Conversations": "◷", "Inbox": "✉", "Activities": "⌁", "Dashboard": "◉", "Apps & Tools": "▦",
+            "Projects": "▧",
+            "Agent Workforce": "◎",
+            "Workspaces": "▣",
+            "Approvals": "✓",
+            "Security history": "⚿",
             "Our Products": "□", "Settings": "⚙",
         }
         for name in self.NAV:
@@ -445,6 +492,104 @@ class MainWindow(QMainWindow):
             return self._home_page()
         if name == "Conversation":
             return self._conversation_page()
+        if name == "Conversations":
+            from ui.conversation_history_panel import ConversationHistoryPanel
+            return ConversationHistoryPanel(
+                self.runtime, open_conversation=self._open_conversation_thread,
+                on_delete=self._on_conversation_deleted,
+            )
+        if name == "Today":
+            from ui.today_panel import TodayPanel
+            return TodayPanel(
+                self.runtime,
+                open_memory=lambda memory_id: self._open_activity_related('memory', memory_id),
+            )
+        if name == "Activities":
+            from ui.activities_panel import ActivitiesPanel
+            return ActivitiesPanel(self.runtime, open_related=getattr(self, '_open_activity_related', None))
+        if name == "Security history":
+            from ui.security_history_panel import SecurityHistoryPanel
+            return SecurityHistoryPanel(
+                self.runtime,
+                open_related=getattr(self, '_open_security_history_related', None),
+            )
+        if name == "Approvals":
+            from ui.approvals_panel import ApprovalsPanel
+            return ApprovalsPanel(
+                self.runtime,
+                self.executor,
+                decide=self._decide_inbox_approval,
+            )
+        if name == "Apps & Tools":
+            from ui.apps_tools_panel import AppsToolsPanel
+            return AppsToolsPanel(
+                self.runtime,
+                open_capabilities=self.open_capability_manager,
+                open_connector=self.open_connector_settings,
+            )
+        if name == "Settings":
+            from ui.settings_hub_panel import SettingsHubPanel
+            return SettingsHubPanel({
+                'preferences': self.open_settings,
+                'owner_controls': self.open_control,
+                'storage': self.open_storage_settings,
+                'language_region': self.open_locale_settings,
+                'notifications': self.open_notifications_settings,
+                'security': lambda _checked=False: self._show_page('Security'),
+                'apps_tools': lambda _checked=False: self._show_page('Apps & Tools'),
+                'automations': lambda _checked=False: self._show_page('Automations'),
+                'projects': lambda _checked=False: self._show_page('Projects'),
+                'workspaces': lambda _checked=False: self._show_page('Workspaces'),
+                'workforce': lambda _checked=False: self._show_page('Agent Workforce'),
+                'memory': lambda _checked=False: self._show_page('Memory'),
+                'knowledge': lambda _checked=False: self._show_page('Knowledge'),
+                'updates': lambda _checked=False: self._show_page('Updates & Release'),
+                'about': lambda _checked=False: self._show_page('About & Notices'),
+            })
+        if name == "Security":
+            from ui.security_overview_panel import SecurityOverviewPanel
+            return SecurityOverviewPanel(
+                self.runtime,
+                open_owner_controls=self.open_control,
+                open_recovery=self.open_settings,
+                open_history=lambda _checked=False: self._show_page('Security history'),
+            )
+        if name == "Live Work":
+            from ui.work_panel import WorkPanel
+            return WorkPanel(self.runtime, open_detail=self._open_attention_detail)
+        if name == "Work Detail":
+            from ui.work_detail_panel import WorkDetailPage
+            return WorkDetailPage(on_back=self._show_page)
+        if name == "Automations":
+            from ui.automation_panel import AutomationPanel
+            return AutomationPanel(self.runtime)
+        if name == "Agent Workforce":
+            from ui.workforce_panel import WorkforcePanel
+            return WorkforcePanel(self.runtime)
+        if name == "Projects":
+            from ui.projects_panel import ProjectsPanel
+            return ProjectsPanel(self.runtime, open_work_detail=getattr(self, '_open_attention_detail', None))
+        if name == "Workspaces":
+            from ui.workspaces_panel import WorkspacesPanel
+            return WorkspacesPanel(
+                self.runtime,
+                open_projects=lambda: self._show_page("Projects"),
+                open_project=getattr(self, "_open_workspace_project", None),
+                open_agents=getattr(self, "_open_workspace_agents", None),
+                open_conversation=getattr(self, "_open_conversation_thread", None),
+                open_product=getattr(self, "_open_workspace_product", None),
+            )
+        if name == "Knowledge":
+            from ui.knowledge_panel import KnowledgePanel
+            return KnowledgePanel(self.runtime)
+        if name in {"Updates & Release", "About & Notices"}:
+            from ui.system_info_panel import SystemInfoPanel
+            return SystemInfoPanel(
+                self.runtime,
+                'updates' if name == 'Updates & Release' else 'about',
+                open_settings=self.open_settings,
+                open_control=self.open_control,
+            )
 
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -462,15 +607,12 @@ class MainWindow(QMainWindow):
             self._memory_content(layout)
         elif name == "Knowledge":
             self._knowledge_content(layout)
+        elif name == "Inbox":
+            self._inbox_content(layout)
         elif name == "Activities":
             self._activities_content(layout)
         elif name == "Dashboard":
             self._dashboard_content(layout)
-        elif name == "Apps & Tools":
-            self._apps_tools_content(layout)
-        elif name == "Settings":
-            self._settings_content(layout)
-
         layout.addStretch(1)
         return page
 
@@ -713,6 +855,325 @@ class MainWindow(QMainWindow):
         grid.addWidget(self._card("Completed", handled, "Work handled for you"), 0, 1)
         layout.addLayout(grid)
 
+    def _inbox_content(self, layout):
+        """Show pending governed approvals from the existing approval authority.
+
+        This is a projection only: approval/rejection still goes through the
+        executor, which enforces the original parameter, device, session,
+        reauthentication, and security-epoch bindings.
+        """
+        intro = QLabel(
+            "Decisions waiting for you. Each approval stays bound to its original action and security context."
+        )
+        intro.setObjectName("muted")
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+
+        refresh = QPushButton("Refresh approvals")
+        refresh.setObjectName("navAction")
+        refresh.clicked.connect(self._refresh_inbox)
+        layout.addWidget(refresh)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        rows = QWidget()
+        self.inbox_rows = QVBoxLayout(rows)
+        self.inbox_rows.setSpacing(8)
+        scroll.setWidget(rows)
+        layout.addWidget(scroll, 1)
+        self._refresh_inbox()
+
+    def _refresh_inbox(self):
+        rows_layout = getattr(self, "inbox_rows", None)
+        if rows_layout is None:
+            return
+        while rows_layout.count():
+            item = rows_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+
+        approvals = getattr(self.executor, "approvals", None)
+        approvals_available = False
+        if approvals is None or not hasattr(approvals, "list_pending"):
+            label = QLabel("The approval queue is unavailable in this runtime.")
+            label.setObjectName("muted")
+            rows_layout.addWidget(label)
+            pending = []
+        else:
+            try:
+                pending = approvals.list_pending(owner_id="owner")
+                approvals_available = True
+            except Exception as exc:
+                label = QLabel(f"Could not load approvals: {type(exc).__name__}")
+                label.setObjectName("muted")
+                rows_layout.addWidget(label)
+                pending = []
+        if approvals_available and not pending:
+            label = QLabel("You’re all caught up. No pending approvals.")
+            label.setObjectName("muted")
+            rows_layout.addWidget(label)
+
+        for approval in pending:
+            card = QFrame()
+            card.setObjectName("card")
+            card_layout = QVBoxLayout(card)
+            action = QLabel(str(approval.get("action") or "Governed action"))
+            action.setStyleSheet("font-weight:650;font-size:16px")
+            action.setWordWrap(True)
+            card_layout.addWidget(action)
+            destination = str(approval.get("destination") or "No destination supplied")
+            detail = QLabel(
+                f"Destination: {destination}\n"
+                f"Data: {approval.get('data_classification', 'internal')} · "
+                f"Expires: {time.strftime('%Y-%m-%d %H:%M', time.localtime(float(approval.get('expires_at') or 0)))}"
+            )
+            detail.setObjectName("muted")
+            detail.setWordWrap(True)
+            card_layout.addWidget(detail)
+            buttons = QHBoxLayout()
+            approve = QPushButton("Approve once…")
+            approve.setObjectName("navAction")
+            approve.setAccessibleName(f"Approve once: {approval.get('action', 'governed action')}")
+            approve.clicked.connect(
+                lambda _checked=False, item=dict(approval): self._decide_inbox_approval(item, True)
+            )
+            decline = QPushButton("Decline")
+            decline.setObjectName("navAction")
+            decline.setAccessibleName(f"Decline: {approval.get('action', 'governed action')}")
+            decline.clicked.connect(
+                lambda _checked=False, item=dict(approval): self._decide_inbox_approval(item, False)
+            )
+            buttons.addWidget(approve)
+            buttons.addWidget(decline)
+            card_layout.addLayout(buttons)
+            rows_layout.addWidget(card)
+
+        attention_service = self.runtime.get("work_attention_service")
+        if attention_service is not None:
+            heading = QLabel("Work needing attention")
+            heading.setStyleSheet("font-size:19px;font-weight:650")
+            rows_layout.addWidget(heading)
+            try:
+                snapshot = attention_service.summary(owner_id="owner", limit=100)
+                attention_items = [
+                    dict(item)
+                    for item in snapshot.get("items") or []
+                    if item.get("kind") != "approval_required"
+                ]
+            except Exception as exc:
+                label = QLabel(f"Work attention is unavailable: {type(exc).__name__}")
+                label.setObjectName("muted")
+                rows_layout.addWidget(label)
+                return
+            if not attention_items:
+                label = QLabel("No blocked, recovery, verification, or review items need attention.")
+                label.setObjectName("muted")
+                rows_layout.addWidget(label)
+            for item in attention_items:
+                card = QFrame()
+                card.setObjectName("card")
+                card_layout = QVBoxLayout(card)
+                title = QLabel(str(item.get("title") or "Work needs attention"))
+                title.setStyleSheet("font-weight:650;font-size:15px")
+                title.setWordWrap(True)
+                card_layout.addWidget(title)
+                project = str(item.get("project_name") or "Vishnu Work")
+                summary_text = str(item.get("summary") or "")
+                reason = str(item.get("reason") or "")
+                details = QLabel(
+                    f"{project} · {item.get('severity', 'attention')}\n"
+                    f"{summary_text}\n{reason}"
+                )
+                details.setObjectName("muted")
+                details.setWordWrap(True)
+                card_layout.addWidget(details)
+                inspect = QPushButton("Discuss this with Vishnu")
+                inspect.setObjectName("navAction")
+                inspect.clicked.connect(
+                    lambda _checked=False, row=dict(item): self._open_attention_detail(row)
+                )
+                card_layout.addWidget(inspect)
+                rows_layout.addWidget(card)
+
+    def _open_attention_detail(self, item):
+        from server.work_order_detail_api import WorkOrderDetailService
+        from ui.work_detail_panel import WorkDetailDialog
+
+        project_id = str(item.get("project_id") or "")
+        plan_id = str(item.get("plan_id") or "")
+        work_order_id = str(item.get("work_order_id") or "")
+        autonomy = self.runtime.get("advanced_autonomy")
+        store = self.runtime.get("base_project_store") or self.runtime.get("project_store")
+        if not all((project_id, plan_id, work_order_id)) or autonomy is None or store is None:
+            QMessageBox.information(self, "Work details", "A canonical Work detail is not available for this item.")
+            return False
+        try:
+            work_plan = autonomy.work_plan(plan_id, owner_id="owner")
+            task_id = None
+            for order in work_plan.get("work_orders") or []:
+                if str(order.get("id") or "") != work_order_id:
+                    continue
+                metadata = ((order.get("resource_scope") or {}).get("metadata") or {})
+                task_id = str(metadata.get("p10_task_id") or order.get("project_task_id") or "") or None
+                break
+            if task_id is None:
+                raise KeyError("work task not found")
+            detail = WorkOrderDetailService(self.runtime, store).detail(project_id, plan_id, task_id)
+        except Exception as exc:
+            QMessageBox.warning(self, "Work details", f"Could not load canonical Work details: {type(exc).__name__}")
+            return False
+
+        page = getattr(self, "pages", {}).get("Work Detail")
+        if page is not None and callable(getattr(page, "show_detail", None)):
+            current = str(getattr(self, "current_page", "Live Work"))
+            page.show_detail(detail, return_page=current if current != "Work Detail" else "Live Work")
+            self._show_page("Work Detail")
+            return True
+        # Preserve the modal fallback for focused callers that do not own the
+        # MainWindow stack (for example, a standalone owner notification host).
+        WorkDetailDialog(detail, self).exec()
+        return True
+
+    def open_work_detail(self, project_id, plan_id, work_order_id):
+        """Open a canonical WorkOrder by stable IDs in the persistent detail page."""
+        return self._open_attention_detail({
+            "project_id": str(project_id or ""),
+            "plan_id": str(plan_id or ""),
+            "work_order_id": str(work_order_id or ""),
+        })
+
+    def _open_activity_related(self, kind, identifier):
+        """Navigate from a safe Activity detail to its canonical related entity."""
+        value = str(identifier or '').strip()
+        if not value:
+            return False
+        try:
+            if kind == 'project':
+                self._show_page('Projects')
+                page = self.pages.get('Projects')
+                return bool(page and page.open_project(value))
+            if kind == 'conversation':
+                self._open_conversation_thread(value)
+                return True
+            if kind == 'knowledge':
+                self._show_page('Knowledge')
+                page = self.pages.get('Knowledge')
+                return bool(page and page.open_source(value))
+            if kind == 'integration':
+                self._show_page('Apps & Tools')
+                page = self.pages.get('Apps & Tools')
+                return bool(page and page.open_app(value))
+            if kind == 'memory':
+                panel = MemoryPanel(self.memory, self)
+                if not panel.open_memory(value):
+                    return False
+                panel.exec()
+                return True
+            if kind == 'task':
+                self._show_page('Today')
+                page = self.pages.get('Today')
+                return bool(page and page.open_item(value))
+            if kind == 'work':
+                work_store = self.runtime.get('canonical_work_store')
+                order = work_store.get_order(value) if work_store is not None else None
+                if order is None or not order.project_id:
+                    return False
+                return bool(self.open_work_detail(order.project_id, order.plan_id, order.id))
+            return False
+        except Exception as exc:
+            page = self.pages.get('Activities')
+            if page and hasattr(page, 'status'):
+                page.status.setText(f'The related {str(kind).title()} is unavailable ({type(exc).__name__}).')
+            return False
+
+    def _open_security_history_related(self, kind, identifier):
+        """Open an allowlisted canonical record linked from a security event."""
+        value = str(identifier or '').strip()
+        if not value or len(value) > 200:
+            return False
+        try:
+            if kind == 'device':
+                DeviceDetailDialog(self.runtime, value, self).exec()
+                return True
+            if kind == 'approval':
+                self._show_page('Approvals')
+                page = self.pages.get('Approvals')
+                opened = bool(page and page.open_approval(value))
+                if not opened:
+                    history = self.pages.get('Security history')
+                    if history and hasattr(history, 'status'):
+                        history.status.setText('The related approval is unavailable.')
+                return opened
+            if kind in {'project', 'conversation', 'knowledge', 'memory', 'task', 'integration', 'work'}:
+                opened = bool(self._open_activity_related(kind, value))
+                if not opened:
+                    page = self.pages.get('Security history')
+                    if page and hasattr(page, 'status'):
+                        page.status.setText(f'The related {str(kind).title()} is unavailable.')
+                return opened
+            return False
+        except Exception as exc:
+            page = self.pages.get('Security history')
+            if page and hasattr(page, 'status'):
+                page.status.setText(f'The related trusted device is unavailable ({type(exc).__name__}).')
+            return False
+
+    def _open_conversation_thread(self, thread_id):
+        continuity = self.runtime.get('continuity')
+        if continuity is None:
+            raise RuntimeError('conversation continuity is unavailable')
+        thread = continuity.thread(str(thread_id))
+        if not thread or thread.get('closed_at'):
+            raise KeyError('conversation is unavailable or archived')
+        continuity.set_active('desktop', thread['id'])
+        self.runtime['active_desktop_conversation_id'] = thread['id']
+        self.conversation_chat.clear()
+        for event in continuity.events_for_thread(thread['id'], limit=1000):
+            payload = event.get('payload') or {}
+            kind = str(event.get('kind') or '')
+            if kind == 'user_message':
+                self._append_chat('You', payload.get('text'))
+            elif kind == 'assistant_message':
+                self._append_chat('AI', payload.get('text'))
+            elif kind == 'approval_rejected':
+                self._append_chat('Approval declined', payload.get('text') or 'The requested action was declined.')
+            elif kind == 'handoff':
+                self._append_chat('Conversation activity', 'This conversation was handed off to another device.')
+            else:
+                label = kind.replace('_', ' ').replace('.', ' ').strip().title() or 'Saved event'
+                self._append_chat('Conversation activity', f'{label} event')
+        self._show_page('Conversation')
+
+    def _on_conversation_deleted(self, thread_id):
+        if self.runtime.get('active_desktop_conversation_id') != str(thread_id):
+            return
+        self.runtime.pop('active_desktop_conversation_id', None)
+        self.conversation_chat.clear()
+
+    def _decide_inbox_approval(self, approval, allow):
+        action = str(approval.get("action") or "this action")
+        if allow:
+            choice = QMessageBox.question(
+                self,
+                "Approve once",
+                f"Allow {action} to run once with its originally approved parameters?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            )
+            if choice != QMessageBox.StandardButton.Yes:
+                return
+            self._run(lambda: self.executor.approve(approval["approval_id"]))
+        else:
+            choice = QMessageBox.question(
+                self,
+                "Decline action",
+                f"Decline the pending {action} action?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            )
+            if choice != QMessageBox.StandardButton.Yes:
+                return
+            self._run(lambda: self.executor.reject(approval["approval_id"]))
+
     def _dashboard_content(self, layout):
         graph = self._graph()
         telemetry = self.runtime.get("telemetry")
@@ -771,58 +1232,6 @@ class MainWindow(QMainWindow):
         button.clicked.connect(self.open_control)
         layout.addWidget(button)
 
-    def _apps_tools_content(self, layout):
-        automations = self.runtime.get("automations")
-        auto_rows = automations.list() if automations and hasattr(automations, "list") else []
-        integrations = self.runtime.get("integrations")
-        linked = integrations.list() if integrations and hasattr(integrations, "list") else []
-        plugins = self.runtime.get("plugins")
-        plugin_rows = plugins.list() if plugins and hasattr(plugins, "list") else []
-        grid = QGridLayout()
-        grid.addWidget(
-            self._card(
-                "Active automations",
-                sum(1 for item in auto_rows if item.get("enabled")),
-                "Scheduled and conditional work",
-            ),
-            0,
-            0,
-        )
-        grid.addWidget(
-            self._card(
-                "Linked integrations",
-                len(linked),
-                "Permission-scoped accounts and services",
-            ),
-            0,
-            1,
-        )
-        grid.addWidget(
-            self._card(
-                "Trusted devices",
-                self._device_count(),
-                "Desktop and companion-device control plane",
-            ),
-            1,
-            0,
-        )
-        grid.addWidget(
-            self._card(
-                "Extensions",
-                len(plugin_rows),
-                "Declarative manifests; no arbitrary Python execution",
-            ),
-            1,
-            1,
-        )
-        layout.addLayout(grid)
-
-        capability_manager = QPushButton("Open Universal Capabilities Manager")
-        capability_manager.setObjectName("navAction")
-        capability_manager.setToolTip("Open the owner-authenticated, responsive capability console")
-        capability_manager.clicked.connect(self.open_capability_manager)
-        layout.addWidget(capability_manager)
-
     def open_capability_manager(self):
         base = self.runtime.get("cloud_url") or self.CLOUD_URL
         try:
@@ -830,28 +1239,52 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.warning(self, "Universal Capabilities", str(exc))
 
-    def _settings_content(self, layout):
-        text = QLabel(
-            "Vishnu · Identity · Voice · Appearance · Memory · Privacy · Permissions · Connected Apps · Notifications · Automation · Data · Security · Devices · Models · Advanced"
-        )
-        text.setObjectName("muted")
-        text.setWordWrap(True)
-        layout.addWidget(text)
-
-        button = QPushButton("Open Settings")
-        button.setObjectName("navAction")
-        button.clicked.connect(self.open_settings)
-        layout.addWidget(button)
-
     def _subtitle(self, name):
         return {
             "Memory": "Your personal context, relationships and recall surfaces.",
             "Knowledge": "Documents, research, files and connected information Vishnu can retrieve.",
+            "Today": "Your saved everyday tasks and reminders in one place.",
+            "Live Work": "Inspect governed WorkOrders across your Projects.",
+            "Projects": "Organize sustained work, plans, files, approvals, and project activity.",
+            "Workspaces": "Organize Projects and saved views into owner-scoped spaces.",
+            "Automations": "Inspect saved workflows, their schedules, and recent runs.",
+            "Updates & Release": "Inspect installed build and governed release status.",
+            "About & Notices": "Product, version, license, privacy, security, and notice information.",
+            "Agent Workforce": "Inspect specialist agents and project team allocations.",
+            "Conversations": "Find, organize, and resume saved conversation threads.",
             "Activities": "What Vishnu has done, is doing, or needs from you.",
+            "Inbox": "Review owner decisions that are waiting for you.",
             "Dashboard": "Overview and system evidence without turning Home into a dashboard.",
             "Apps & Tools": "Capabilities behind Vishnu for visibility, configuration and manual control.",
             "Settings": "Control Vishnu, identity, privacy, permissions, devices and models.",
+            "Security": "Review owner sign-in, trusted devices, recovery, and recent security events.",
         }[name]
+
+    def _open_workspace_project(self, project_id):
+        self._show_page("Projects")
+        page = self.pages.get("Projects")
+        if page is None or not callable(getattr(page, "open_project", None)):
+            return False
+        return bool(page.open_project(str(project_id)))
+
+    def _open_workspace_agents(self):
+        self._show_page("Agent Workforce")
+        return "Agent Workforce" in self.pages
+
+    def _open_workspace_product(self, product_id):
+        from ui.products_panel import ProductDetailDialog
+        products = self.runtime.get("products") or self.runtime.get("product_store")
+        if products is None:
+            from core.config import settings
+            from products.store import ProductStore
+            products = ProductStore(settings.data_dir / "products.sqlite3")
+            self.runtime["products"] = products
+        product_id = str(product_id)
+        product = products.get(product_id)
+        if not product or product.get("status") == "archived":
+            return False
+        ProductDetailDialog(products, product_id, self).exec()
+        return True
 
     def _show_page(self, name, close_menu=True):
         if name not in self.pages:
@@ -865,6 +1298,52 @@ class MainWindow(QMainWindow):
             self._close_main_menu()
         if name == "Home":
             self._refresh_home_indicators()
+        elif name == "Today":
+            page = self.pages.get(name)
+            if page and hasattr(page, "refresh"):
+                page.refresh()
+        elif name == "Activities":
+            page = self.pages.get(name)
+            if page and hasattr(page, "refresh"):
+                page.refresh()
+        elif name == "Workspaces":
+            page = self.pages.get(name)
+            if page and hasattr(page, "refresh"):
+                page.refresh()
+        elif name == "Security history":
+            page = self.pages.get(name)
+            if page and hasattr(page, "refresh"):
+                page.refresh()
+        elif name == "Approvals":
+            page = self.pages.get(name)
+            if page and hasattr(page, "refresh"):
+                page.refresh()
+        elif name == "Live Work":
+            page = self.pages.get(name)
+            if page and hasattr(page, "refresh"):
+                page.refresh()
+        elif name == "Apps & Tools":
+            page = self.pages.get(name)
+            if page and hasattr(page, "refresh"):
+                page.refresh()
+        elif name == "Security":
+            page = self.pages.get(name)
+            if page and hasattr(page, "refresh"):
+                page.refresh()
+        elif name == "Automations":
+            page = self.pages.get(name)
+            if page and hasattr(page, "refresh"):
+                page.refresh()
+        elif name == "Agent Workforce":
+            page = self.pages.get(name)
+            if page and hasattr(page, "refresh"):
+                page.refresh()
+        elif name in {"Updates & Release", "About & Notices"}:
+            page = self.pages.get(name)
+            if page and hasattr(page, "refresh"):
+                page.refresh()
+        elif name == "Inbox":
+            self._refresh_inbox()
 
     def _graph(self):
         try:
@@ -934,6 +1413,24 @@ class MainWindow(QMainWindow):
                 f"Could not open your browser. Open this address manually:\n{target}",
             )
 
+    def open_connector_settings(self, connector_id):
+        """Continue account consent in the authenticated Vishnu Web surface."""
+        from ui.apps_tools_panel import connector_settings_url
+
+        target = os.getenv('VISHNU_WEB_APP_URL', '').strip() or self.runtime.get('cloud_url') or self.CLOUD_URL
+        if not os.getenv('VISHNU_WEB_APP_URL', '').strip() and settings.control_server_enabled:
+            host = '127.0.0.1' if settings.control_server_host in {'0.0.0.0', '::'} else settings.control_server_host
+            target = f'http://{host}:{settings.control_server_port}/web/'
+        try:
+            target = connector_settings_url(target, connector_id)
+        except ValueError as exc:
+            QMessageBox.warning(self, 'Connected Apps', str(exc))
+            return False
+        if not QDesktopServices.openUrl(QUrl(target)):
+            QMessageBox.warning(self, 'Connected Apps', f'Could not open your browser. Open this address manually:\n{target}')
+            return False
+        return True
+
     def open_control(self):
         if self.runtime:
             ControlPanel(self.runtime, self).exec()
@@ -941,6 +1438,45 @@ class MainWindow(QMainWindow):
     def open_settings(self):
         if self.runtime:
             SettingsPanel(self.runtime, self).exec()
+
+    def apply_appearance_preferences(self):
+        """Apply saved desktop presentation choices to this window and its pages."""
+        base_stylesheet = getattr(self, '_base_stylesheet', None)
+        if base_stylesheet is None:
+            base_stylesheet = self.styleSheet()
+        prefs = self.runtime.get('preferences') if self.runtime else None
+        self.setStyleSheet(base_stylesheet + stylesheet_for_preferences(prefs))
+
+    def open_storage_settings(self):
+        if not self.runtime:
+            return
+        try:
+            from ui.storage_settings_dialog import StorageSettingsDialog
+            StorageSettingsDialog(self.runtime, self).exec()
+        except Exception as exc:
+            QMessageBox.warning(self, 'Data & Storage', f'Could not open storage settings: {type(exc).__name__}')
+
+    def _open_settings_panel_dialog(self, title, panel_type):
+        if not self.runtime:
+            return
+        try:
+            dialog = QDialog(self)
+            dialog.setWindowTitle(title)
+            fit_window_to_screen(dialog, preferred=(820, 820))
+            layout = QVBoxLayout(dialog)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.addWidget(panel_type(self.runtime, dialog))
+            dialog.exec()
+        except Exception as exc:
+            QMessageBox.warning(self, title, f'Could not open this settings area: {type(exc).__name__}')
+
+    def open_locale_settings(self):
+        from ui.locale_settings_panel import LocaleSettingsPanel
+        self._open_settings_panel_dialog('Language & Region', LocaleSettingsPanel)
+
+    def open_notifications_settings(self):
+        from ui.notifications_settings_panel import NotificationsSettingsPanel
+        self._open_settings_panel_dialog('Notifications', NotificationsSettingsPanel)
 
     def _update_voice_buttons(self):
         label = "■" if self.voice_running else "●"
@@ -1046,6 +1582,8 @@ class MainWindow(QMainWindow):
     def answer(self, text):
         self._append_chat("AI", text)
         self.pending_text = None
+        if self.current_page == "Inbox":
+            self._refresh_inbox()
         self._set_state("speaking")
         QTimer.singleShot(1100, lambda: self._set_state("idle"))
 

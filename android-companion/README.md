@@ -3,9 +3,13 @@
 The Android application provides an existing-runtime companion and a native
 first-device setup surface:
 
-- **Open Vishnu** launches the configured Vishnu web experience in a secure Chrome
-  Custom Tab. This preserves Google sign-in, trusted-device cookies, microphone
-  access, voice responses and conversation continuity.
+- **Open Vishnu** launches the configured HTTPS runtime in a secure Chrome Custom
+  Tab. If no URL was compiled into the build, it uses the HTTPS runtime saved when
+  this device was paired. It always opens that runtime's `/web/` route, where the
+  existing Vishnu sign-in and trusted-device session flow runs. This preserves
+  Google sign-in, trusted-device cookies, microphone access, voice responses and
+  conversation continuity. Saved plain-HTTP or credential-bearing addresses are
+  rejected by the handoff.
 - **Advanced device pairing** retains the encrypted local-computer companion and
   background command channel. Pairing credentials stay in Android encrypted
   preferences.
@@ -52,3 +56,28 @@ registration can succeed.
 CI builds an installable debug APK and publishes it with a SHA-256 checksum. The
 debug artifact is suitable for owner testing and must be replaced by a privately
 held release signing key before public distribution or Play Store publishing.
+
+## Android Direct Home (local development only)
+
+Android can open the same PWA Home in the default system browser for local development.
+Both sides must opt in: start the Main Vishnu server with `-DirectHome` so its
+loopback-only session gate is active, then build the Android **debug** variant
+with `-PvishnuDirectHomeDev=true`. The Android launcher first checks
+`/iphone/api/access/options`; it opens Home only when the server confirms Direct
+Home and owner setup/recovery are disabled. A release APK always compiles this
+option off. The Android URL is restricted to `http://127.0.0.1:<port>/web/` or
+`http://localhost:<port>/web/`.
+
+For an Android emulator, forward the loopback port before launching the app:
+
+```powershell
+adb reverse tcp:8775 tcp:8775
+gradle -p android-companion :app:installDebug -PvishnuDirectHomeDev=true -PvishnuDirectHomeUrl=http://127.0.0.1:8775/web/
+adb shell am start -n ai.personal.companion/.ConnectActivity
+```
+
+In a second terminal, start the Main Vishnu local server with
+`-DirectHome -Port 8775`. Without the Android opt-in, the normal welcome and
+owner-security flow is unchanged. A bad URL, unavailable server, or server
+without Direct Home enabled fails closed and never creates an owner or recovery
+session.

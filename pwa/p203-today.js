@@ -8,17 +8,17 @@ const enc=v=>encodeURIComponent(String(v));
 const text=v=>esc(v==null?'—':v);
 const icon=(name)=>({home:'⌂',chat:'▢',today:'▣',spaces:'▦',projects:'⬡',agents:'♧',create:'✧',library:'▤',tools:'⌘',devices:'▥',more:'⋯',search:'⌕',bell:'♧',check:'✓',alert:'!',calendar:'▣',activity:'⌁',work:'⌘',file:'▤'})[name]||'◇';
 const now=()=>new Date();
-const timeZone=()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'}catch{return 'UTC'}};
+const timeZone=()=>{try{return typeof window.localeZone==='function'?window.localeZone():(Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC')}catch{return 'UTC'}};
 const localKey=(value=now(),zone=timeZone())=>{
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(value).filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));
  return parts.year+'-'+parts.month+'-'+parts.day;
 };
 const addDay=(day,delta)=>{const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10)};
-const prettyDay=(day,zone=timeZone())=>new Intl.DateTimeFormat(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
+const prettyDay=(day,zone=timeZone())=>typeof window.formatUserDate==='function'?window.formatUserDate(new Date(day+'T12:00:00Z'),{weekday:'short',day:'numeric',month:'short',year:'numeric'}):new Intl.DateTimeFormat(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
 const localTime=(raw,zone=timeZone())=>{
  if(!raw||String(raw).length===10)return 'All day';
  const date=new Date(raw);if(!Number.isFinite(date.getTime()))return 'Time unavailable';
- return new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',timeZone:zone}).format(date);
+ return typeof window.formatUserTime==='function'?window.formatUserTime(date):new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',timeZone:zone}).format(date);
 };
 const relative=raw=>{const ms=new Date(raw||'').getTime();if(!Number.isFinite(ms))return 'Time unavailable';const d=Math.max(0,Math.floor((Date.now()-ms)/60000));return d<60?(d<1?'Just now':d+' min ago'):d<1440?Math.floor(d/60)+' hr ago':Math.floor(d/1440)+' days ago'};
 const status=x=>String(x||'').toLowerCase();
@@ -31,8 +31,9 @@ const error=k=>s.sources[k]?.error||null;
 const rows=(k,name)=>{const v=data(k)?.[name];return Array.isArray(v)?v:[]};
 const alertText=(key,label)=>error(key)?'<p class="p203-error" role="status">'+esc(label)+' unavailable: '+esc(error(key))+'</p>':'';
 const pending=()=>rows('approvals','approvals').filter(x=>!x.status||['pending','waiting','requested'].includes(status(x.status)));
-const tasks=()=>[...rows('everyday','items').filter(x=>!['commitment','meeting'].includes(status(x.kind))&&!/today:meeting/.test(x.context||'')),...rows('projectTasks','items')];
-const meetings=()=>rows('everyday','items').filter(x=>['commitment','meeting'].includes(status(x.kind))||/today:meeting/.test(x.context||''));
+const terminalItem=x=>['completed','dismissed','cancelled','superseded'].includes(status(x.status));
+const tasks=()=>[...rows('everyday','items').filter(x=>!terminalItem(x)&&!['commitment','meeting'].includes(status(x.kind))&&!/today:meeting/.test(x.context||'')),...rows('projectTasks','items')];
+const meetings=()=>rows('everyday','items').filter(x=>!terminalItem(x)&&(['commitment','meeting'].includes(status(x.kind))||/today:meeting/.test(x.context||'')));
 const projects=()=>rows('projects','projects').filter(activeProject);
 const activity=()=>rows('activity','activities');
 const workItems=()=>rows('work','work_orders');
@@ -44,12 +45,12 @@ const greeting=()=>{let h=Number(new Intl.DateTimeFormat('en-US',{hour:'numeric'
 const btn=(label,act,extra='')=>'<button type="button" data-p203="'+esc(act)+'" '+extra+'>'+esc(label)+'</button>';
 function safeProjectProgress(p){const val=Number(p.progress_percent);return p.progress_percent!==null&&p.progress_percent!==undefined&&Number.isFinite(val)&&val>=0&&val<=100?Math.round(val):null}
 function metric(value,title,color,act){return '<button class="p203-metric '+color+'" type="button" data-p203="'+act+'"><span class="p203-metric-icon">'+icon(act==='approvals'?'alert':act==='agents'?'agents':act==='projects'?'projects':'check')+'</span><strong>'+text(value)+'</strong><small>'+esc(title)+'</small></button>'}
-function footer(){return '<nav class="p203-mobile-nav" aria-label="Today mobile navigation">'+[['Home','home',icon('home')],['Chat','chat',icon('chat')],['Today','today',icon('today')],['Workspaces','workspaces',icon('spaces')],['More','more',icon('more')]].map(([label,key,symbol])=>'<button type="button" data-p203="'+key+'" '+(key==='today'?'aria-current="page"':'')+'><span>'+symbol+'</span><small>'+label+'</small></button>').join('')+'</nav>'}
+function footer(){return '<nav class="p203-mobile-nav" aria-label="Today mobile navigation">'+[['Home','home',icon('home')],['Chat','chat',icon('chat')],['Create','create',icon('create')],['Today','today',icon('today')],['Workspaces','workspaces',icon('spaces')],['More','more',icon('more')]].map(([label,key,symbol])=>'<button type="button" data-p203="'+key+'" '+(key==='today'?'aria-current="page"':'')+'><span>'+symbol+'</span><small>'+label+'</small></button>').join('')+'</nav>'}
 function navigation(){return '<aside class="p203-nav" aria-label="Vishnu navigation"><div class="p203-brand">V I S H N U</div><nav>'+[['Home','home'],['Chat','chat'],['Today','today'],['Workspaces','workspaces'],['Projects','projects'],['Agents','agents'],['Create','create'],['Library','library'],['Tools','tools'],['Devices','devices'],['More','more'],['Search','search'],['Notifications','notifications'],['Settings','settings']].map(([name,key])=>'<button type="button" '+(key==='today'?'aria-current="page"':'')+' data-p203="'+key+'"><span aria-hidden="true">'+icon(key==='workspaces'?'spaces':key)+'</span>'+name+'</button>').join('')+'</nav><div class="p203-owner"><span class="p203-owner-avatar">◉</span><div><strong>'+esc(get()?.name?.()||'Owner')+'</strong><small>Authenticated owner</small></div></div></aside>'}
 function timeBadge(item){return localTime(item.snoozed_until&&item.status==='snoozed'?item.snoozed_until:item.due_at||item.scheduled_at||item.start_at,s.zone)}
 function itemKind(item){return meetings().includes(item)?'meeting':'task'}
 function timeline(){
- const ordered=[...rows('everyday','items'),...rows('projectTasks','items').map(item=>({...item,source_type:'project_task',due_at:item.due_date}))].sort((a,b)=>{
+ const ordered=[...rows('everyday','items').filter(item=>!terminalItem(item)),...rows('projectTasks','items').map(item=>({...item,source_type:'project_task',due_at:item.due_date}))].sort((a,b)=>{
    const x=a.due_at||a.start_at||a.scheduled_at||'',y=b.due_at||b.start_at||b.scheduled_at||'';
    return (x.length===10?'~'+x:x).localeCompare(y.length===10?'~'+y:y);
  });
@@ -118,10 +119,10 @@ function render(){
  t=data('everyday')&&data('projectTasks')?tasks().length:null,p=data('projects')?projects().length:null,a=data('agents')?agentsWorking():null;
  const preview=s.demo?'<p class="p203-preview">REFERENCE PREVIEW — sample records are not saved and actions are disabled.</p>':'';
  get()?.restoreCore?.();
- root.innerHTML='<div class="p203-shell">'+navigation()+'<div class="p203-workspace"><header class="p203-top"><button type="button" data-p203="menu" class="p203-menu" aria-label="Open navigation">☰</button><span class="p203-mobile-brand">V I S H N U</span>'+btn('⌕  Search anything… (tasks, files, projects, conversations…)','search','class="p203-global-search"')+btn('♧','notifications','class="p203-top-icon" aria-label="Notifications and alerts"')+btn('◉','settings','class="p203-top-icon" aria-label="Owner account settings"')+'</header><main class="p203-content">'+preview+
+ root.innerHTML='<div class="p203-shell">'+navigation()+'<div class="p203-workspace"><header class="p203-top"><button type="button" data-p203="menu" class="p203-menu" aria-label="Open navigation">☰</button><span class="p203-mobile-brand">V I S H N U</span>'+btn('⌕  Search anything… (tasks, files, projects, conversations…)','search','class="p203-global-search"')+btn('♧','notifications','class="p203-top-icon" aria-label="Notifications and alerts"')+btn('◉','settings','class="p203-top-icon" aria-label="Settings"')+'</header><main class="p203-content">'+preview+
  '<div class="p203-intro"><div class="p203-core"><div id="p203NeuralStage" class="p203-core-stage"><span class="p203-fallback-core" aria-hidden="true"></span></div><strong>Vishnu</strong><small>Your Personal AI Assistant</small></div><div class="p203-intro-main"><div class="p203-greeting"><div><h1><span aria-hidden="true">☀</span> '+esc(g)+'</h1><p>Here’s your day at a glance. Let’s make it productive!</p></div><div class="p203-date-controls">'+btn('‹','prevDay','aria-label="Previous day"')+'<button type="button" data-p203="pickDate" class="p203-date-label">'+esc(dateLabel())+'</button>'+btn('›','nextDay','aria-label="Next day"')+btn('Today','goToday','class="p203-today-button"')+'<input type="date" id="p203DateInput" aria-label="Select calendar date" value="'+s.day+'" /></div></div>'+
  '<form class="p203-hero-composer" id="p203HeroForm"><span aria-hidden="true">⌕</span><input id="p203TopDraft" maxlength="4000" aria-label="Ask Vishnu anything" placeholder="Ask Vishnu anything…" value="'+esc(s.draft)+'" />'+btn('♧','attach','aria-label="Attach file"')+btn('♩','voice','aria-label="Voice input"')+'<button type="submit" aria-label="Send to Vishnu" class="p203-send">➤</button></form>'+
- '<div class="p203-quick">'+[['Summarize my day','summarize'],['Plan my work','plan'],['Check my project updates','updates'],['What needs my attention?','myAttention']].map(([label,act])=>btn(label,act)).join('')+'</div></div></div>'+
+ '<div class="p203-quick">'+[['Summarize my day','summarize'],['Plan my work','plan'],['Check my project updates','updates'],['What needs my attention?','myAttention'],['Vishnu AI','model']].map(([label,act])=>btn(label,act)).join('')+'</div></div></div>'+
  '<div class="p203-metrics">'+metric(t,'Tasks '+(selectedIsToday()?'Today':'Selected Day'),'blue','tasks')+metric(ap,'Need Your Approval','red','approvals')+metric(p,'Active Projects','purple','projects')+metric(a,'Agents Working','green','agents')+'</div>'+
  '<div class="p203-grid"><div class="p203-column">'+timeline()+projectList()+'</div><div class="p203-column">'+needsYou()+agentList()+'</div><div class="p203-column">'+summary()+activityList()+'</div></div>'+
  '<form id="p203BottomForm" class="p203-bottom-compose">'+btn('＋','attach','aria-label="Attach or add"')+'<input id="p203BottomDraft" maxlength="4000" aria-label="Message Vishnu" placeholder="Message Vishnu…" value="'+esc(s.draft)+'" />'+btn('♧','attach','aria-label="Attach file"')+btn('♩','voice','aria-label="Voice input"')+'<button type="submit" aria-label="Send to Vishnu" class="p203-send">➤</button></form>'+
@@ -216,11 +217,12 @@ async function itemDetails(id){
  const x=result?.item;if(!x)throw Error('Today item is not accessible.');
  const lines=['Status: '+(x.status||'Unknown'),'When: '+timeBadge(x),'Source: '+(x.source||'Vishnu Today'),x.description||''];
  const actions=[];
- if(!s.demo&&x.status!=='completed'&&x.status!=='cancelled'){
+ if(!s.demo&&!['completed','dismissed','cancelled','superseded'].includes(x.status)){
   actions.push(['Complete',()=>mutateItem(id,'complete')]);
   actions.push(['Snooze one hour',()=>mutateItem(id,'snooze',{until:new Date(Date.now()+3600000).toISOString(),timezone:s.zone})]);
   actions.push(['Reschedule',()=>{const dt=prompt('New date (YYYY-MM-DD):',s.day);if(dt&&/^\d{4}-\d{2}-\d{2}$/.test(dt))return mutateItem(id,'reschedule',{due_at:dt,timezone:s.zone})}]);
   actions.push(['Cancel',()=>{if(confirm('Cancel this saved Today item?'))return mutateItem(id,'cancel')}]);
+  actions.push(['Dismiss',()=>{if(confirm('Dismiss this Today item? It stays in saved history and cannot be resumed.'))return mutateItem(id,'dismiss')}]);
  }
  details(x.title||'Today item',lines,actions);
 }
@@ -280,7 +282,7 @@ async function execute(action,id){
  if(action==='approvals')return pending().length?approvalDetails(pending()[0].approval_id||pending()[0].id):get()?.attention?.();
  if(action==='attach')return get()?.attach?.();
  if(action==='voice')return get()?.voice?.();
- if(action==='model')return notice('Vishnu AI','Today uses the configured canonical AI provider. Choose an available provider in Settings.',[['AI Settings',()=>closeAndNavigate('settings')]]);
+ if(action==='model')return notice('Vishnu AI','Today uses the configured canonical AI provider. Choose an available provider in Settings.',[['AI Settings',()=>closeAndNavigate('ai-settings')]]);
  if(action==='tasks')return document.querySelector('.p203-agenda')?.scrollIntoView({block:'start',behavior:'smooth'});
  if(action==='calendar')return document.querySelector('.p203-agenda')?.scrollIntoView({block:'start',behavior:'smooth'});
  if(action==='project'){if(typeof get()?.openProject==='function')return get().openProject(id);return closeAndNavigate('projects')}

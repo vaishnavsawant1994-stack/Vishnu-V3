@@ -128,12 +128,19 @@ class TrustedActionAudit:
             self._write_anchor(entry_hash)
         return event_id
 
-    def entries(self, limit: int = 200) -> list[dict]:
+    def entries(self, limit: int = 200, *, category: str | None = None) -> list[dict]:
         with self._con() as con:
-            rows = con.execute(
-                'SELECT * FROM action_audit ORDER BY sequence DESC LIMIT ?',
-                (max(1, min(int(limit), 5000)),),
-            ).fetchall()
+            bounded = max(1, min(int(limit), 5000))
+            if category is None:
+                rows = con.execute(
+                    'SELECT * FROM action_audit ORDER BY sequence DESC LIMIT ?',
+                    (bounded,),
+                ).fetchall()
+            else:
+                rows = con.execute(
+                    'SELECT * FROM action_audit WHERE category=? ORDER BY sequence DESC LIMIT ?',
+                    (str(category), bounded),
+                ).fetchall()
         output = []
         for row in rows:
             item = dict(row)

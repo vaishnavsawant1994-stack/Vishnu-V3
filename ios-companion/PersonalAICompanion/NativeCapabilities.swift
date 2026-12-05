@@ -11,6 +11,32 @@ private struct NativeSessionResponse: Decodable {
     let session_id: String
 }
 
+struct OwnerSessionInventory: Decodable {
+    let current_session_id: String
+    let scope: String
+    let sessions: [OwnerSessionRow]
+}
+
+struct OwnerSessionRow: Decodable, Identifiable {
+    let id: String
+    let created_at: Double
+    let last_seen_at: Double
+    let expires_at: Double
+    let kind: String
+    let current: Bool
+    let same_device: Bool
+    let device_name: String?
+    let device_platform: String?
+
+    var isRemote: Bool { !same_device }
+    var isCurrent: Bool { current }
+    var title: String { kind == "native" ? "Native app session" : "Browser session" }
+    var deviceLabel: String {
+        guard isRemote else { return "This device" }
+        return "\(device_name ?? "Trusted device") · \(device_platform ?? "device")"
+    }
+}
+
 struct CapabilityEnvelope: Decodable {
     let capabilities: [Capability]
     struct Capability: Decodable, Identifiable {
@@ -34,11 +60,15 @@ struct CapabilityEnvelope: Decodable {
 @MainActor
 final class NativeCapabilitiesStore: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
     static let shared = NativeCapabilitiesStore()
-    private let host = ""
+    private let host = (Bundle.main.object(forInfoDictionaryKey: "VishnuCapabilityHost") as? String ?? "")
+        .trimmingCharacters(in: CharacterSet(charactersIn: "/ \t\n"))
     private let clientID = "ai.personal.companion.ios"
     private let redirectPath = "/iphone/native/callback/ios"
     private let keychain = KeychainStore.shared
     @Published var capabilities: [CapabilityEnvelope.Capability] = []
+    @Published var ownerSessions: [OwnerSessionRow] = []
+    @Published var ownerSessionScope = "current_device"
+    @Published var currentOwnerSessionID = ""
     @Published var status = "Sign in to manage approved Vishnu capabilities."
     @Published var signedIn = false
     @Published var searchText = ""
@@ -206,6 +236,27 @@ final class NativeCapabilitiesStore: NSObject, ObservableObject, ASWebAuthentica
         _ = try await request("POST", "/native/sessions/reauth", ["password": password])
     }
 
+    func reloadOwnerSessions() async throws {
+        let inventory: OwnerSessionInventory = try await api("GET", "/sessions", as: OwnerSessionInventory.self)
+        ownerSessions = inventory.sessions
+        ownerSessionScope = inventory.scope
+        currentOwnerSessionID = inventory.current_session_id
+    }
+
+    func revokeOwnerSession(_ session: OwnerSessionRow, password: String? = nil) async throws {
+        guard !session.isCurrent, session.id != currentOwnerSessionID else {
+            throw CompanionError.badResponse("The current iPhone session stays signed in.")
+        }
+        if session.isRemote {
+            guard ownerSessionScope == "all_trusted_devices", !password.orEmpty.isEmpty else {
+                throw CompanionError.badResponse("Fresh owner password verification is required to sign out a remote session.")
+            }
+            try await reauthenticate(password: password.orEmpty)
+        }
+        _ = try await request("POST", "/sessions/\(path(session.id))/revoke", [:])
+        try await reloadOwnerSessions()
+    }
+
     func rotateSession() async throws {
         let result: NativeSessionResponse = try await api("POST", "/native/sessions/rotate", as: NativeSessionResponse.self)
         try save(result)
@@ -303,6 +354,10 @@ final class NativeCapabilitiesStore: NSObject, ObservableObject, ASWebAuthentica
     }
 }
 
+private extension Optional where Wrapped == String {
+    var orEmpty: String { self ?? "" }
+}
+
 private final class RedirectBlocker: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
@@ -329,6 +384,7 @@ struct NativeCapabilitiesView: View {
                 Text(store.status).font(.footnote).foregroundStyle(.secondary)
                 if store.signedIn {
                     Button("Refresh capabilities") { Task { await store.reload() } }
+                    NavigationLink("Manage owner sessions") { NativeOwnerSessionsView(store: store) }
                     Button("Rotate native session") { Task { do { try await store.rotateSession(); store.status = "Session rotated." } catch { store.status = error.localizedDescription } } }
                     Button("Sign out and revoke", role: .destructive) { Task { await store.logout() } }
                 } else {
@@ -375,6 +431,103 @@ struct NativeCapabilitiesView: View {
     private var filtered: [CapabilityEnvelope.Capability] {
         guard !store.searchText.isEmpty else { return store.capabilities }
         return store.capabilities.filter { ($0.name ?? "").localizedCaseInsensitiveContains(store.searchText) || $0.id.localizedCaseInsensitiveContains(store.searchText) }
+    }
+}
+
+private struct NativeOwnerSessionsView: View {
+    @ObservedObject var store: NativeCapabilitiesStore
+    @State private var pendingSession: OwnerSessionRow?
+    @State private var remoteSession: OwnerSessionRow?
+    @State private var ownerPassword = ""
+    @State private var localError = ""
+    @State private var isWorking = false
+
+    var body: some View {
+        List {
+            Section {
+                Text(store.ownerSessionScope == "all_trusted_devices"
+                    ? "Showing active sessions across trusted devices."
+                    : "Showing sessions on this device. This native session does not have device administration permission.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button("Refresh sessions") { Task { await refresh() } }.disabled(isWorking)
+                if !localError.isEmpty { Text(localError).font(.footnote).foregroundStyle(.red) }
+            }
+            Section("Active sessions") {
+                if store.ownerSessions.isEmpty {
+                    Text("No active sessions were found.").foregroundStyle(.secondary)
+                }
+                ForEach(store.ownerSessions) { session in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(session.title).font(.headline)
+                            if session.isCurrent { Text("Current").font(.caption).foregroundStyle(.secondary) }
+                        }
+                        Text(session.deviceLabel).font(.subheadline)
+                        Text("Last active \(Self.date(session.last_seen_at)) · Expires \(Self.date(session.expires_at))")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if !session.isCurrent {
+                            Button("Sign out session", role: .destructive) { pendingSession = session }
+                                .accessibilityHint(session.isRemote ? "Requires fresh owner password verification and cancels work bound to this session." : "Signs out this session and cancels work bound to it.")
+                        } else {
+                            Text("The current session cannot be signed out here.").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.padding(.vertical, 4)
+                }
+            }
+        }
+        .navigationTitle("Owner sessions")
+        .task { await refresh() }
+        .confirmationDialog("Sign out this session?", item: $pendingSession, titleVisibility: .visible) { session in
+            Button("Sign out", role: .destructive) {
+                if session.isRemote { remoteSession = session }
+                else { Task { await revoke(session) } }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: { session in
+            Text(session.isRemote
+                ? "Fresh owner verification is required. Work bound to this session will be cancelled."
+                : "Work bound to this session will be cancelled.")
+        }
+        .sheet(item: $remoteSession) { session in
+            NavigationStack {
+                Form {
+                    Section("Verify owner") {
+                        Text("Enter the owner password to sign out \(session.deviceLabel).")
+                        SecureField("Owner password", text: $ownerPassword)
+                            .textContentType(.password)
+                        if !localError.isEmpty { Text(localError).foregroundStyle(.red) }
+                    }
+                    Section {
+                        Button("Verify and sign out", role: .destructive) {
+                            Task { await revoke(session, password: ownerPassword) }
+                        }.disabled(ownerPassword.isEmpty || isWorking)
+                    }
+                }
+                .navigationTitle("Owner verification")
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { remoteSession = nil; ownerPassword = ""; localError = "" } } }
+            }
+        }
+    }
+
+    private func refresh() async {
+        do { try await store.reloadOwnerSessions(); localError = "" }
+        catch { localError = error.localizedDescription }
+    }
+
+    private func revoke(_ session: OwnerSessionRow, password: String? = nil) async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await store.revokeOwnerSession(session, password: password)
+            localError = ""
+            ownerPassword = ""
+            remoteSession = nil
+        } catch { localError = error.localizedDescription }
+    }
+
+    private static func date(_ timestamp: Double) -> String {
+        guard timestamp > 0 else { return "unknown" }
+        return Date(timeIntervalSince1970: timestamp).formatted(date: .abbreviated, time: .shortened)
     }
 }
 

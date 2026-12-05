@@ -26,6 +26,12 @@
     catch(error){notify(error?.message||'This action is unavailable.');}
   };
   const navigate = name => bridge()?.openModule?.(name);
+  async function openAISettings(){
+    if(typeof bridge()?.openAISettings==='function')return bridge().openAISettings();
+    await navigate('settings');
+    if(typeof window.renderSettings!=='function')throw new Error('AI model settings are unavailable in this runtime.');
+    await window.renderSettings('models');
+  }
   const drafts = new Map(); // ephemeral only; never sync personal draft text to unapproved storage.
   const key = id => id ? 'conversation:'+String(id) : 'personal:new';
   let lastId=null, lastActive=false, profile=null, scheduled=false, modelState=null, lastCompactLayout=null;
@@ -157,17 +163,6 @@
       if(active())drafts.set(key(bridge()?.current?.id),$('message')?.value||'');
     },true);
     window.addEventListener('vishnu:new-chat',()=>{lastId=null;queueSync()});
-    $('messageStream')?.addEventListener('click',event=>{
-      const follow=event.target.closest?.('[data-p202-followup]');
-      if(!follow||!active())return;
-      const id=follow.dataset.p202Followup;
-      const choices={
-        meetings:'Revise the plan from your previous answer around my actual meetings. Ask for commitments if calendar access is unavailable.',
-        personal:'Revise the previous plan to include more personal time while keeping it realistic.',
-        shorter:'Give me a concise version of the plan in your previous answer.'
-      };
-      if(choices[id])bridge()?.setDraft?.(choices[id]);
-    });
     document.addEventListener('keydown',event=>{
       if(!active()||event.defaultPrevented)return;
       if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){
@@ -217,14 +212,17 @@
     const dialog=create('dialog','p202-dialog');dialog.id='p202AttachmentDialog';
     const h=create('h2','','Add content');
     const p=create('p','',home
-      ? 'This adds a supported document to your permanent Knowledge Library. It will not be attached to a chat message.'
-      : 'Conversation-only attachments are not enabled by this chat backend. You can explicitly add a supported document to your permanent Knowledge Library instead.');
+      ? 'Attach a TXT, Markdown, CSV, or JSON file to this conversation only. Its text is included in your next message and handled by your configured AI routing; it is saved with this conversation and not added to Knowledge. You can also add a supported document to your permanent Knowledge Library. It will not be attached to a chat message.'
+      : 'Attach a TXT, Markdown, CSV, or JSON file to this conversation only. Its text is sent to Vishnu and saved with this conversation; it is not added to Knowledge. You can also explicitly add a supported document to your permanent Knowledge Library, but that import is not attached to a message.');
     const actions=create('div','p202-dialog-actions');
     const cancel=button('Cancel','',()=>dialog.close());
+    const attach=button('Attach to this conversation','p202-primary',()=>{
+      dialog.close();$('conversationAttachmentInput')?.click();
+    });
     const knowledge=button('Add to Knowledge','p202-primary',()=>{
       dialog.close();$('attachmentInput')?.click();
     });
-    actions.append(cancel,knowledge);dialog.append(h,p,actions);
+    actions.append(cancel,attach,knowledge);dialog.append(h,p,actions);
     document.body.append(dialog);
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     dialog.showModal();cancel.focus();
@@ -233,15 +231,28 @@
     if($('p202ModelDialog'))return;
     const dialog=create('dialog','p202-dialog');dialog.id='p202ModelDialog';
     const h=create('h2','','Vishnu AI');
-    const state=String(modelState?.state||'').replaceAll('_',' ');
-    const p=create('p','',
-      state==='ready'||state==='available'?'Vishnu is using your configured AI routing. This chat does not silently switch providers.':
-      state?'Configured model state: '+state+'. Change or repair your model connection in AI Settings.':
-      'Model availability has not been verified. Configure an AI model in Settings. This chat will not simulate a response.');
+    const p=create('p','','');p.id='p202ModelStatus';
+    const renderStatus=message=>{
+      const state=String(modelState?.state||'').replaceAll('_',' ');
+      p.textContent=message||(
+        state==='ready'||state==='available'?'Vishnu is using your configured AI routing. This chat does not silently switch providers.':
+        state?'Configured model state: '+state+'. Change or repair your model connection in AI Settings.':
+        'Model availability has not been verified. Configure an AI model in Settings. This chat will not simulate a response.');
+    };
+    renderStatus();
     const actions=create('div','p202-dialog-actions');
     const dismiss=button('Close','',()=>dialog.close());
-    const settings=button('AI Settings','p202-primary',()=>{dialog.close();navigate('settings')});
-    actions.append(dismiss,settings);dialog.append(h,p,actions);
+    const refresh=button('Refresh status','',async()=>{
+      refresh.disabled=true;renderStatus('Checking configured AI routing…');
+      try{
+        const data=await bridge()?.api?.('/status');
+        if(!data||typeof data!=='object')throw new Error('AI status response was unavailable.');
+        setProfile(data);renderStatus();
+      }catch(error){renderStatus(error?.message||'AI status is unavailable. This chat will not simulate a response.');}
+      finally{refresh.disabled=false;}
+    });
+    const settings=button('AI Settings','p202-primary',()=>{dialog.close();openAISettings().catch(error=>notify(error?.message||'AI model settings could not be opened.'))});
+    actions.append(dismiss,refresh,settings);dialog.append(h,p,actions);
     document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     dialog.showModal();dismiss.focus();
   }
@@ -314,8 +325,13 @@
     }
     return rows.length>=2?rows.slice(0,16):[];
   }
+  const planFollowups={
+    meetings:'Revise the plan from your previous answer around my actual meetings. Ask for commitments if calendar access is unavailable.',
+    personal:'Revise the previous plan to include more personal time while keeping it realistic.',
+    shorter:'Give me a concise version of the plan in your previous answer.'
+  };
   function enhanceResponses(){
-    const events=(bridge()?.current?.events||[]).filter(e=>e.kind==='assistant_message');
+    const events=(bridge()?.current?.events||[]).filter(e=>e.kind==='assistant_message'&&!e.partial);
     const entries=[...document.querySelectorAll('#messageStream .message-entry.assistant')];
     entries.forEach((entry,i)=>{
       if(entry.querySelector('.p202-plan-card'))return;
@@ -338,7 +354,7 @@
       if(footer)content.insertBefore(card,footer);else content.append(card);
       const suggestions=create('div','p202-followups');
       [['meetings','Adjust for my meetings'],['personal','Add more personal time'],['shorter','Make a short version']].forEach(([id,label])=>{
-        const b=button(label,'p202-followup',()=>{});
+        const b=button(label,'p202-followup',()=>bridge()?.setDraft?.(planFollowups[id]));
         b.dataset.p202Followup=id;
         suggestions.append(b);
       });
@@ -362,7 +378,9 @@
     const welcome=$('p202Welcome');if(welcome)welcome.hidden=!enabled || !document.body.classList.contains('chat-new-empty');
     const brand=qs('.p202-mobile-brand');if(brand)brand.hidden=!enabled;
     if(!enabled){
+      const homeLanding=document.body.classList.contains('home-landing');
       for(const id of ['p202AttachmentDialog','p202ModelDialog']){
+        if(homeLanding&&id==='p202AttachmentDialog')continue;
         const dialog=$(id);if(dialog?.open)dialog.close();
       }
       // Class observers schedule this function in a microtask. Removing an

@@ -3,6 +3,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from threading import RLock
 from pathlib import Path
 from agent.executor import ConfirmationRequired, ExecutionCancelled, ReauthenticationRequired
 from core.p10_turn_selection import P10TurnSelector
@@ -28,6 +29,9 @@ class CanonicalTurnRuntime:
         self.autonomy = None
         self._cancel_lock = threading.RLock()
         self._cancel_events: dict[str, threading.Event] = {}
+        self._volatile_lock = RLock()
+        self._volatile_turns: dict[str, dict] = {}
+        self._conversation_stores: dict[str, object] = {}
         with self._con() as con:
             con.executescript("CREATE TABLE IF NOT EXISTS canonical_turns(request_id TEXT PRIMARY KEY,owner_id TEXT NOT NULL,conversation_id TEXT,device_id TEXT,session_id TEXT,surface TEXT NOT NULL,input_modality TEXT NOT NULL,privacy_level TEXT NOT NULL,risk_level TEXT NOT NULL,user_text TEXT NOT NULL,status TEXT NOT NULL,assistant_text TEXT,approval_id TEXT,error_code TEXT,p10_goal_id TEXT,p10_plan_id TEXT,created_at REAL NOT NULL,updated_at REAL NOT NULL);CREATE UNIQUE INDEX IF NOT EXISTS idx_canonical_turn_approval ON canonical_turns(approval_id) WHERE approval_id IS NOT NULL;CREATE INDEX IF NOT EXISTS idx_canonical_turn_conversation ON canonical_turns(conversation_id,created_at);")
             cols = {row[1] for row in con.execute('PRAGMA table_info(canonical_turns)')}
@@ -38,11 +42,19 @@ class CanonicalTurnRuntime:
     def _con(self):
         con = sqlite3.connect(self.path, timeout=30); con.row_factory = sqlite3.Row; return con
     def clear_conversation_history(self):
+        with self._volatile_lock:
+            if any(row.get('status') not in self.TERMINAL_STATUSES for row in self._volatile_turns.values()):
+                raise RuntimeError('Wait for active assistant work to finish before clearing chat history.')
         with self._con() as con:
             active = con.execute("SELECT COUNT(*) FROM canonical_turns WHERE status NOT IN ('completed','failed','cancelled')").fetchone()[0]
             if active:
                 raise RuntimeError('Wait for active assistant work to finish before clearing chat history.')
-            return con.execute('DELETE FROM canonical_turns').rowcount
+            deleted = con.execute('DELETE FROM canonical_turns').rowcount
+        with self._volatile_lock:
+            deleted += len(self._volatile_turns)
+            self._volatile_turns.clear()
+            self._conversation_stores.clear()
+        return deleted
     def __getattr__(self, name): return getattr(self._executor, name)
     def _emit(self, event, **payload):
         if self.events: self.events.emit(event, **payload)
@@ -77,6 +89,10 @@ class CanonicalTurnRuntime:
         if owner != cls.CANONICAL_OWNER: raise PermissionError('Vishnu V1 is single-owner; alternate owner identity is forbidden')
         return owner
     def _existing(self, request_id):
+        with self._volatile_lock:
+            row = self._volatile_turns.get(str(request_id))
+            if row is not None:
+                return dict(row)
         with self._con() as con: row = con.execute('SELECT * FROM canonical_turns WHERE request_id=?', (request_id,)).fetchone()
         return dict(row) if row else None
     def turn(self, request_id: str):
@@ -84,31 +100,58 @@ class CanonicalTurnRuntime:
         if row is None: return None
         return {key: row.get(key) for key in ('request_id','owner_id','conversation_id','device_id','session_id','surface','input_modality','privacy_level','risk_level','user_text','status','assistant_text','approval_id','error_code','p10_goal_id','p10_plan_id','created_at','updated_at')}
     def _turn_by_approval(self, approval_id):
+        with self._volatile_lock:
+            for row in self._volatile_turns.values():
+                if row.get('approval_id') == approval_id:
+                    return dict(row)
         with self._con() as con: row = con.execute('SELECT * FROM canonical_turns WHERE approval_id=?', (approval_id,)).fetchone()
         return dict(row) if row else None
-    def _resolve_conversation(self, *, device_id, conversation_id, surface):
-        if self.continuity is None: return str(conversation_id or '')
+    def _resolve_conversation(self, *, device_id, conversation_id, surface, continuity=None):
+        continuity = continuity or self.continuity
+        if continuity is None: return str(conversation_id or '')
         if conversation_id:
-            thread = self.continuity.thread(str(conversation_id))
+            thread = continuity.thread(str(conversation_id))
             if not thread or thread.get('closed_at'): raise KeyError('active conversation is unavailable')
             if device_id and (thread.get('context') or {}).get('conversation_kind') != 'workspace':
-                self.continuity.set_active(device_id, thread['id'])
+                continuity.set_active(device_id, thread['id'])
             return str(thread['id'])
-        bundle = self.continuity.resume(str(device_id or f'local:{surface or "runtime"}'), event_limit=self.HISTORY_LIMIT*2)
+        bundle = continuity.resume(str(device_id or f'local:{surface or "runtime"}'), event_limit=self.HISTORY_LIMIT*2)
         resolved = str((bundle.get('thread') or {}).get('id') or '')
         if not resolved: raise RuntimeError('continuity failed to establish a conversation')
         return resolved
-    def _history(self, conversation_id, explicit_history):
+    def _history(self, conversation_id, explicit_history, *, continuity=None):
+        continuity = continuity or self.continuity
         if explicit_history is not None:
             return [{'role':str(i.get('role')),'content':str(i.get('content'))} for i in list(explicit_history)[-self.HISTORY_LIMIT:] if isinstance(i,dict) and i.get('role') in {'user','assistant'} and str(i.get('content') or '').strip()]
-        return None if self.continuity is None or not conversation_id else self.continuity.conversation_history(conversation_id, limit=self.HISTORY_LIMIT)
-    def _append(self, conversation_id, *, device_id, kind, text, event_id):
-        if self.continuity is None or not conversation_id: return None
-        return self.continuity.append(conversation_id, device_id=device_id, kind=kind, payload={'text':str(text)}, event_id=event_id)
+        return None if continuity is None or not conversation_id else continuity.conversation_history(conversation_id, limit=self.HISTORY_LIMIT)
+    def _append(self, conversation_id, *, device_id, kind, text, event_id, attachment=None):
+        continuity = self._conversation_stores.get(str(conversation_id), self.continuity) if conversation_id else self.continuity
+        if continuity is None or not conversation_id: return None
+        payload = {'text': str(text)}
+        if kind == 'user_message' and isinstance(attachment, dict):
+            payload['attachment'] = {
+                'name': str(attachment.get('name') or '')[:180],
+                'text': str(attachment.get('text') or '')[:12000],
+            }
+        return continuity.append(conversation_id, device_id=device_id, kind=kind, payload=payload, event_id=event_id)
 
-    def _claim_started(self, **values):
-        """Atomically claim request ownership in durable SQLite storage."""
+    def _claim_started(self, *, volatile=False, continuity_store=None, **values):
+        """Claim request ownership in persistent storage or process memory."""
         stamp = time.time()
+        if volatile:
+            request_id = str(values['request_id'])
+            row = {
+                **values, 'status': 'started', 'assistant_text': None, 'approval_id': None,
+                'error_code': None, 'p10_goal_id': None, 'p10_plan_id': None,
+                'created_at': stamp, 'updated_at': stamp,
+                '_continuity_store': continuity_store,
+            }
+            with self._volatile_lock:
+                existing = self._volatile_turns.get(request_id)
+                if existing is not None:
+                    return False, dict(existing)
+                self._volatile_turns[request_id] = row
+            return True, None
         with self._con() as con:
             con.execute('BEGIN IMMEDIATE')
             row = con.execute('SELECT * FROM canonical_turns WHERE request_id=?', (values['request_id'],)).fetchone()
@@ -123,6 +166,19 @@ class CanonicalTurnRuntime:
             raise sqlite3.IntegrityError('UNIQUE constraint failed: canonical_turns.request_id')
 
     def _update(self, request_id, status, *, assistant_text=None, approval_id=None, error_code=None, p10_goal_id=None, p10_plan_id=None):
+        with self._volatile_lock:
+            volatile = self._volatile_turns.get(str(request_id))
+            if volatile is not None:
+                current = str(volatile.get('status') or '')
+                if current in self.TERMINAL_STATUSES and current != status: return False
+                volatile['status'] = status
+                if assistant_text is not None: volatile['assistant_text'] = assistant_text
+                if approval_id is not None: volatile['approval_id'] = approval_id
+                volatile['error_code'] = error_code
+                if p10_goal_id is not None: volatile['p10_goal_id'] = p10_goal_id
+                if p10_plan_id is not None: volatile['p10_plan_id'] = p10_plan_id
+                volatile['updated_at'] = time.time()
+                return True
         with self._con() as con:
             con.execute('BEGIN IMMEDIATE')
             row = con.execute('SELECT status FROM canonical_turns WHERE request_id=?', (request_id,)).fetchone()
@@ -144,51 +200,51 @@ class CanonicalTurnRuntime:
         self._emit('turn.replay_blocked', request_id=request_id, status=str(existing.get('status') or 'unknown'))
         raise TurnReplayBlocked(f"request {request_id} is {existing['status']}; resume its governed lifecycle instead of duplicating work")
 
-    def cancel_active_turns(self, *, reason='emergency_stop'):
+    def _active_turns(self, *, device_id=None, session_id=None):
+        """Return active durable and volatile turns matching an authority scope."""
         with self._con() as con:
-            rows = con.execute("SELECT request_id,conversation_id FROM canonical_turns WHERE status NOT IN ('completed','failed','cancelled')").fetchall()
+            if device_id is not None:
+                rows = con.execute("SELECT request_id,conversation_id FROM canonical_turns WHERE device_id=? AND status NOT IN ('completed','failed','cancelled')", (device_id,)).fetchall()
+            elif session_id is not None:
+                rows = con.execute("SELECT request_id,conversation_id FROM canonical_turns WHERE session_id=? AND status NOT IN ('completed','failed','cancelled')", (session_id,)).fetchall()
+            else:
+                rows = con.execute("SELECT request_id,conversation_id FROM canonical_turns WHERE status NOT IN ('completed','failed','cancelled')").fetchall()
+        matches = {str(row['request_id']): dict(row) for row in rows}
+        with self._volatile_lock:
+            for request_id, row in self._volatile_turns.items():
+                if row.get('status') in self.TERMINAL_STATUSES:
+                    continue
+                if device_id is not None and str(row.get('device_id') or '') != device_id:
+                    continue
+                if session_id is not None and str(row.get('session_id') or '') != session_id:
+                    continue
+                matches[str(request_id)] = {'request_id': str(request_id), 'conversation_id': row.get('conversation_id')}
+        return list(matches.values())
+
+    def _cancel_matching_turns(self, rows, reason):
         cancelled = 0
+        safe_reason = str(reason or 'cancelled')[:80]
         for row in rows:
-            self._signal_cancel(row['request_id'])
-            changed = self._update(str(row['request_id']), 'cancelled', error_code=str(reason or 'cancelled')[:80])
+            request_id = str(row['request_id'])
+            self._signal_cancel(request_id)
+            changed = self._update(request_id, 'cancelled', error_code=safe_reason)
             if changed:
                 cancelled += 1
-                self._emit('turn.cancelled', request_id=str(row['request_id']), conversation_id=row['conversation_id'], reason=str(reason or 'cancelled')[:80])
+                self._emit('turn.cancelled', request_id=request_id, conversation_id=row.get('conversation_id'), reason=safe_reason)
         return cancelled
+
+    def cancel_active_turns(self, *, reason='emergency_stop'):
+        return self._cancel_matching_turns(self._active_turns(), reason)
 
     def cancel_device_turns(self, device_id, *, reason='device_revoked'):
         device_id = str(device_id or '').strip()
         if not device_id: return 0
-        with self._con() as con:
-            rows = con.execute(
-                "SELECT request_id,conversation_id FROM canonical_turns WHERE device_id=? AND status NOT IN ('completed','failed','cancelled')",
-                (device_id,),
-            ).fetchall()
-        cancelled = 0
-        for row in rows:
-            self._signal_cancel(row['request_id'])
-            changed = self._update(str(row['request_id']), 'cancelled', error_code=str(reason or 'device_revoked')[:80])
-            if changed:
-                cancelled += 1
-                self._emit('turn.cancelled', request_id=str(row['request_id']), conversation_id=row['conversation_id'], reason=str(reason or 'device_revoked')[:80])
-        return cancelled
+        return self._cancel_matching_turns(self._active_turns(device_id=device_id), reason)
 
     def cancel_session_turns(self, session_id, *, reason='session_revoked'):
         session_id = str(session_id or '').strip()
         if not session_id: return 0
-        with self._con() as con:
-            rows = con.execute(
-                "SELECT request_id,conversation_id FROM canonical_turns WHERE session_id=? AND status NOT IN ('completed','failed','cancelled')",
-                (session_id,),
-            ).fetchall()
-        cancelled = 0
-        for row in rows:
-            self._signal_cancel(row['request_id'])
-            changed = self._update(str(row['request_id']), 'cancelled', error_code=str(reason or 'session_revoked')[:80])
-            if changed:
-                cancelled += 1
-                self._emit('turn.cancelled', request_id=str(row['request_id']), conversation_id=row['conversation_id'], reason=str(reason or 'session_revoked')[:80])
-        return cancelled
+        return self._cancel_matching_turns(self._active_turns(session_id=session_id), reason)
 
     def cancel_turn(self, request_id, *, owner_id=CANONICAL_OWNER, device_id=None, session_id=None):
         owner_id = self._owner(owner_id); existing = self._existing(str(request_id))
@@ -216,6 +272,9 @@ class CanonicalTurnRuntime:
         self._check_cooperative_cancel(kwargs)
         # Project/Workspace chat has read-only, server-verified grounding. Do not
         # dispatch broad autonomous Work plans outside its authorized context.
+        # No-save chat content must not be copied into the durable P10 goal ledger.
+        if kwargs.get('persist_conversation') is False:
+            return None
         if kwargs.get('scoped_context_only'):
             return None
         selection = self.p10_selector.select(text,explicit_background=bool(kwargs.get('background',False)),requested_actions=int(kwargs.pop('requested_actions',0) or 0))
@@ -242,23 +301,47 @@ class CanonicalTurnRuntime:
 
     def chat(self, text, **kwargs):
         user_text=self._clean_text(text); owner_id=self._owner(kwargs.pop('owner_id',self.CANONICAL_OWNER)); request_id=str(kwargs.pop('request_id',None) or uuid.uuid4()); device_id=kwargs.get('device_id'); session_id=kwargs.get('session_id'); requested_conversation=kwargs.get('conversation_id'); surface=str(kwargs.pop('surface',None) or ('desktop' if not device_id else 'device')); input_modality=str(kwargs.pop('input_modality',None) or 'text'); privacy_level=str(kwargs.pop('privacy_level',None) or 'normal'); risk_level=str(kwargs.pop('risk_level',None) or 'low')
+        continuity=kwargs.pop('continuity_override',None) or self.continuity
+        persist_conversation=bool(kwargs.pop('persist_conversation',True))
+        attachment=kwargs.pop('conversation_attachment',None)
+        attachment_context=str(kwargs.pop('attachment_context','') or '')[:13000]
+        if isinstance(attachment, dict):
+            kwargs['force_sensitive_context'] = True
+            privacy_level = 'sensitive'
         refs={key:kwargs.pop(key,()) for key in ('memory_refs','knowledge_refs','p7_observation_refs','model_routing_refs','p10_goal_refs','tool_refs','approval_refs','verification_refs','recovery_refs')}; refs['workflow_id']=kwargs.pop('workflow_id',''); refs['reauthenticated_at']=kwargs.get('reauthenticated_at')
         existing=self._existing(request_id)
         if existing is not None: return self._validate_replay(existing,text=user_text,owner_id=owner_id,device_id=device_id,session_id=session_id,conversation_id=requested_conversation)
-        conversation_id=self._resolve_conversation(device_id=device_id,conversation_id=requested_conversation,surface=surface)
-        claimed,existing=self._claim_started(request_id=request_id,owner_id=owner_id,conversation_id=conversation_id,device_id=device_id,session_id=session_id,surface=surface,input_modality=input_modality,privacy_level=privacy_level,risk_level=risk_level,user_text=user_text)
+        if not persist_conversation and continuity is not None:
+            ephemeral_check=getattr(continuity,'is_ephemeral',None)
+            create_ephemeral=getattr(continuity,'create_ephemeral_thread',None)
+            if not callable(ephemeral_check) or not callable(create_ephemeral):
+                raise RuntimeError('Session-only conversation storage is unavailable')
+            if requested_conversation and not ephemeral_check(requested_conversation,device_id=device_id):
+                previous=continuity.thread(str(requested_conversation))
+                if not previous or previous.get('closed_at'):
+                    raise KeyError('active conversation is unavailable')
+                conversation_id=create_ephemeral(previous.get('title') or 'New conversation',device_id=device_id,context=previous.get('context') or {})
+            else:
+                conversation_id=self._resolve_conversation(device_id=device_id,conversation_id=requested_conversation,surface=surface,continuity=continuity)
+        else:
+            conversation_id=self._resolve_conversation(device_id=device_id,conversation_id=requested_conversation,surface=surface,continuity=continuity)
+        claimed,existing=self._claim_started(volatile=not persist_conversation,continuity_store=continuity if not persist_conversation else None,request_id=request_id,owner_id=owner_id,conversation_id=conversation_id,device_id=device_id,session_id=session_id,surface=surface,input_modality=input_modality,privacy_level=privacy_level,risk_level=risk_level,user_text=user_text)
         if not claimed: return self._validate_replay(existing,text=user_text,owner_id=owner_id,device_id=device_id,session_id=session_id,conversation_id=requested_conversation)
-        history=self._history(conversation_id,kwargs.pop('conversation_history',None)); kwargs['conversation_id']=conversation_id or None
+        if not persist_conversation and conversation_id:
+            self._conversation_stores[str(conversation_id)]=continuity
+        history=self._history(conversation_id,kwargs.pop('conversation_history',None),continuity=continuity); kwargs['conversation_id']=conversation_id or None
         if history is not None: kwargs['conversation_history']=history
         kwargs['owner_id']=owner_id
         cancel_event=self._register_cancel_event(request_id, kwargs.get('cancel_event'))
         kwargs['cancel_event']=cancel_event
-        self._append(conversation_id,device_id=device_id,kind='user_message',text=user_text,event_id=f'{request_id}:user')
+        self._append(conversation_id,device_id=device_id,kind='user_message',text=user_text,event_id=f'{request_id}:user',attachment=attachment)
         self._emit('turn.started',request_id=request_id,conversation_id=conversation_id,device_id=device_id,surface=surface,input_modality=input_modality)
         tokens=self._bind_context(request_id=request_id,conversation_id=conversation_id,owner_id=owner_id,device_id=device_id,session_id=session_id,surface=surface,input_modality=input_modality,privacy_level=privacy_level,risk_level=risk_level,refs=refs)
         try:
-            answer=self._orchestrate(user_text,request_id=request_id,owner_id=owner_id,device_id=device_id,session_id=session_id,privacy_level=privacy_level,risk_level=risk_level,kwargs=kwargs)
-            if answer is None: answer=self._executor.chat(user_text,**kwargs)
+            kwargs['persist_conversation']=persist_conversation
+            model_text=user_text+attachment_context
+            answer=None if attachment else self._orchestrate(model_text,request_id=request_id,owner_id=owner_id,device_id=device_id,session_id=session_id,privacy_level=privacy_level,risk_level=risk_level,kwargs=kwargs)
+            if answer is None: answer=self._executor.chat(model_text,**kwargs)
         except ConfirmationRequired as exc:
             self._update(request_id,'needs_approval',approval_id=exc.approval_id); self._emit('turn.needs_approval',request_id=request_id,conversation_id=conversation_id,approval_id=exc.approval_id); raise
         except ReauthenticationRequired:

@@ -34,6 +34,7 @@ from server.identity_api import identity_router
 from server import iphone_pwa as iphone_pwa_module
 from server.owner_product import owner_product_router
 from server.owner_intelligence_api import owner_intelligence_router
+from server.voice_lab_api import voice_lab_router
 from server.owner_intelligence_ui import OwnerIntelligenceUiMiddleware, owner_intelligence_ui_router
 from server.owner_engineering_api import owner_engineering_router
 from server.owner_engineering_ui import OwnerEngineeringUiMiddleware, owner_engineering_ui_router
@@ -43,6 +44,7 @@ from server.portable_intelligence_api import portable_intelligence_router
 from server.portable_intelligence_ui import PortableIntelligenceUiMiddleware, portable_intelligence_ui_router
 from server.self_improvement_ui import SelfImprovementUiMiddleware, self_improvement_ui_router
 from server.capability_console import capability_console_router
+from server.sensorium_physical_api import sensorium_physical_router
 from server.capability_forge_api import capability_forge_router
 from server.capability_forge_v3_api import capability_forge_oauth_callback_router, capability_forge_v3_router
 from server.capability_forge_ui import CapabilityForgeUiMiddleware, capability_forge_ui_router
@@ -55,14 +57,16 @@ from server.personal_operations_api import personal_operations_router
 from server.multimodal_world_api import multimodal_world_router
 from server.continuity_sync_api import continuity_sync_router
 from server.pwa_security import pwa_security_router
+from server.pwa_conversations import pwa_conversation_router
 from server.pwa_session_middleware import PwaSessionMiddleware
-from server.local_direct_home import is_loopback_host
+from server.local_direct_home import direct_home_configuration_allowed, revoke_stale_direct_home_devices
 from server.web_path_compat import CanonicalWebPathMiddleware
 from server.native_capability_auth import native_capability_auth_router
 from server.logical_request_middleware import LogicalRequestMiddleware
 from server.request_aware_pwa_state import RequestAwareIphonePwaState
 from server.runtime_state_api import runtime_state_router
 from server.session_bound_executor import SessionBoundExecutor
+from server.canonical_conversation_projection import CanonicalConversationProjection
 from server.conversation_voice_api import conversation_voice_router
 from server.workflow_budget_api import workflow_budget_router
 from server.workflow_budget_ui import WorkflowBudgetUiMiddleware, workflow_budget_ui_router
@@ -81,6 +85,7 @@ from server.projects_api import projects_router
 from server.workspaces_api import workspaces_router
 from server.workspace_conversation_api import workspace_conversation_router
 from server.workspaces_os_api import WorkspaceStore as OSWorkspaceStore, workspaces_os_router
+from server.workspace_auto_sync import run_workspace_auto_sync_worker
 from server.products_api import products_router
 from server.product_distribution_api import product_distribution_router
 from server.product_runner_queue_api import product_runner_queue_router
@@ -93,15 +98,6 @@ from server.command_center_api import command_center_router
 from server.notifications_center_api import notifications_center_router
 from server.work_attention_api import work_attention_router
 from visual_intelligence import VisualIntelligenceService
-
-class CanonicalConversationProjection:
-    """Compatibility view for legacy PWA conversation helpers."""
-    def __init__(self,continuity):self._continuity=continuity
-    def __getattr__(self,name):return getattr(self._continuity,name)
-    def append(self,thread_id,*,device_id,kind,payload,event_id=None):
-        if kind in {'user_message','assistant_message'} and event_id is None:
-            return {'event_id':None,'sequence':None,'thread_id':thread_id,'duplicate':True,'projection':'canonical-turn-runtime'}
-        return self._continuity.append(thread_id,device_id=device_id,kind=kind,payload=payload,event_id=event_id)
 
 def _release_monitor_interval_seconds():
     try:
@@ -123,21 +119,34 @@ def _native_client_redirects():
     return value
 
 runtime=build_runtime();runtime['storage_status']=storage_status
+runtime['workspace_auto_sync_interval_seconds']=settings.workspace_auto_sync_interval_seconds
 runtime['setup_surface']='web-runtime'
 runtime['first_run_setup']=FirstRunCoordinator(settings.data_dir,runtime=runtime)
 runtime['pwa_sessions']=PwaSessionStore(settings.data_dir/'pwa-sessions.sqlite3',native_client_redirects=_native_client_redirects())
 device_registry=runtime['device_registry']
 pwa_sessions=runtime['pwa_sessions']
-# Tear down last run's synthetic Direct Home trust before evaluating legacy
-# setup migration. This makes the shortcut disappear completely when disabled.
-for device in device_registry.list():
-    if device.get('platform') == 'local-direct-home-dev':
-        pwa_sessions.revoke_device(device['id'])
-        device_registry.revoke(device['id'])
+# Tear down only the previous run's synthetic trust; real owner devices and
+# their sessions remain untouched when Direct Home is restarted or disabled.
+revoke_stale_direct_home_devices(device_registry, pwa_sessions)
 runtime['first_run_setup'].should_run()
+direct_home_start_enabled=direct_home_configuration_allowed(
+    enabled=settings.direct_home_dev,
+    bind_host=settings.control_server_host,
+    allow_insecure=settings.iphone_pwa_allow_insecure,
+    hosted_runtime=settings.hosted_runtime,
+    cloud_runtime_enabled=settings.cloud_runtime_enabled,
+)
+runtime['direct_home_enabled']=direct_home_start_enabled
+runtime['direct_home_bind_host']=settings.control_server_host
+runtime['direct_home_allow_insecure']=settings.iphone_pwa_allow_insecure
+from server.local_intelligence_lab import attach_direct_home_intelligence_lab
+runtime['intelligence_lab']=attach_direct_home_intelligence_lab(
+    runtime,
+    direct_home_enabled=direct_home_start_enabled,
+    enabled=os.getenv('VISHNU_INTELLIGENCE_LAB_ENABLED','').strip().lower() in {'1','true','yes','on'},
+)
 direct_home_device=None
-if (settings.direct_home_dev and settings.iphone_pwa_allow_insecure
-        and is_loopback_host(settings.control_server_host)):
+if direct_home_start_enabled:
     device, token=device_registry.enroll('Local Direct Home (development only)', 'local-direct-home-dev')
     device_registry.set_permissions(device['id'], device_registry.OWNER_SCOPES)
     direct_home_device=(device['id'], token)
@@ -153,7 +162,7 @@ def _json_env(name, default):
 runtime['android_asset_links']=_json_env('VISHNU_ANDROID_ASSET_LINKS_JSON',[])
 runtime['apple_app_site_association']=_json_env('VISHNU_APPLE_APP_SITE_ASSOCIATION_JSON',{})
 runtime['visual_intelligence']=VisualIntelligenceService(settings.data_dir/'visual-intelligence.sqlite3',events=runtime.get('events'))
-base_project_store=ProjectStore(settings.data_dir/'projects.sqlite3')
+base_project_store=runtime.get('base_project_store') or ProjectStore(settings.data_dir/'projects.sqlite3')
 project_store=ProjectWorkforceStoreAdapter(base_project_store,runtime['agent_workforce'],events=runtime.get('events'));runtime['project_store']=project_store;runtime['base_project_store']=base_project_store
 workspace_store=WorkspaceStore(settings.data_dir/'workspaces.sqlite3');runtime['workspace_store']=workspace_store
 runtime['os_workspace_store']=OSWorkspaceStore(settings.data_dir/'os-workspaces.sqlite3')
@@ -233,8 +242,18 @@ async def lifespan(app):
         while True:
             try: await asyncio.to_thread(governed.expire_ambient_memories, owner_id='owner')
             except Exception as exc: print(json.dumps({'event':'memory.ambient.retention_sweep_failed','error':type(exc).__name__}),flush=True)
+            try:
+                retention = str(runtime['preferences'].get('privacy_retention', 'until_deleted') or 'until_deleted')
+                retention_days = {'30_days': 30, '90_days': 90, '1_year': 365}.get(retention)
+                if retention_days is not None:
+                    await asyncio.to_thread(runtime['continuity'].expire_personal_conversations, older_than_days=retention_days)
+            except Exception as exc: print(json.dumps({'event':'conversation.retention_sweep_failed','error':type(exc).__name__}),flush=True)
             await asyncio.sleep(3600)
     retention_task=asyncio.create_task(ambient_retention_worker())
+    workspace_auto_sync_task = asyncio.create_task(run_workspace_auto_sync_worker(
+        runtime.get('workspace_auto_sync_runner'),
+        getattr(settings, 'workspace_auto_sync_interval_seconds', 900),
+    ))
     if settings.model_evaluation_on_startup:
         async def evaluate_model():
             result=await asyncio.to_thread(runtime['model_evaluation'].run);safe={key:value for key,value in result.items() if key!='cases'};safe['case_results']=[{'case':item['case'],'passed':item['passed'],'error_code':item['error_code']} for item in result['cases']];print(json.dumps({'event':'model.dialogue_evaluation',**safe}),flush=True)
@@ -247,6 +266,9 @@ async def lifespan(app):
             except asyncio.CancelledError: pass
         retention_task.cancel()
         try: await retention_task
+        except asyncio.CancelledError: pass
+        workspace_auto_sync_task.cancel()
+        try: await workspace_auto_sync_task
         except asyncio.CancelledError: pass
         if evaluation_task and not evaluation_task.done():evaluation_task.cancel()
         runtime['voice'].stop();stop_e9_services(runtime);runtime['automations'].stop();runtime['telemetry'].persist();runtime['apns'].close();runtime['visual_intelligence'].close()
@@ -267,16 +289,23 @@ app.add_middleware(
     first_run_setup=runtime['first_run_setup'],
     cookie_secure=not settings.iphone_pwa_allow_insecure,
     direct_home_device=direct_home_device,
-    direct_home_enabled=settings.direct_home_dev,
+    direct_home_enabled=direct_home_start_enabled,
     direct_home_bind_host=settings.control_server_host,
     direct_home_allow_insecure=settings.iphone_pwa_allow_insecure,
 )
-pwa_runtime=dict(runtime);pwa_runtime['executor']=SessionBoundExecutor(runtime['executor'],continuity=runtime['continuity'],surface='iphone-pwa');pwa_runtime['continuity']=CanonicalConversationProjection(runtime['continuity'])
-app.include_router(approval_router(runtime,pwa_runtime['executor']))
+pwa_runtime=dict(runtime)
+pwa_continuity=CanonicalConversationProjection(runtime['continuity'],device_registry=runtime['device_registry'])
+pwa_runtime['continuity']=pwa_continuity
+pwa_runtime['executor']=SessionBoundExecutor(runtime['executor'],continuity=pwa_continuity,surface='iphone-pwa')
+pwa_runtime['direct_home_enabled']=direct_home_start_enabled
+app.include_router(approval_router(pwa_runtime,pwa_runtime['executor']))
 app.include_router(workspaces_router(runtime,workspace_store))
 app.include_router(workspace_conversation_router(runtime,workspace_store))
 app.include_router(approvals_center_router(runtime))
-app.include_router(conversation_voice_router(runtime,pwa_runtime['executor']))
+app.include_router(conversation_voice_router(pwa_runtime,pwa_runtime['executor']))
+# Mount the session-bound canonical history actions before the compatibility
+# PWA routes so project/workspace organization and exports use one authority.
+app.include_router(pwa_conversation_router(pwa_runtime))
 # Keep the workforce asset router before the PWA router: it serves only its
 # named pages/assets and no longer registers the overlapping /iphone Home path.
 # The canonical PWA handler owns both /iphone/ and /web/ Home composition.
@@ -286,4 +315,8 @@ _original_pwa_state=iphone_pwa_module.IphonePwaState
 iphone_pwa_module.IphonePwaState=lambda:RequestAwareIphonePwaState(cancel_turn=pwa_runtime['executor'].cancel_turn)
 try:app.include_router(iphone_pwa_module.iphone_pwa_router(pwa_runtime,settings,include_legacy_runtime_routes=False))
 finally:iphone_pwa_module.IphonePwaState=_original_pwa_state
+app.include_router(voice_lab_router(runtime, data_dir=settings.data_dir, local_fixture_simulation_enabled=direct_home_start_enabled))
+from server.intelligence_lab_skills_api import intelligence_lab_skills_router
+app.include_router(intelligence_lab_skills_router(runtime))
+app.include_router(sensorium_physical_router(runtime), prefix="/iphone/api/owner/ai")
 app.include_router(native_capability_auth_router(runtime));app.include_router(visualizations_router(runtime));app.include_router(pwa_security_router(runtime));app.include_router(cloud_security_router(runtime));app.include_router(agent_continuity_router(runtime));app.include_router(identity_router(runtime));app.include_router(evidence_router(runtime));app.include_router(evolution_router(runtime));app.include_router(activities_router(runtime));app.include_router(apps_tools_router(runtime));app.include_router(devices_presence_router(runtime));app.include_router(automation_visibility_router(runtime));app.include_router(recovery_visibility_router(runtime));app.include_router(runtime_state_router(runtime));app.include_router(memory_knowledge_inspection_router(runtime));app.include_router(memory_governance_router(runtime));app.include_router(memory_ambient_router(runtime));app.include_router(everyday_intelligence_router(runtime));app.include_router(personal_operations_router(runtime));app.include_router(content_ingestion_router(runtime));app.include_router(data_plane_owner_router(runtime));app.include_router(about_router(runtime));app.include_router(projects_router(runtime,project_store));app.include_router(workspaces_os_router(runtime,runtime['os_workspace_store']));app.include_router(products_router(runtime,product_store,project_store));app.include_router(product_distribution_router(runtime,product_store,product_license_store));app.include_router(product_runner_queue_router(runtime,product_store));app.include_router(project_work_router(runtime,project_store));app.include_router(project_autonomy_router(runtime,project_store));app.include_router(work_order_detail_router(runtime,project_store));app.include_router(global_work_router(runtime,project_store));app.include_router(global_search_router(runtime));app.include_router(command_center_router(runtime));app.include_router(notifications_center_router(runtime));app.include_router(work_attention_router(runtime,project_store));app.include_router(agent_workforce_pwa_router(runtime));app.include_router(agent_work_requests_router(runtime));app.include_router(multimodal_world_router(runtime));app.include_router(continuity_sync_router(runtime));app.include_router(owner_product_router(runtime));app.include_router(owner_intelligence_router(runtime));app.include_router(owner_engineering_router(runtime));app.include_router(owner_release_router(runtime));app.include_router(portable_intelligence_router(runtime));app.include_router(owner_intelligence_ui_router());app.include_router(owner_engineering_ui_router());app.include_router(owner_release_ui_router());app.include_router(portable_intelligence_ui_router());app.include_router(self_improvement_ui_router());app.include_router(workflow_budget_router(runtime));app.include_router(workflow_budget_ui_router());app.include_router(connector_router(runtime));app.include_router(connector_oauth_callback_router());app.include_router(connector_ui_router());app.include_router(capability_console_router(runtime));app.include_router(capability_forge_router(runtime));app.include_router(capability_forge_v3_router(runtime));app.include_router(capability_forge_oauth_callback_router(runtime));app.include_router(capability_forge_ui_router());app.include_router(capability_forge_v3_ui_router());app.router.lifespan_context=lifespan

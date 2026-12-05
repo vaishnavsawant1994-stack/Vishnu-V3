@@ -14,14 +14,14 @@
       <a class="brand" href="/iphone/"><span class="brand-mark">V</span><strong>VISHNU</strong></a>
       <nav class="side-nav">
         <a href="/iphone/">⌂ <span>Home</span></a>
-        <a href="/iphone/">◫ <span>Today</span></a>
-        <a href="/iphone/">◌ <span>Conversations</span></a>
-        <a href="/iphone/">□ <span>Projects</span></a>
-        <a href="/iphone/">◎ <span>Memory</span></a>
-        <a href="/iphone/">◇ <span>Knowledge</span></a>
-        <a href="/iphone/">◷ <span>Activities</span></a>
-        <a href="/iphone/">⌘ <span>Tools</span></a>
-        <a href="/iphone/">⌁ <span>Workflows</span></a>
+        <a href="/iphone/#today">◫ <span>Today</span></a>
+        <a href="/iphone/#conversations">◌ <span>Conversations</span></a>
+        <a href="/iphone/#projects">□ <span>Projects</span></a>
+        <a href="/iphone/#memory">◎ <span>Memory</span></a>
+        <a href="/iphone/#knowledge">◇ <span>Knowledge</span></a>
+        <a href="/iphone/#activities">◷ <span>Activities</span></a>
+        <a href="/iphone/#tools">⌘ <span>Tools</span></a>
+        <a href="/iphone/#workflows">⌁ <span>Workflows</span></a>
         <a class="active" href="/iphone/our-products.html">⬡ <span>Our Products</span></a>
       </nav>
       <a class="back-vishnu" href="/iphone/">← Back to Vishnu</a>
@@ -76,12 +76,13 @@
               <button class="filter" data-type="business_system">Business Systems</button>
               <button class="filter" data-type="integration">Integrations</button>
             </div>
+            <button type="button" id="showArchived" class="filter" aria-pressed="false">Show archived</button>
             <select id="sort" aria-label="Sort products"><option value="recent">Sort: Recent</option><option value="name">Sort: Name</option><option value="created">Sort: Created</option></select>
           </section>
 
           <section id="productGrid" class="product-grid" aria-live="polite"></section>
           <section id="emptyState" class="empty hidden">
-            <span>⬡</span><h2>No products yet</h2><p>Create a product from scratch, start from a client request, or promote an existing Vishnu project.</p><button class="button primary" id="emptyCreate">Create Product</button>
+            <span>⬡</span><h2 id="emptyTitle">No products yet</h2><p id="emptyDescription">Create a product from scratch, start from a client request, or promote an existing Vishnu project.</p><button class="button primary" id="emptyCreate">Create Product</button>
           </section>
 
           <section class="lower-grid">
@@ -180,8 +181,10 @@
   <dialog id="convertDialog" class="dialog small-dialog">
     <form id="convertForm" method="dialog">
       <div class="dialog-head"><div><small>PROJECT → PRODUCT</small><h2>Promote a Project</h2></div><button type="button" class="icon-button" data-close-convert>×</button></div>
-      <p class="muted">Enter an existing Project ID. Vishnu will create a linked product record; the source project remains unchanged.</p>
-      <label>Project ID<input name="project_id" required placeholder="Project UUID"></label>
+      <p class="muted">Choose one of your saved Projects. Vishnu creates a linked product record while leaving the source Project unchanged.</p>
+      <label>Project<select name="project_id" required disabled><option value="">Loading Projects…</option></select></label>
+      <p id="convertStatus" class="muted" role="status" aria-live="polite">Loading eligible Projects…</p>
+      <button type="button" class="button secondary" id="refreshPromotionProjects" style="margin:0 22px 12px">Refresh Project list</button>
       <label>Product type<select name="product_type"><option value="custom">Custom Product</option><option value="ai_employee">AI Employee</option><option value="agent">Agent</option><option value="automation">Automation</option><option value="business_system">Business System</option></select></label>
       <label>Client<input name="client_name" placeholder="Optional client name"></label>
       <div class="dialog-actions"><button type="button" class="button secondary" data-close-convert>Cancel</button><button type="submit" class="button primary">Promote Project</button></div>

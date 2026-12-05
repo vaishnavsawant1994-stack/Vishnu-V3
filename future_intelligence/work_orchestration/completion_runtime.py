@@ -59,7 +59,12 @@ def install(cls) -> None:
     def work_order_completion(self, plan_id, task_id, *, owner_id="owner"):
         report = _completion_report(self, plan_id, owner_id=owner_id);bridge = self._work_bridge;plan = bridge.work_plan_for_p10(plan_id)
         if plan is None:raise KeyError("work plan projection not found")
-        canonical_id = next((order.id for order in plan.work_orders if str(order.resource_scope.metadata.get("p10_task_id") or "") == str(task_id)), None)
+        canonical_id = next((
+            order.id
+            for order in plan.work_orders
+            if str(order.resource_scope.metadata.get("p10_task_id") or "") == str(task_id)
+            or str(order.id) in {str(task_id), f"{plan_id}:{task_id}"}
+        ), None)
         if canonical_id is None:raise KeyError("task not found")
         decision = next((item for item in report.work_orders if item.work_order_id == canonical_id), None)
         if decision is None:raise KeyError("completion decision not found")

@@ -31,20 +31,27 @@ class AutomationEngine:
         'status', 'context_json', 'current_step', 'completed_steps_json', 'result_json',
         'error', 'pending_approval_id', 'updated_at', 'completed_at',
         'recovery_transaction_id', 'recovery_source_dispatch_id',
-        'recovery_consumed_verification_id',
+        'recovery_consumed_verification_id', 'worker_instance_id', 'worker_lease_until',
     })
     """Scheduled automations plus durable, bounded multi-step workflows."""
 
     TERMINAL = {'completed', 'failed', 'cancelled', 'interrupted', 'budget_exceeded'}
+    RUN_LEASE_SECONDS = 45
+    RUN_LEASE_HEARTBEAT_SECONDS = 10
 
     def __init__(self, path: Path, executor=None, events=None, poll_seconds: float = 2.0,
                  context_provider=None, default_timeout_seconds: int = 120, default_retries: int = 2):
         self.path = Path(path); self.path.parent.mkdir(parents=True, exist_ok=True)
         self.executor = executor; self.events = events; self.poll_seconds = poll_seconds
+        self._instance_id = uuid.uuid4().hex
         self.context_provider = context_provider or (lambda: {})
         self.default_timeout_seconds = max(1, int(default_timeout_seconds))
         self.default_retries = max(0, int(default_retries))
         self._stop = threading.Event(); self._thread = None
+        self._scheduler_lock = threading.Lock()
+        self._scheduler_state = 'stopped'
+        self._scheduler_last_cycle_at = None
+        self._scheduler_last_error_type = None
         self._workflow_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix='personal-ai-workflow')
         self._step_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix='personal-ai-workflow-step')
         self._run_locks: dict[str, threading.Lock] = {}; self._run_cancel_events: dict[str, threading.Event] = {}; self._workflow_lifecycle_lock = threading.RLock()
@@ -80,7 +87,7 @@ class AutomationEngine:
                 error TEXT,pending_approval_id TEXT,started_at TEXT NOT NULL,updated_at TEXT NOT NULL,completed_at TEXT,
                 FOREIGN KEY(workflow_id) REFERENCES workflows(id))''')
             run_cols={r['name'] for r in con.execute('PRAGMA table_info(workflow_runs)')}
-            additions={'owner_id':'TEXT','device_id':'TEXT','session_id':'TEXT','reauthenticated_at':'REAL','idempotency_key':'TEXT'}
+            additions={'owner_id':'TEXT','device_id':'TEXT','session_id':'TEXT','reauthenticated_at':'REAL','idempotency_key':'TEXT','worker_instance_id':'TEXT','worker_lease_until':'REAL'}
             for name,definition in additions.items():
                 if name not in run_cols: con.execute(f'ALTER TABLE workflow_runs ADD COLUMN {name} {definition}')
             con.execute('CREATE INDEX IF NOT EXISTS idx_workflow_runs_workflow ON workflow_runs(workflow_id,started_at)')
@@ -107,10 +114,16 @@ class AutomationEngine:
             self.budgets.ensure_record(row['id'],row['workflow_id'],policy,released=row['status'] not in {'running','rolling_back','queued','waiting_approval'})
 
     def _recover_interrupted_runs(self):
+        cutoff = now_ts()
+        stale = "status IN ('running','rolling_back','queued') AND (worker_lease_until IS NULL OR worker_lease_until<=?)"
         with self._con() as con:
-            rows=con.execute("SELECT id FROM workflow_runs WHERE status IN ('running','rolling_back','queued')").fetchall()
-            con.execute("UPDATE workflow_runs SET status='recovery_required',error='runtime restarted; owner review required before resuming current checkpoint',updated_at=?,completed_at=NULL WHERE status IN ('running','rolling_back','queued')",(now(),))
-        for row in rows: self.budgets.release(row['id'], reason='Recovery review required')
+            rows = con.execute(f'SELECT id FROM workflow_runs WHERE {stale}', (cutoff,)).fetchall()
+            con.execute(
+                f"UPDATE workflow_runs SET status='recovery_required',error='runtime restarted; owner review required before resuming current checkpoint',worker_instance_id=NULL,worker_lease_until=NULL,updated_at=?,completed_at=NULL WHERE {stale}",
+                (now(), cutoff),
+            )
+        for row in rows:
+            self.budgets.release(row['id'], reason='Recovery review required')
 
     def _expire_waiting_approvals(self):
         """Close workflow runs whose governed tool ticket expired or was invalidated."""
@@ -154,7 +167,8 @@ class AutomationEngine:
     def enable(self,automation_id,enabled=True):
         with self._con() as con: con.execute('UPDATE automations SET enabled=? WHERE id=?',(int(enabled),automation_id))
 
-    def create_workflow(self,title:str,trigger:dict,steps:list[dict],*,next_run_at=None,interval_seconds=None,policy:dict|None=None):
+    def create_workflow(self,title:str,trigger:dict,steps:list[dict],*,next_run_at=None,interval_seconds=None,policy:dict|None=None,enabled:bool=True):
+        if type(enabled) is not bool: raise ValueError('workflow enabled state must be a boolean')
         trigger=dict(trigger or {}); embedded_policy=trigger.pop('policy',None); policy=normalize_policy(policy if policy is not None else embedded_policy); t=str(trigger.get('type','event'))
         if t not in {'event','schedule','manual'}: raise ValueError('workflow trigger type must be event, schedule or manual')
         if not steps: raise ValueError('workflow requires at least one step')
@@ -166,7 +180,7 @@ class AutomationEngine:
             if not next_run_at: raise ValueError('scheduled workflow requires next_run_at')
         self._validate_schedule_trigger(trigger)
         wid=str(uuid.uuid4()); stamp=now()
-        with self._con() as con: con.execute('''INSERT INTO workflows(id,title,trigger_json,steps_json,enabled,paused,next_run_at,interval_seconds,created_at,updated_at,last_run_at,policy_json) VALUES(?,?,?,?,1,0,?,?,?,?,NULL,?)''',(wid,str(title),json.dumps(trigger),json.dumps(normalized),next_run_at,interval_seconds,stamp,stamp,json.dumps(policy)))
+        with self._con() as con: con.execute('''INSERT INTO workflows(id,title,trigger_json,steps_json,enabled,paused,next_run_at,interval_seconds,created_at,updated_at,last_run_at,policy_json) VALUES(?,?,?,?,?,0,?,?,?,?,NULL,?)''',(wid,str(title),json.dumps(trigger),json.dumps(normalized),int(enabled),next_run_at,interval_seconds,stamp,stamp,json.dumps(policy)))
         self._emit('workflow.created',workflow_id=wid,title=title); return wid
 
     def _normalize_step(self,step,position):
@@ -202,9 +216,21 @@ class AutomationEngine:
         allowed=set(range(5)) if repeat=='weekdays' else {int(trigger.get('weekday',6))}
         for offset in range(8):
             day=(current+timedelta(days=offset)).date()
-            candidate=datetime(day.year,day.month,day.day,hour,minute,tzinfo=zone)
-            if candidate.weekday() in allowed and candidate>current:
-                return candidate.astimezone(timezone.utc).isoformat()
+            # Resolve wall-clock schedules explicitly. Ambiguous fall-back times
+            # use the first occurrence (fold=0); nonexistent spring-forward
+            # times move forward by the size of the local clock gap.
+            wall=datetime(day.year,day.month,day.day,hour,minute)
+            candidate=wall.replace(tzinfo=zone,fold=0)
+            round_trip=candidate.astimezone(timezone.utc).astimezone(zone)
+            if round_trip.replace(tzinfo=None)!=wall:
+                gap=round_trip.utcoffset()-candidate.utcoffset()
+                if gap and gap.total_seconds()>0:
+                    candidate=(wall+gap).replace(tzinfo=zone,fold=0)
+                else:
+                    candidate=round_trip
+            candidate_utc=candidate.astimezone(timezone.utc)
+            if candidate.weekday() in allowed and candidate_utc>current.astimezone(timezone.utc):
+                return candidate_utc.isoformat()
         return None
 
     def workflows(self,*,include_archived=False):
@@ -247,6 +273,17 @@ class AutomationEngine:
         return self.workflow(workflow_id)
 
     def update_workflow(self,workflow_id,*,title,trigger,steps,next_run_at=None,interval_seconds=None):
+        # Serialize edits with run starts and refuse to change definitions used by
+        # active or recoverable runs (which may resume from a saved checkpoint).
+        with self._workflow_lifecycle_lock:
+            if self.workflow_has_active_runs(workflow_id):
+                raise RuntimeError('workflow has an active or recoverable run; finish or cancel it before editing')
+            return self._update_workflow_locked(
+                workflow_id, title=title, trigger=trigger, steps=steps,
+                next_run_at=next_run_at, interval_seconds=interval_seconds,
+            )
+
+    def _update_workflow_locked(self,workflow_id,*,title,trigger,steps,next_run_at=None,interval_seconds=None):
         title=str(title or '').strip()
         if not title or len(title)>200: raise ValueError('workflow title must be between 1 and 200 characters')
         trigger=dict(trigger or {}); embedded_policy=trigger.pop('policy',None)
@@ -298,17 +335,25 @@ class AutomationEngine:
             run_context={**(self.context_provider() or {}),**(context or {})}; key=idempotency_key or run_context.pop('idempotency_key',None)
             if key:
                 key=str(key)[:160]
-                with self._con() as con: existing=con.execute('SELECT id FROM workflow_runs WHERE workflow_id=? AND idempotency_key=?',(workflow_id,key)).fetchone()
-                if existing: return existing['id']
+                with self._con() as con: existing=con.execute('SELECT id,status FROM workflow_runs WHERE workflow_id=? AND idempotency_key=?',(workflow_id,key)).fetchone()
+                if existing:
+                    if existing['status'] == 'queued':
+                        if background: self._workflow_pool.submit(self._continue_run, existing['id'])
+                        else: self._continue_run(existing['id'])
+                    return existing['id']
             run_id=str(uuid.uuid4()); stamp=now()
             try: self.budgets.reserve_run(run_id,workflow_id,wf['policy'])
             except WorkflowBudgetError: self._emit('workflow.budget_exceeded',workflow_id=workflow_id,run_id=run_id,reason='Concurrent run limit reached'); raise
             try:
-                with self._con() as con: con.execute('''INSERT INTO workflow_runs(id,workflow_id,status,trigger_json,context_json,current_step,completed_steps_json,result_json,error,pending_approval_id,started_at,updated_at,completed_at,owner_id,device_id,session_id,reauthenticated_at,idempotency_key) VALUES(?,?, 'queued', ?, ?, 0, '[]', NULL, NULL, NULL, ?, ?, NULL, ?, ?, ?, ?, ?)''',(run_id,workflow_id,json.dumps(trigger_payload or {}),json.dumps(run_context,default=str),stamp,stamp,owner_id,device_id,session_id,reauthenticated_at,key))
+                with self._con() as con: con.execute('''INSERT INTO workflow_runs(id,workflow_id,status,trigger_json,context_json,current_step,completed_steps_json,result_json,error,pending_approval_id,started_at,updated_at,completed_at,owner_id,device_id,session_id,reauthenticated_at,idempotency_key,worker_instance_id,worker_lease_until) VALUES(?,?, 'queued', ?, ?, 0, '[]', NULL, NULL, NULL, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)''',(run_id,workflow_id,json.dumps(trigger_payload or {}),json.dumps(run_context,default=str),stamp,stamp,owner_id,device_id,session_id,reauthenticated_at,key,self._instance_id,now_ts()+self.RUN_LEASE_SECONDS))
             except sqlite3.IntegrityError:
                 self.budgets.release(run_id,reason='duplicate idempotent run request')
-                with self._con() as con: existing=con.execute('SELECT id FROM workflow_runs WHERE workflow_id=? AND idempotency_key=?',(workflow_id,key)).fetchone()
-                if existing: return existing['id']
+                with self._con() as con: existing=con.execute('SELECT id,status FROM workflow_runs WHERE workflow_id=? AND idempotency_key=?',(workflow_id,key)).fetchone()
+                if existing:
+                    if existing['status'] == 'queued':
+                        if background: self._workflow_pool.submit(self._continue_run, existing['id'])
+                        else: self._continue_run(existing['id'])
+                    return existing['id']
                 raise
         if background: self._workflow_pool.submit(self._continue_run,run_id)
         else: self._continue_run(run_id)
@@ -320,6 +365,8 @@ class AutomationEngine:
     def _continue_run(self,run_id,*,approved_result=None):
         lock=self._run_locks.setdefault(run_id,threading.Lock())
         if not lock.acquire(blocking=False): return
+        heartbeat_stop = None
+        heartbeat_thread = None
         try:
             run=self._run(run_id)
             if run['status'] in self.TERMINAL or run['status']=='recovery_required': return
@@ -327,10 +374,15 @@ class AutomationEngine:
             try: self.budgets.check(run_id,next_step=index)
             except WorkflowBudgetError as exc: self._budget_terminal(run_id,run,wf,exc); return
             if approved_result is not None: completed.append({'step':index,'kind':'approval_resume','result':approved_result}); index+=1; self.budgets.increment_completed_steps(run_id)
-            self._update_run(run_id,status='running',current_step=index,completed_steps_json=json.dumps(completed),pending_approval_id=None); self._emit('workflow.started',run_id=run_id,workflow_id=wf['id'],title=wf['title'])
+            if not self._claim_queued_run(run_id): return
+            heartbeat_stop = threading.Event()
+            heartbeat_thread = threading.Thread(target=self._heartbeat_run_lease, args=(run_id, heartbeat_stop), daemon=True)
+            heartbeat_thread.start()
+            self._update_run(run_id,current_step=index,completed_steps_json=json.dumps(completed),pending_approval_id=None); self._emit('workflow.started',run_id=run_id,workflow_id=wf['id'],title=wf['title'])
             while index<len(steps):
                 current=self._run(run_id)
                 if current['status'] in {'cancelled','recovery_required'}: return
+                if current.get('worker_instance_id') != self._instance_id or float(current.get('worker_lease_until') or 0) <= now_ts(): return
                 try: self.budgets.check(run_id,next_step=index)
                 except WorkflowBudgetError as exc: self._budget_terminal(run_id,current,wf,exc); return
                 step=steps[index]
@@ -352,7 +404,10 @@ class AutomationEngine:
             self._update_run(run_id,status='completed',result_json=json.dumps(result,default=str),completed_at=now()); self.budgets.release(run_id,reason='workflow completed')
             with self._con() as con: con.execute('UPDATE workflows SET last_run_at=?,updated_at=? WHERE id=?',(now(),now(),wf['id']))
             self._emit('workflow.completed',run_id=run_id,workflow_id=wf['id'],result=result)
-        finally: lock.release()
+        finally:
+            if heartbeat_stop is not None: heartbeat_stop.set()
+            if heartbeat_thread is not None: heartbeat_thread.join(timeout=1)
+            lock.release()
 
     @staticmethod
     def _authority_kwargs(run): return {f:run.get(f) for f in ('owner_id','device_id','session_id','reauthenticated_at') if run.get(f) is not None}
@@ -402,7 +457,7 @@ class AutomationEngine:
         self.budgets.check(run_id,next_step=int(run['current_step'])); authority=self._authority_kwargs(run)
         if reauthenticated_at is not None: authority['reauthenticated_at']=reauthenticated_at
         with self.budgets.enter(run_id,int(run['current_step']),0,'approval_resume'): result=self.executor.approve(approval_id,**authority)
-        self._update_run(run_id,status='queued',pending_approval_id=None); self._workflow_pool.submit(self._continue_run,run_id,approved_result=result); return {'run_id':run_id,'approval_id':approval_id,'resumed':True}
+        self._update_run(run_id,status='queued',pending_approval_id=None,worker_instance_id=self._instance_id,worker_lease_until=now_ts()+self.RUN_LEASE_SECONDS); self._workflow_pool.submit(self._continue_run,run_id,approved_result=result); return {'run_id':run_id,'approval_id':approval_id,'resumed':True}
     def reject_run(self,run_id,approval_id,*,owner_id=None,device_id=None,session_id=None):
         run=self._run(run_id)
         self._assert_authority(run,owner_id=owner_id,device_id=device_id,session_id=session_id)
@@ -512,9 +567,13 @@ class AutomationEngine:
     def resume_run(self,run_id,*,background=True,owner_id=None,device_id=None,session_id=None):
         run=self._run(run_id); self._assert_authority(run,owner_id=owner_id,device_id=device_id,session_id=session_id)
         if run['status'] not in {'recovery_required','interrupted'}: raise RuntimeError('workflow run is not waiting for recovery')
+        if run['status']=='recovery_required':
+            dispatches=self.budgets.status(run_id).get('dispatches',[])
+            if any(item.get('status')=='uncertain' for item in dispatches):
+                raise WorkflowRecoveryRequired('workflow verification/recovery required before resuming uncertain action')
         wf=self.workflow(run['workflow_id'])
         if not wf['enabled'] or wf['paused']: raise RuntimeError('workflow must be enabled and unpaused before resuming')
-        self.budgets.reacquire(run_id); self.budgets.check(run_id,next_step=int(run['current_step'])); self._update_run(run_id,status='queued',error=None,completed_at=None); self._emit('workflow.resumed',run_id=run_id,workflow_id=run['workflow_id'],checkpoint=int(run['current_step']))
+        self.budgets.reacquire(run_id); self.budgets.check(run_id,next_step=int(run['current_step'])); self._update_run(run_id,status='queued',error=None,completed_at=None,worker_instance_id=self._instance_id,worker_lease_until=now_ts()+self.RUN_LEASE_SECONDS); self._emit('workflow.resumed',run_id=run_id,workflow_id=run['workflow_id'],checkpoint=int(run['current_step']))
         if background: self._workflow_pool.submit(self._continue_run,run_id)
         else: self._continue_run(run_id)
         return {'run_id':run_id,'resumed':True,'checkpoint':int(run['current_step'])}
@@ -546,6 +605,39 @@ class AutomationEngine:
             except KeyError: item['budget']=None
             out.append(item)
         return out
+
+    def recent_workflow_run_summaries(self, limit=1000, *, device_id=None, session_id=None, restrict_binding=False):
+        """Read bounded, owner-safe workflow run summaries without mutating state.
+
+        This is intentionally separate from ``runs()``, which expires approval
+        tickets as part of its operational read path. Activity history only
+        needs the latest stored status and stable navigation identifiers.
+        """
+        limit = max(1, min(int(limit), 1000))
+        with self._con() as con:
+            rows = con.execute(
+                """SELECT r.id, r.workflow_id, w.title, r.status, r.updated_at
+                   FROM workflow_runs AS r
+                   LEFT JOIN workflows AS w ON w.id = r.workflow_id
+                   WHERE (r.owner_id IS NULL OR r.owner_id = 'owner')
+                     AND (? = 0 OR ((r.device_id IS NULL OR r.device_id = ?)
+                                    AND (r.session_id IS NULL OR r.session_id = ?)))
+                   ORDER BY r.updated_at DESC, r.id DESC LIMIT ?""",
+                (int(bool(restrict_binding)), device_id, session_id, limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def workflow_has_active_runs(self, workflow_id):
+        """Return whether any non-terminal run exists without loading run payloads."""
+        terminal = tuple(sorted(self.TERMINAL))
+        placeholders = ','.join('?' for _ in terminal)
+        with self._con() as con:
+            row = con.execute(
+                f'SELECT 1 FROM workflow_runs WHERE workflow_id=? AND status NOT IN ({placeholders}) LIMIT 1',
+                (str(workflow_id), *terminal),
+            ).fetchone()
+        return row is not None
+
     def run_binding(self,run_id):
         """Read canonical workflow owner/device/session binding without exposing prompts or reauthentication data."""
         with self._con() as con:
@@ -558,8 +650,38 @@ class AutomationEngine:
         status=self.budgets.apply_owner_override(run_id,updates)
         if run['status']=='budget_exceeded': self._update_run(run_id,status='recovery_required',error='owner override applied; recovery review required',completed_at=None); self._emit('workflow.recovery_required',run_id=run_id,workflow_id=run['workflow_id'],reason='owner budget override applied')
         return status
+    def _claim_queued_run(self, run_id):
+        # A process-local lock cannot coordinate multiple scheduler instances.
+        # Claim the durable run row before any step can produce side effects.
+        with self._con() as con:
+            changed = con.execute(
+                "UPDATE workflow_runs SET status='running',worker_instance_id=?,worker_lease_until=?,updated_at=? WHERE id=? AND status='queued'",
+                (self._instance_id, now_ts() + self.RUN_LEASE_SECONDS, now(), str(run_id)),
+            ).rowcount
+        return changed == 1
+
+    def _heartbeat_run_lease(self, run_id, stop_event):
+        interval = max(1.0, float(self.RUN_LEASE_HEARTBEAT_SECONDS))
+        while not stop_event.wait(interval):
+            try:
+                with self._con() as con:
+                    changed = con.execute(
+                        "UPDATE workflow_runs SET worker_lease_until=?,updated_at=? WHERE id=? AND status='running' AND worker_instance_id=?",
+                        (now_ts() + self.RUN_LEASE_SECONDS, now(), str(run_id), self._instance_id),
+                    ).rowcount
+            except sqlite3.Error:
+                changed = 0
+            if changed != 1:
+                cancel_event = self._run_cancel_events.get(str(run_id))
+                if cancel_event:
+                    cancel_event.set()
+                return
+
     def _update_run(self,run_id,**fields):
         if not fields: return
+        if fields.get('status') in self.TERMINAL | {'recovery_required', 'waiting_approval'}:
+            fields.setdefault('worker_instance_id', None)
+            fields.setdefault('worker_lease_until', None)
         fields['updated_at']=now(); columns=','.join(f'{k}=?' for k in fields)
         unknown=set(fields)-self.RUN_UPDATE_FIELDS
         if unknown: raise ValueError(f'invalid workflow run fields: {sorted(unknown)}')
@@ -569,39 +691,95 @@ class AutomationEngine:
 
     def start(self):
         if self._thread and self._thread.is_alive(): return
-        self._stop.clear(); self._thread=threading.Thread(target=self._loop,daemon=True,name='personal-ai-automation'); self._thread.start()
+        self._stop.clear()
+        with self._scheduler_lock: self._scheduler_state='starting'
+        self._thread=threading.Thread(target=self._loop,daemon=True,name='personal-ai-automation'); self._thread.start()
     def stop(self):
         self._stop.set()
         if self._thread and self._thread.is_alive(): self._thread.join(timeout=max(1.0,self.poll_seconds+.5))
+        if not self._thread or not self._thread.is_alive():
+            with self._scheduler_lock: self._scheduler_state='stopped'
         self._workflow_pool.shutdown(wait=False,cancel_futures=True); self._step_pool.shutdown(wait=False,cancel_futures=True)
+    def scheduler_status(self):
+        """Return a safe health summary; never include exception text or task data."""
+        alive=bool(self._thread and self._thread.is_alive())
+        with self._scheduler_lock:
+            state=self._scheduler_state if alive else ('stopped' if self._stop.is_set() or self._thread is None else 'unavailable')
+            return {'state':state,'poll_seconds':self.poll_seconds,
+                    'last_cycle_at':self._scheduler_last_cycle_at,
+                    'last_error_type':self._scheduler_last_error_type}
     def _loop(self):
         while not self._stop.wait(self.poll_seconds):
-            self._expire_waiting_approvals()
-            if self.executor:
-                with self._con() as con: due=con.execute('SELECT * FROM automations WHERE enabled=1 AND next_run_at<=? ORDER BY next_run_at',(now(),)).fetchall()
-                for row in due: self._run_one(row)
-            self._run_due_workflows()
-    def _run_due_workflows(self):
-        with self._con() as con: rows=con.execute('SELECT * FROM workflows WHERE archived_at IS NULL AND enabled=1 AND paused=0 AND next_run_at IS NOT NULL AND next_run_at<=? ORDER BY next_run_at',(now(),)).fetchall()
-        for row in rows:
-            try: self.run_workflow(row['id'],trigger_payload={'type':'schedule'},background=True)
-            except WorkflowBudgetError as exc: self._emit('workflow.skipped',workflow_id=row['id'],reason=exc.user_message)
-            except RuntimeError as exc: self._emit('workflow.skipped',workflow_id=row['id'],reason=str(exc))
-            if row['interval_seconds']:
-                nxt=datetime.fromtimestamp(now_ts()+int(row['interval_seconds']),timezone.utc).isoformat()
-                with self._con() as con: con.execute('UPDATE workflows SET next_run_at=?,updated_at=? WHERE id=?',(nxt,now(),row['id']))
+            try:
+                self._expire_waiting_approvals()
+                if self.executor:
+                    with self._con() as con: due=con.execute('SELECT * FROM automations WHERE enabled=1 AND next_run_at<=? ORDER BY next_run_at',(now(),)).fetchall()
+                    for row in due: self._run_one(row)
+                self._run_due_workflows()
+            except Exception as exc:
+                with self._scheduler_lock:
+                    self._scheduler_state='degraded'
+                    self._scheduler_last_error_type=type(exc).__name__
+                try: self._emit('automation.scheduler_cycle_failed',error_type=type(exc).__name__)
+                except Exception: pass
             else:
-                trigger=json.loads(row['trigger_json'] or '{}')
-                nxt=self._next_recurring_run(trigger)
-                with self._con() as con: con.execute('UPDATE workflows SET next_run_at=?,updated_at=? WHERE id=?',(nxt,now(),row['id']))
+                with self._scheduler_lock:
+                    self._scheduler_state='running'
+                    self._scheduler_last_cycle_at=now()
+                    self._scheduler_last_error_type=None
+        with self._scheduler_lock: self._scheduler_state='stopped'
+    def _run_due_workflows(self):
+        with self._con() as con:
+            rows = con.execute(
+                "SELECT * FROM workflows WHERE archived_at IS NULL AND enabled=1 AND paused=0 AND next_run_at IS NOT NULL AND next_run_at<=? ORDER BY next_run_at",
+                (now(),),
+            ).fetchall()
+        for row in rows:
+            scheduled_at = str(row['next_run_at'])
+            try:
+                self.run_workflow(
+                    row['id'],
+                    trigger_payload={'type': 'schedule'},
+                    background=True,
+                    idempotency_key=f'schedule:{scheduled_at}',
+                )
+            except WorkflowBudgetError as exc:
+                self._emit('workflow.skipped', workflow_id=row['id'], reason=exc.user_message)
+            except RuntimeError as exc:
+                self._emit('workflow.skipped', workflow_id=row['id'], reason=str(exc))
+            if row['interval_seconds']:
+                nxt = datetime.fromtimestamp(now_ts() + int(row['interval_seconds']), timezone.utc).isoformat()
+            else:
+                trigger = json.loads(row['trigger_json'] or '{}')
+                nxt = self._next_recurring_run(trigger)
+            # Compare-and-set so competing scheduler processes cannot move the
+            # same recurring schedule twice or change its cadence.
+            with self._con() as con:
+                con.execute(
+                    'UPDATE workflows SET next_run_at=?,updated_at=? WHERE id=? AND next_run_at=? AND archived_at IS NULL AND enabled=1 AND paused=0',
+                    (nxt, now(), row['id'], scheduled_at),
+                )
+
     def _run_one(self,row):
         result={'executed':False}
+        keys=set(row.keys())
+        next_run_at=row['next_run_at'] if 'next_run_at' in keys else None
+        last_run_at=row['last_run_at'] if 'last_run_at' in keys else None
+        occurrence=str(next_run_at or last_run_at or row['id'])[:160]
+        occurrence_run_id=f"automation:{row['id']}:{occurrence}"
+        occurrence_event={
+            'automation_id':row['id'],
+            'run_id':occurrence_run_id,
+            'occurrence_identity':occurrence,
+            'scheduled_at':str(next_run_at or ''),
+        }
+        self._emit('automation.started',**occurrence_event)
         try:
             condition=json.loads(row['condition_json'] or '{}'); context=self.context_provider() or {}
-            if condition and not evaluate_condition(condition,context): result={'executed':False,'reason':'condition_false'}; self._emit('automation.skipped',automation_id=row['id'])
-            else: result={'executed':True,'reply':self.executor.chat(row['prompt'])}; self._emit('automation.completed',automation_id=row['id'])
-        except ConfirmationRequired as approval: result={'executed':False,'reason':'approval_required','approval_id':approval.approval_id}; self._emit('automation.approval_required',automation_id=row['id'],approval_id=approval.approval_id,tool=approval.tool_name)
-        except Exception as exc: result={'executed':False,'error':sanitize_sensitive_text(str(exc))[:1000]}; self._emit('automation.failed',automation_id=row['id'],error=type(exc).__name__)
+            if condition and not evaluate_condition(condition,context): result={'executed':False,'reason':'condition_false'}; self._emit('automation.skipped',**occurrence_event)
+            else: result={'executed':True,'reply':self.executor.chat(row['prompt'])}; self._emit('automation.completed',**occurrence_event)
+        except ConfirmationRequired as approval: result={'executed':False,'reason':'approval_required','approval_id':approval.approval_id}; self._emit('automation.approval_required',**occurrence_event,approval_id=approval.approval_id,tool=approval.tool_name)
+        except Exception as exc: result={'executed':False,'error':sanitize_sensitive_text(str(exc))[:1000]}; self._emit('automation.failed',**occurrence_event,error=type(exc).__name__)
         finally:
             with self._con() as con:
                 if row['interval_seconds']:

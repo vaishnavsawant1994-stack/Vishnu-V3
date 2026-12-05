@@ -109,7 +109,8 @@
        ['Search messages',openMobileSearch],
        ['Files',()=>switchTab('Files')],['Tasks',()=>switchTab('Tasks')],
        ['Research',()=>switchTab('Research')],['Code',()=>switchTab('Code')],
-       ['Plans',()=>switchTab('Plans')],['Link Project',()=>guarded(linkProjectPicker)],
+       ['Plans',()=>switchTab('Plans')],['Vishnu AI',modelDialog],
+       ['Link Project',()=>guarded(linkProjectPicker)],
        ['Conversation options',openCanonicalMenu]
      ]);
    }
@@ -271,7 +272,7 @@
    alertDialog('Vishnu AI',state==='ready'||state==='available'
      ?'This conversation uses your existing configured model route; per-chat model overrides are not enabled.'
      :'AI status: '+state+'. Configure an authorized model in Settings.',[
-     ['AI Settings',()=>nav('settings')]
+     ['AI Settings',()=>bridge()?.openAISettings?.()??nav('settings')]
    ]);
  }
  function alertDialog(title,detail,extra=[]){
@@ -526,7 +527,7 @@
      renderRows(ref.history,rows,'No saved conversations yet. Start a Work Conversation.',row=>{
        const t=row.updated_at||row.created_at;
        const date=t?new Date(t):null;
-       const stamp=date&&!Number.isNaN(date.getTime())?new Intl.DateTimeFormat(navigator.language,{month:'short',day:'numeric'}).format(date):'';
+       const stamp=date&&!Number.isNaN(date.getTime())?(typeof window.formatUserDate==='function'?window.formatUserDate(date,{month:'short',day:'numeric'}):new Intl.DateTimeFormat(navigator.language,{month:'short',day:'numeric'}).format(date)):'';
        const el=itemRow('◉',row.title||'Conversation',stamp,()=>guarded(async()=>{
          const old=currentId();
          if(old)drafts.set(old,$('message')?.value||'');

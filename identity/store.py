@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
+from functools import wraps
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -9,6 +11,14 @@ from typing import Any
 from .body import BodyManifest, BodyRevisionStatus
 from .migrations import migrate_identity_schema
 from .self_model import SelfProfile
+
+
+def _serialized(method):
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return wrapper
 
 
 def _now() -> str:
@@ -31,11 +41,13 @@ class IdentityStore:
         if connection is not None and db_path is not None:
             raise ValueError("provide db_path or connection, not both")
         self._owns_connection = connection is None
-        self.connection = connection or sqlite3.connect(str(db_path or ":memory:"))
+        self._lock = threading.RLock()
+        self.connection = connection or sqlite3.connect(str(db_path or ":memory:"), check_same_thread=False)
         self.connection.row_factory = sqlite3.Row
         self.connection.execute("PRAGMA foreign_keys = ON")
         migrate_identity_schema(self.connection)
 
+    @_serialized
     def close(self) -> None:
         if self._owns_connection:
             self.connection.close()
@@ -46,6 +58,7 @@ class IdentityStore:
     def __exit__(self, *_exc_info: object) -> None:
         self.close()
 
+    @_serialized
     def append_self_version(self, profile: SelfProfile, *, created_by: str) -> int:
         actor = str(created_by or "").strip()
         if not actor:
@@ -69,12 +82,14 @@ class IdentityStore:
             )
         return version
 
+    @_serialized
     def get_self_version(self, version: int) -> SelfProfile | None:
         row = self.connection.execute(
             "SELECT payload_json FROM identity_self_versions WHERE version = ?", (version,)
         ).fetchone()
         return SelfProfile.from_dict(json.loads(row[0])) if row else None
 
+    @_serialized
     def latest_self_version(self) -> tuple[int, SelfProfile] | None:
         row = self.connection.execute(
             """
@@ -88,6 +103,7 @@ class IdentityStore:
             return None
         return int(row["version"]), SelfProfile.from_dict(json.loads(row["payload_json"]))
 
+    @_serialized
     def record_body_revision(
         self,
         manifest: BodyManifest,
@@ -147,12 +163,14 @@ class IdentityStore:
             )
         return revision_id
 
+    @_serialized
     def get_body_revision(self, revision_id: str) -> dict[str, Any] | None:
         row = self.connection.execute(
             "SELECT * FROM software_body_revisions WHERE revision_id = ?", (revision_id,)
         ).fetchone()
         return dict(row) if row else None
 
+    @_serialized
     def active_body_revision(self) -> dict[str, Any] | None:
         row = self.connection.execute(
             """
@@ -165,6 +183,7 @@ class IdentityStore:
         ).fetchone()
         return dict(row) if row else None
 
+    @_serialized
     def activate_body_revision(self, revision_id: str, *, actor: str) -> None:
         actor = str(actor or "").strip()
         if not actor:
@@ -208,6 +227,7 @@ class IdentityStore:
                 now=now,
             )
 
+    @_serialized
     def set_state(self, key: str, value: Any) -> None:
         normalized = str(key or "").strip()
         if not normalized:
@@ -225,12 +245,14 @@ class IdentityStore:
                 (normalized, _json(value), now),
             )
 
+    @_serialized
     def get_state(self, key: str, default: Any = None) -> Any:
         row = self.connection.execute(
             "SELECT value_json FROM identity_state WHERE key = ?", (str(key),)
         ).fetchone()
         return json.loads(row[0]) if row else default
 
+    @_serialized
     def list_events(self, *, event_type: str | None = None) -> list[dict[str, Any]]:
         if event_type is None:
             rows = self.connection.execute(

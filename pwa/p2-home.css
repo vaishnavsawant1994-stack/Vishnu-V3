@@ -206,6 +206,9 @@ body.v-ref.p2-home-ready.home-landing #homeProjectsSection.p2-home-projects {
 body.v-ref.p2-home-ready.home-landing #homeProjectsSection.p2-home-projects .v-recent-head {margin:0 1px 8px}
 body.v-ref.p2-home-ready.home-landing #homeProjectsSection.p2-home-projects .v-recent-head h2 {font-size:12px}
 body.v-ref.p2-home-ready.home-landing #homeProjectsSection.p2-home-projects .v-project-list {gap:6px}
+body.v-ref.p2-home-ready.home-landing #homeProjectsSection.p2-home-projects .v-project-list {
+  grid-template-columns:minmax(0,1fr)
+}
 body.v-ref.p2-home-ready.home-landing #homeProjectsSection.p2-home-projects .v-project {
   width:100%;min-height:52px;padding:8px 10px;border:1px solid rgba(47,119,209,.2);
   border-radius:10px;background:rgba(4,24,51,.55);text-align:left
@@ -386,7 +389,8 @@ body.v-ref.p2-home-ready .p2-work-order:hover {
   body.v-ref.p2-home-ready .p2-lower {grid-template-columns:1fr}
   body.v-ref.p2-home-ready.home-landing .p2-lower > * {min-height:0}
   body.v-ref.p2-home-ready .p2-tool-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
-  html body.v-ref.p2-home-ready.home-landing .topbar {
+  html body.home-landing:not(.focused-module) .topbar {
+    display:grid!important;
     display:grid!important;visibility:visible!important;
     grid-template-columns:44px minmax(0,1fr) 44px!important;
     gap:0!important;min-height:53px!important;height:53px!important;
@@ -404,7 +408,16 @@ body.v-ref.p2-home-ready .p2-work-order:hover {
   }
   html body.v-ref.p2-home-ready.home-landing .v-home-title::before {display:none!important}
   html body.v-ref.p2-home-ready.home-landing .topbar-actions {
-    grid-column:3!important;grid-row:1!important;justify-self:end!important
+    display:flex!important;position:absolute!important;right:0!important;top:50%!important;
+    transform:translateY(-50%)!important;grid-column:auto!important;grid-row:auto!important;
+    justify-self:auto!important;margin:0!important;padding:0!important
+  }
+  html body.v-ref.p2-home-ready.home-landing .topbar-actions #ownerButton,
+  html body.v-ref.p2-home-ready.home-landing .topbar-actions #chatMenuButton,
+  html body.v-ref.p2-home-ready.home-landing .topbar-actions #chatDetailsTop {display:none!important}
+  html body.v-ref.p2-home-ready.home-landing .topbar-actions .p2-mobile-notifications {
+    position:absolute!important;right:0!important;top:50%!important;transform:translateY(-50%)!important;
+    margin:0!important
   }
   body.v-ref.p2-home-ready.home-landing .reference-mobile-nav {
     display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;
@@ -434,6 +447,29 @@ body.v-ref.p2-home-ready .p2-work-order:hover {
   html body.v-ref.p2-home-ready.home-landing #composer {position:relative!important;bottom:auto!important}
   html body.v-ref.p2-home-ready.home-landing .v-shortcuts {position:static!important;width:100%!important}
   html body.v-ref.p2-home-ready.home-landing .p2-greeting {display:block!important}
+}
+@media(max-width:900px) and (orientation:portrait) and (max-height:520px) {
+  html body.v-ref.p2-home-ready.home-landing #composer {
+    position:fixed!important;left:10px!important;right:10px!important;
+    bottom:calc(64px + env(safe-area-inset-bottom))!important;
+    width:auto!important;max-width:none!important;margin:0!important;z-index:45!important
+  }
+}
+@media(max-width:900px) and (orientation:landscape) and (max-height:520px) {
+  html body.v-ref.p2-home-ready.home-landing #composer {
+    position:fixed!important;left:10px!important;right:10px!important;
+    bottom:calc(64px + env(safe-area-inset-bottom))!important;
+    width:auto!important;max-width:none!important;margin:0!important;z-index:45!important
+  }
+}
+@media(min-width:901px) {
+  /* Home's desktop header needs an explicit shrink-to-fit width: with all
+     legacy identity controls hidden, width:auto collapses the fixed grid. */
+  html body.v-ref.p2-home-ready.home-landing:not(.focused-module) .topbar {
+    width:min(calc(100vw - 212px),720px)!important;
+    left:calc(50% + 106px)!important;right:auto!important;
+    transform:translateX(-50%)!important;margin:0!important
+  }
 }
 @media(prefers-reduced-motion:reduce) {
   body.v-ref.p2-home-ready .p2-core-avatar {filter:none}
@@ -482,7 +518,7 @@ html body.v-ref.p2-home-ready.home-landing #composer.has-text #sendButton svg {
 }
 @media(max-width:900px) {
  html body.v-ref.p2-home-ready.home-landing #composer .attach-button {
-   width:42px!important;height:42px!important;min-width:42px!important;min-height:42px!important
+   width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important
  }
 }
 
@@ -544,12 +580,17 @@ body.v-ref.p2-home-ready .p2-dialog-buttons button {
   background:#072b5a;color:#eff8ff;cursor:pointer
 }
 @media(max-width:900px) {
+  html body.v-ref.home-landing:not(.focused-module) .topbar {
+    position:fixed!important;top:0!important;left:0!important;right:0!important;
+    width:auto!important;z-index:61!important
+  }
   html body.v-ref.p2-home-ready.home-landing .home-sphere-stage::after {width:210px;height:78px}
   html body.v-ref.p2-home-ready.home-landing .home-sphere-stage::before {width:145px}
-  html body.v-ref.p2-home-ready.home-landing .topbar {
+  html body.v-ref.p2-home-ready.home-landing:not(.focused-module) .topbar {
     position:fixed!important;top:0;left:0;right:0;z-index:61;
     background:linear-gradient(180deg,rgba(2,12,31,.99),rgba(3,18,43,.96))!important
   }
+  html body.v-ref.p2-home-ready.conversation-drawer-open:not(.focused-module) .topbar {z-index:30!important}
 }
 @media(prefers-reduced-motion:reduce) {
   html body.v-ref.p2-home-ready.home-landing .home-sphere-stage::after {animation:none!important}
@@ -572,16 +613,33 @@ body.v-ref.p2-home-ready.home-landing .reference-desktop-sidebar .p2-sidebar-sea
 body.v-ref.p2-home-ready.home-landing .reference-desktop-sidebar .p2-sidebar-more {
   border-bottom:1px solid rgba(57,115,193,.16)!important
 }
+body.v-ref.p2-home-ready .p2-sidebar-more-menu {
+  position:fixed;z-index:2600;display:grid;gap:4px;width:220px;padding:7px;
+  border:1px solid rgba(57,145,221,.4);border-radius:12px;
+  background:linear-gradient(160deg,#071b35,#030d1c);box-shadow:0 14px 38px rgba(0,0,0,.5)
+}
+body.v-ref.p2-home-ready .p2-sidebar-more-menu button {
+  min-height:42px;padding:8px 11px;border:1px solid transparent;border-radius:8px;
+  background:transparent;color:#dceaff;text-align:left;font:inherit;cursor:pointer
+}
+body.v-ref.p2-home-ready .p2-sidebar-more-menu button:hover,
+body.v-ref.p2-home-ready .p2-sidebar-more-menu button:focus-visible {
+  border-color:rgba(0,175,255,.45);background:rgba(6,84,150,.3);outline:none
+}
 
 
 /* Approved composer layout keeps both microphone and send affordances visible.
  * Empty drafts cannot be submitted; the canonical conversation handler owns sends. */
 html body.v-ref.p2-home-ready.home-landing #composer #micButton {
   display:grid!important;grid-column:3!important;grid-row:1!important;
+  box-sizing:border-box!important;width:44px!important;height:44px!important;
+  min-width:44px!important;min-height:44px!important;
   color:#bcdfff!important
 }
 html body.v-ref.p2-home-ready.home-landing #composer #sendButton {
   display:grid!important;grid-column:4!important;grid-row:1!important;
+  box-sizing:border-box!important;width:44px!important;height:44px!important;
+  min-width:44px!important;min-height:44px!important;
   background:linear-gradient(145deg,#08a9ff,#0056d5)!important;
   border:1px solid rgba(52,195,255,.8)!important;
   box-shadow:0 0 15px rgba(0,125,255,.45)!important;
@@ -601,7 +659,7 @@ html body.v-ref.p2-home-ready.home-landing #composer #sendButton svg {
 }
 @media(max-width:900px) {
   html body.v-ref.p2-home-ready.home-landing #composer {
-    grid-template-columns:35px minmax(0,1fr) 37px 39px!important;
+    grid-template-columns:44px minmax(0,1fr) 44px 44px!important;
     gap:3px!important
   }
   html body.v-ref.p2-home-ready.home-landing #composer #micButton {
@@ -610,6 +668,32 @@ html body.v-ref.p2-home-ready.home-landing #composer #sendButton svg {
   html body.v-ref.p2-home-ready.home-landing #composer #sendButton {
     grid-column:4!important;grid-row:1!important
   }
+
+  /* Focused module pages share the phone bar; keep their scroll viewport
+   * above it so the last row remains visible and tappable. */
+  html body.v-ref.p2-home-ready.focused-module .module-panel.open:not([data-surface="settings"]):not([data-surface="owner"]) {
+    inset-block-end:calc(env(safe-area-inset-bottom) + 80px)!important;
+  }
+
+  /* Once a module opens, its own header and actions replace Home's mobile
+   * shortcuts. Hide the Home bar so it cannot cover page controls. */
+  html body.v-ref.p2-home-ready:has(#modulePanel.open) .reference-mobile-nav {
+    display:none!important;
+    pointer-events:none!important;
+  }
+
+  /* Settings uses its own hub and back control on phones. Keep the global
+   * bottom bar from covering the lower Settings rows and stealing taps. */
+  html body.v-ref.p2-home-ready:has(#modulePanel.open[data-surface="settings"]) .reference-mobile-nav {
+    display:none!important;
+    pointer-events:none!important;
+  }
+}
+
+/* Local Direct Home has no owner account surface; Settings remains available in navigation. */
+html body.direct-home-dev .reference-owner,
+html body.direct-home-dev .reference-desktop-tools .reference-profile {
+  display: none !important;
 }
 
 /* P1 security boundary: Home chrome must never overlap first-device creation,
@@ -639,3 +723,39 @@ html body.v-ref.p2-home-ready.today-command-mode .reference-mobile-nav {
     pointer-events:none!important;
   }
 }
+
+/* Keep focused app pages inside the space left by the persistent desktop rail.
+   Their fixed viewport panel previously started at x=0, leaving its buttons
+   visibly underneath the higher-z-index navigation. */
+@media (min-width: 901px) {
+  html body.v-ref.p2-home-ready.focused-module #modulePanel.module-panel.open:not([data-surface="projects"]) {
+    inset: 68px 12px 12px 212px !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    transform: none !important;
+    overflow: hidden !important;
+  }
+  html body.v-ref.p2-home-ready.reference-sidebar-collapsed.focused-module #modulePanel.module-panel.open:not([data-surface="projects"]) {
+    inset-inline-start: 0 !important;
+  }
+}
+
+/* Make the local authentication bypass explicit in every Direct Home client. */
+.direct-home-notice {
+  display: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 10px 18px 0;
+  padding: 10px 14px;
+  border: 1px solid rgba(244, 191, 93, .55);
+  border-radius: 12px;
+  background: rgba(108, 72, 18, .22);
+  color: #ffe8b4;
+  font-size: .9rem;
+  line-height: 1.4;
+}
+.direct-home-notice strong { font-weight: 750; }
+html body.direct-home-dev .direct-home-notice { display: flex; }

@@ -41,10 +41,10 @@ def install(cls):
     original_status=cls.status; original_record_outcome=cls.record_outcome
     original_recover=cls._recover_after_restart; original_validate_tasks=cls._validate_tasks
 
-    def _save_goal(self,goal):
-        with self._lock: return original_save_goal(self,goal)
-    def _save_plan(self,plan):
-        with self._lock: return original_save_plan(self,plan)
+    def _save_goal(self,goal,*,commit=True):
+        with self._lock: return original_save_goal(self,goal,commit=commit)
+    def _save_plan(self,plan,*,commit=True):
+        with self._lock: return original_save_plan(self,plan,commit=commit)
     def _save_agent(self,agent):
         with self._lock: return original_save_agent(self,agent)
     def goal(self,goal_id,*,owner_id=None):
@@ -57,14 +57,14 @@ def install(cls):
         with self._lock: return original_record_outcome(self,objective,result,success=success,evidence=evidence)
     def _recover_after_restart(self):
         with self._lock: return original_recover(self)
-    def _event(self,kind,*,goal_id=None,plan_id=None,**safe):
+    def _event(self,kind,*,goal_id=None,plan_id=None,_commit=True,_dispatch=True,**safe):
         clean=sanitize(safe)
         with self._lock:
             if self._db is not None:
                 self._db.execute('INSERT INTO p10_events(goal_id,plan_id,kind,safe_json,created_at) VALUES(?,?,?,?,?)',(goal_id,plan_id,kind,json.dumps(clean,default=str,sort_keys=True)[:4000],time.time()))
                 self._db.execute('DELETE FROM p10_events WHERE id NOT IN (SELECT id FROM p10_events ORDER BY id DESC LIMIT ?)',(self.MAX_HISTORY,))
-                self._db.commit()
-        self._emit('p10.'+kind,goal_id=goal_id,plan_id=plan_id,**clean)
+                if _commit:self._db.commit()
+        if _dispatch:self._emit('p10.'+kind,goal_id=goal_id,plan_id=plan_id,**clean)
 
     def _validate_tasks(self,tasks,parent_goal):
         """Keep the canonical validator authoritative, then retain only bounded dispatch data."""
@@ -110,7 +110,9 @@ def install(cls):
         task['operation_plan_id']=op_plan['id']; task['status']='RUNNING'; plan['state']='RUNNING'; self._save_plan(plan)
         result=self.operations.execute(op_plan['id'],owner_id=owner_id,device_id=device_id,session_id=session_id,reauthenticated_at=reauthenticated_at,background=background)
         operation=result.get('operation') if isinstance(result,dict) else None
-        if isinstance(result,dict) and result.get('approval_required'): task['status']='WAITING_APPROVAL'; plan['state']='WAITING_APPROVAL'
+        if isinstance(result,dict) and result.get('blocked'):
+            task['status']='BLOCKED'; task['block_reason']=str(result.get('reason') or 'P6 policy gate blocked execution')[:300]; plan['state']='BLOCKED'
+        elif isinstance(result,dict) and result.get('approval_required'): task['status']='WAITING_APPROVAL'; plan['state']='WAITING_APPROVAL'
         elif operation and operation.get('status')=='waiting_approval': task['status']='WAITING_APPROVAL'; task['operation_id']=operation.get('operation_id'); task['approval_ref']=operation.get('approval_id'); plan['state']='WAITING_APPROVAL'
         elif operation and operation.get('outcome_state') in {'VERIFIED','RECOVERED'}: task['status']='COMPLETED'; task['result_ref']=operation.get('operation_id'); plan['state']='COMPLETED' if all(x['status']=='COMPLETED' for x in plan['tasks']) else 'RUNNING'
         elif operation and operation.get('outcome_state')=='UNCERTAIN': task['status']='UNCERTAIN'; task['operation_id']=operation.get('operation_id'); plan['state']='UNCERTAIN'

@@ -48,3 +48,19 @@ def test_passkey_metadata_persists_without_private_key_material(tmp_path):
     assert stored['public_key'] == b'public-key'
     reopened.use_passkey(b'credential', 5)
     assert reopened.passkey(b'credential')['sign_count'] == 5
+
+
+def test_passkey_removal_preserves_a_remaining_sign_in_method(tmp_path):
+    access = OwnerAccessStore(tmp_path / 'owner-access.sqlite3')
+    access.save_passkey(b'only-passkey', b'public-key', 0, 'Only passkey')
+    try:
+        access.remove_passkey(b'only-passkey')
+    except ValueError as exc:
+        assert 'another owner sign-in method' in str(exc)
+    else:
+        raise AssertionError('the last owner sign-in method was removed')
+
+    access.set_password('a-secure-owner-password')
+    result = access.remove_passkey(b'only-passkey')
+    assert result == {'removed': True, 'name': 'Only passkey', 'remaining': 0}
+    assert access.passkeys() == []

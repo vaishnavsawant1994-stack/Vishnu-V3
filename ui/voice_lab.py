@@ -20,7 +20,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ui.design_tokens import fit_window_to_screen, stylesheet as design_system_stylesheet
+from ui.design_tokens import fit_window_to_screen, stylesheet_for_preferences
 from ui.voice_lab_telephony import TelephonyLabPage
 from voice.lab.catalog import all_capabilities, gaps, qualification_required
 from voice.lab.comparison import ComparisonCandidate, ProviderComparison
@@ -98,7 +98,7 @@ class VoiceLabDialog(QDialog):
 
         self.setWindowTitle("Vishnu — Voice Lab")
         fit_window_to_screen(self, preferred=(1080, 820), minimum=(780, 600))
-        self.setStyleSheet(design_system_stylesheet())
+        self.setStyleSheet(stylesheet_for_preferences(runtime.get('preferences')))
         layout = QVBoxLayout(self)
         heading = QLabel("VISHNU VOICE LAB")
         heading.setStyleSheet("font-size:20px;font-weight:650")

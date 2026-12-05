@@ -14,37 +14,62 @@ try{
   await page.waitForFunction(()=>document.querySelector('#devicePill')?.textContent==='Trusted device');
   const cards=page.locator('.v-shortcuts .p2-tile');
   await cards.first().waitFor();
-  assert.equal(await cards.count(),6,'Home should show all six canonical quick actions');
-  const card=label=>cards.filter({hasText:label}).first();
+  assert.equal(await cards.count(),8,'Home should show all eight canonical quick actions');
+  const card=label=>cards.filter({has:page.getByText(label,{exact:true})}).first();
+  let addTaskWrites=0;
+  page.on('request',request=>{if(request.method()==='POST')addTaskWrites++});
+  const returnHome=async()=>{
+    const today=page.locator('#todayScreen');
+    if(await today.getAttribute('aria-hidden')==='false'){
+      if(await page.locator('body').evaluate(node=>node.classList.contains('today-command-mode'))){
+        await page.locator('#todayCommandDashboard [data-p203="home"]:visible').first().click();
+      }else{
+        await page.locator('#todayScreenClose').click();
+      }
+      await today.waitFor({state:'hidden'});
+    }
+    await page.evaluate(()=>window.openModule('home'));
+    await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
+    await cards.first().waitFor({state:'visible'});
+  };
 
   await card('Today').click();
   await page.waitForFunction(()=>document.querySelector('#todayScreen')?.getAttribute('aria-hidden')==='false'||document.querySelector('#modulePanel')?.dataset.surface==='today');
   const today=page.locator('#todayScreen');
-  if(await today.getAttribute('aria-hidden')==='false'){
-    await page.locator('#todayScreenClose').click();
-    await today.waitFor({state:'hidden'});
-  }else{
+  if(await today.getAttribute('aria-hidden')!=='false'){
     assert.equal(await page.locator('#modulePanel').getAttribute('data-surface'),'today','Today card should open the Today module in the current Home layout');
     await page.locator('#moduleBody').getByText(/Today/i).first().waitFor();
   }
+  await returnHome();
 
-  await page.evaluate(()=>window.openModule('home'));
+  const writesBeforeAddTask=addTaskWrites;
+  await card('Add task').click();
+  await page.locator('#todayDialog').waitFor({state:'visible'});
+  assert.equal(addTaskWrites,writesBeforeAddTask,'Opening Home Add task must not save anything');
+  await page.locator('#todayCancel').click();
+  await page.locator('#todayDialog').waitFor({state:'hidden'});
+  assert.equal(addTaskWrites,writesBeforeAddTask,'Canceling Home Add task must not write data');
+  assert.equal(await page.evaluate(()=>document.body.classList.contains('home-landing')),true,
+    'Canceling Home Add task should return to the Home surface');
+
+  await returnHome();
   await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
   await card('My Work').click();
   await page.waitForFunction(()=>document.querySelector('#modulePanel')?.dataset.surface==='work');
   await page.locator('#moduleBody').getByText(/Live work|Work/i).first().waitFor();
 
-  await page.evaluate(()=>window.openModule('home'));
+  await returnHome();
   await card('Workspaces').click();
   await page.waitForFunction(()=>document.querySelector('#modulePanel')?.dataset.surface==='labs');
-  await page.locator('#moduleBody').getByText(/Workspaces/i).first().waitFor();
+  await page.waitForFunction(()=>document.body.classList.contains('vos-active')&&document.querySelector('#vishnuOs1620')?.getBoundingClientRect().width>0);
+  await page.locator('#vishnuOs1620').getByRole('heading',{name:'Workspaces',exact:true}).waitFor();
 
-  await page.evaluate(()=>window.openModule('home'));
+  await returnHome();
   await card('My Files').click();
   await page.waitForFunction(()=>document.querySelector('#modulePanel')?.dataset.surface==='file-preview');
   await page.locator('#moduleBody').getByText(/Files|file/i).first().waitFor();
 
-  await page.evaluate(()=>window.openModule('home'));
+  await returnHome();
   await card('Create').click();
   assert.match(await page.locator('#message').inputValue(),/^Create\s*$/,'Create card should put its prompt in the composer without sending it');
 
@@ -57,11 +82,63 @@ try{
     await page.waitForFunction(()=>document.querySelector('#devicePill')?.textContent==='Trusted device');
   };
   await reloadHome();
+  await reloadHome();
+  const toolsPanel=page.locator('.p2-tools-panel');
+  const editTools=toolsPanel.locator('[data-p2-edit-tools]');
+  const quickToolButtons=toolsPanel.locator('.p2-tool');
+  assert.equal(await quickToolButtons.count(),6,'Home should show all six default Quick Tools');
+  const initialTools=await page.evaluate(()=>JSON.parse(localStorage.getItem('vishnu.p2.quick-tools.v1')));
+  assert.equal(initialTools,null,'a fresh Direct Home browser should start with the six built-in shortcuts');
+  const writesBeforeTools=addTaskWrites;
+  await editTools.click();
+  const editToolsDialog=page.locator('dialog.p2-edit-tools');
+  await editToolsDialog.waitFor({state:'visible'});
+  for(const checkbox of await editToolsDialog.locator('input[type="checkbox"]').all()) await checkbox.uncheck();
+  await editToolsDialog.getByRole('button',{name:'Save shortcuts'}).click();
+  await page.getByText('Choose at least one shortcut.',{exact:true}).waitFor();
+  assert.equal(await editToolsDialog.isVisible(),true,'an empty Quick Tools selection must keep the editor open');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('vishnu.p2.quick-tools.v1')),null,'an empty selection must not replace the saved shortcut list');
+  assert.equal(addTaskWrites,writesBeforeTools,'Quick Tools preferences must not call a data-write API');
+  await editToolsDialog.getByRole('button',{name:'Cancel'}).click();
+  await editToolsDialog.waitFor({state:'detached'});
+
+  await editTools.click();
+  const secondToolsDialog=page.locator('dialog.p2-edit-tools');
+  await secondToolsDialog.getByLabel('Analyze').uncheck();
+  await secondToolsDialog.getByRole('button',{name:'Save shortcuts'}).click();
+  await secondToolsDialog.waitFor({state:'detached'});
+  const savedTools=['Summarize','Plan','Code','Create Image','Research'];
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('vishnu.p2.quick-tools.v1'))),savedTools,'Save shortcuts must persist the selected device-local preference');
+  assert.equal(await quickToolButtons.count(),5,'Home should immediately render the five selected shortcuts');
+  await reloadHome();
+  assert.equal(await toolsPanel.locator('.p2-tool').count(),5,'the selected shortcuts should remain after Home reload');
+  const quickToolPrompts={'Summarize':'Summarize ','Plan':'Help me plan ','Code':'Help me code ','Create Image':'Create an image of ','Research':'Research '};
+  for(const [title,prompt] of Object.entries(quickToolPrompts)){
+    await toolsPanel.locator('.p2-tool').filter({hasText:title}).click();
+    assert.equal(await page.locator('#message').inputValue(),prompt,`${title} should prepare its documented prompt without sending it`);
+    assert.equal(addTaskWrites,writesBeforeTools,`${title} should not send a message or call a write API`);
+  }
+  await editTools.click();
+  const restoreToolsDialog=page.locator('dialog.p2-edit-tools');
+  await restoreToolsDialog.getByLabel('Analyze').check();
+  await restoreToolsDialog.getByRole('button',{name:'Save shortcuts'}).click();
+  await restoreToolsDialog.waitFor({state:'detached'});
+  await reloadHome();
+  assert.equal(await toolsPanel.locator('.p2-tool').count(),6,'the editor should also allow a shortcut to be added again');
+  quickToolPrompts['Analyze']='Analyze ';
+  for(const [title,prompt] of Object.entries(quickToolPrompts)){
+    await toolsPanel.locator('.p2-tool').filter({hasText:title}).click();
+    assert.equal(await page.locator('#message').inputValue(),prompt,`${title} should prepare its documented prompt without sending it`);
+    assert.equal(addTaskWrites,writesBeforeTools,`${title} should not send a message or call a write API`);
+  }
+  await reloadHome();
   await page.locator('.p2-row-meetings').click();
-  await page.waitForFunction(()=>document.querySelector('#modulePanel')?.dataset.surface==='today');
+  await page.waitForFunction(()=>document.querySelector('#todayScreen')?.getAttribute('aria-hidden')==='false');
+  await returnHome();
   await reloadHome();
   await page.locator('.p2-row-tasks').click();
-  await page.waitForFunction(()=>document.querySelector('#modulePanel')?.dataset.surface==='today');
+  await page.waitForFunction(()=>document.querySelector('#todayScreen')?.getAttribute('aria-hidden')==='false');
+  await returnHome();
   await reloadHome();
   await page.waitForFunction(()=>window.__vishnuWorkAttentionCenter?.installed===true);
   await page.locator('.p2-row-approvals').click();
@@ -94,5 +171,5 @@ try{
   await page.waitForFunction(()=>document.querySelector('#modulePanel')?.dataset.surface==='work');
 
   assert.deepEqual(errors,[],'Home actions should not produce browser errors');
-  console.log('Direct Home actions passed: six quick cards, four daily rows, AI/system status, Recent Activity See all, and Active Work View all.');
+  console.log('Direct Home actions passed: eight quick cards, six Quick Tools with guarded local save and unsent prompt drafts, four daily rows, AI/system status, Recent Activity, and Active Work.');
 }finally{await browser.close();}

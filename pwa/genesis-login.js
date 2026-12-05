@@ -11,7 +11,7 @@ const globe=svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-5 6-5 12
 const arrow=svg('<path d="M4 12h16m-6-6 6 6-6 6"/>');
 const eye=svg('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>');
 const eyeOff=svg('<path d="m3 3 18 18M9.9 5.2a11 11 0 0 1 2.1-.2c6 0 10 7 10 7a16 16 0 0 1-3.1 3.8M6 6.5C3.7 8.2 2 12 2 12s4 7 10 7c1.3 0 2.6-.3 3.7-.8"/>');
-function markup(){
+function markup(options={}){
 return `<header class="vs-header vl-header">
   <div class="vs-brand"><span class="vs-logo" aria-hidden="true"><span></span></span><div><strong>Vishnu 2.0</strong><small>Your Personal AI Companion</small></div></div>
   <ol class="vs-progress vl-progress" aria-label="Vishnu creation and returning-owner entry">
@@ -60,6 +60,7 @@ return `<header class="vs-header vl-header">
    <div class="vl-or"><span></span><b>OR</b><span></span></div>
    <button type="button" class="vl-alternative" data-vl-passkey>${fingerprint}<strong>Sign in with Passkey</strong>${arrow}</button>
    <button type="button" class="vl-alternative" data-vl-biometric>${face}<strong data-vl-bio-label>Use Device Authenticator</strong>${arrow}</button>
+   ${options.google_available?'<div id="googleLogin" class="google-login" aria-label="Sign in with Google"></div>':''}
    <div class="vl-trust">${laptop}<span><strong data-vl-trust-title>Device trust is checked on sign-in</strong><small data-vl-trust-desc>New devices require approval from an existing trusted device.</small></span><button type="button" data-vl-devices>Manage Devices</button></div>
    <p id="returningStatus" class="vl-status" role="status" aria-live="polite"></p>
    <button type="button" class="vl-mobile-back" data-vl-back>← Back</button>
@@ -105,7 +106,7 @@ function platformName(){
 }
 export function mountLoginScreen(root,options,{onPassword,onPasskey,onRecover,onManage,onBack}){
  if(!root)return()=>{};
- root.innerHTML=markup();
+ root.innerHTML=markup(options);
  const $=selector=>root.querySelector(selector);
  let pending=false,disposed=false;
  const available=Boolean(options.passkey_available && window.PublicKeyCredential && navigator.credentials?.get);

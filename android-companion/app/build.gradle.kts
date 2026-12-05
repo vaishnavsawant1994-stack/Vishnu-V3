@@ -1,7 +1,28 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+
+val directHomeDevEnabled = providers.gradleProperty("vishnuDirectHomeDev")
+    .orNull?.equals("true", ignoreCase = true) == true
+val directHomeDevUrl = providers.gradleProperty("vishnuDirectHomeUrl")
+    .orNull ?: "http://127.0.0.1:8775/web/"
+val escapedDirectHomeDevUrl = directHomeDevUrl
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+    .replace("\n", "\\n")
+    .replace("\r", "\\r")
 android {
     namespace="ai.personal.companion"; compileSdk=35
     defaultConfig { applicationId="ai.personal.companion"; minSdk=26; targetSdk=35; versionCode=2; versionName="0.6.0"; testInstrumentationRunner="androidx.test.runner.AndroidJUnitRunner" }
+    buildFeatures { buildConfig = true }
+    buildTypes {
+        getByName("debug") {
+            buildConfigField("boolean", "VISHNU_DIRECT_HOME_DEV", directHomeDevEnabled.toString())
+            buildConfigField("String", "VISHNU_DIRECT_HOME_URL", "\"$escapedDirectHomeDevUrl\"")
+        }
+        getByName("release") {
+            buildConfigField("boolean", "VISHNU_DIRECT_HOME_DEV", "false")
+            buildConfigField("String", "VISHNU_DIRECT_HOME_URL", "\"\"")
+        }
+    }
     compileOptions { sourceCompatibility=JavaVersion.VERSION_17; targetCompatibility=JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget="17" }
 }

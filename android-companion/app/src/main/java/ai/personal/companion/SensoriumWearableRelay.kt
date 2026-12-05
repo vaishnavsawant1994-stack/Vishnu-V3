@@ -125,7 +125,16 @@ object SensoriumWearableRelay {
         return result
     }
 
-    fun clear() { latest.clear() }
+    fun clear(resourceId: String? = null) {
+        val target = resourceId?.trim().orEmpty()
+        if (target.isBlank() || target == "*") {
+            latest.clear()
+            return
+        }
+        latest.entries.filter { (deviceId, observation) ->
+            deviceId == target || observation.optString("resource_id") == target
+        }.forEach { (deviceId, _) -> latest.remove(deviceId) }
+    }
 
     private fun isPersonalAudioDevice(device: AudioDeviceInfo): Boolean = when (device.type) {
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,

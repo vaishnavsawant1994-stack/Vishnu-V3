@@ -14,6 +14,14 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+class ArchivedProjectError(ValueError):
+    """Raised when an owner tries to mutate a Project before restoring it."""
+
+
+class ProjectConflictError(ValueError):
+    """Raised when a user edits a Project version that has since changed."""
+
+
 class ProjectStore:
     """Small SQLite repository for the single-owner project workspace."""
 
@@ -46,7 +54,7 @@ class ProjectStore:
                     (str(uuid.uuid4()), project_id, actor, action, target_type, target_id, detail[:1000], _now()))
         con.execute('UPDATE projects SET updated_at=? WHERE id=?', (_now(), project_id))
 
-    def list(self, query='', status='all', sort='recent'):
+    def list(self, query='', status='all', sort='recent', folder_id=None):
         query = f'%{query.strip()}%'
         clauses = ['(p.name LIKE ? OR p.goal LIKE ? OR p.description LIKE ?)']
         values = [query, query, query]
@@ -60,6 +68,12 @@ class ProjectStore:
             else:
                 clauses.append('p.status=?')
                 values.append(status)
+        if folder_id is not None:
+            if folder_id == 'unfiled':
+                clauses.append('p.folder_id IS NULL')
+            else:
+                clauses.append('p.folder_id=?')
+                values.append(str(folder_id))
         order = 'p.updated_at DESC' if sort == 'recent' else 'p.name COLLATE NOCASE ASC' if sort == 'name' else 'p.created_at DESC'
         with sqlite_connection(self.con()) as con:
             rows = con.execute('''SELECT p.*,
@@ -71,6 +85,67 @@ class ProjectStore:
                 FROM projects p WHERE '''+' AND '.join(clauses)+f' ORDER BY {order}', values).fetchall()
         return [dict(row) for row in rows]
 
+    def list_folders(self):
+        with sqlite_connection(self.con()) as con:
+            rows = con.execute('''SELECT f.*,
+                    (SELECT count(*) FROM projects p WHERE p.folder_id=f.id AND p.status!='archived') project_count
+                FROM project_folders f ORDER BY f.name COLLATE NOCASE,f.id''').fetchall()
+        return [dict(row) for row in rows]
+
+    def create_folder(self, name):
+        name = str(name or '').strip()
+        if not name or len(name) > 80:
+            raise ValueError('Folder names must contain 1 to 80 characters')
+        folder_id, stamp = str(uuid.uuid4()), _now()
+        try:
+            with self.lock, sqlite_connection(self.con()) as con:
+                con.execute('INSERT INTO project_folders(id,name,created_at,updated_at) VALUES(?,?,?,?)',
+                            (folder_id, name, stamp, stamp))
+        except sqlite3.IntegrityError as exc:
+            raise ValueError('A folder with this name already exists') from exc
+        return next(item for item in self.list_folders() if item['id'] == folder_id)
+
+    def rename_folder(self, folder_id, name):
+        name = str(name or '').strip()
+        if not name or len(name) > 80:
+            raise ValueError('Folder names must contain 1 to 80 characters')
+        try:
+            with self.lock, sqlite_connection(self.con()) as con:
+                cursor = con.execute('UPDATE project_folders SET name=?,updated_at=? WHERE id=?',
+                                     (name, _now(), str(folder_id)))
+                if cursor.rowcount == 0:
+                    return None
+        except sqlite3.IntegrityError as exc:
+            raise ValueError('A folder with this name already exists') from exc
+        return next(item for item in self.list_folders() if item['id'] == str(folder_id))
+
+    def delete_folder(self, folder_id):
+        with self.lock, sqlite_connection(self.con()) as con:
+            folder = con.execute('SELECT id FROM project_folders WHERE id=?', (str(folder_id),)).fetchone()
+            if not folder:
+                return False
+            con.execute('UPDATE projects SET folder_id=NULL,updated_at=? WHERE folder_id=?', (_now(), str(folder_id)))
+            con.execute('DELETE FROM project_folders WHERE id=?', (str(folder_id),))
+        return True
+
+    def move_to_folder(self, project_id, folder_id):
+        with self.lock, sqlite_connection(self.con()) as con:
+            project = con.execute('SELECT id,folder_id FROM projects WHERE id=? AND status!=\'archived\'',
+                                  (str(project_id),)).fetchone()
+            if not project:
+                return None
+            target = str(folder_id).strip() if folder_id is not None else ''
+            if target and not con.execute('SELECT 1 FROM project_folders WHERE id=?', (target,)).fetchone():
+                raise ValueError('Project folder not found')
+            new_folder = target or None
+            if project['folder_id'] != new_folder:
+                con.execute('UPDATE projects SET folder_id=?,updated_at=? WHERE id=?',
+                            (new_folder, _now(), str(project_id)))
+                folder = con.execute('SELECT name FROM project_folders WHERE id=?', (new_folder,)).fetchone() if new_folder else None
+                self._activity(con, project_id, 'moved project', 'project', project_id,
+                               f"Folder: {folder['name'] if folder else 'Unfiled'}")
+        return self.get(project_id)
+
     def tasks_for_day(self, day: str, *, limit: int = 500):
         with sqlite_connection(self.con()) as con:
             rows = con.execute('''SELECT t.*,p.name AS project_name,p.status AS project_status
@@ -78,6 +153,18 @@ class ProjectStore:
                 WHERE t.due_date=? AND p.status NOT IN ('archived','completed')
                 ORDER BY t.due_date,t.created_at,t.id LIMIT ?''',
                 (str(day), max(1, min(int(limit), 500)))).fetchall()
+        return [dict(row) for row in rows]
+
+    def tasks_due_for_reminder(self, day: str, *, limit: int = 500):
+        """Owner-visible active tasks due today or earlier, for daily reminders."""
+        with sqlite_connection(self.con()) as con:
+            rows = con.execute('''SELECT t.*,p.name AS project_name,p.status AS project_status
+                FROM project_tasks t JOIN projects p ON p.id=t.project_id
+                WHERE t.due_date IS NOT NULL AND t.due_date<=?
+                  AND lower(t.status) NOT IN ('done','completed','cancelled')
+                  AND p.status NOT IN ('archived','completed')
+                ORDER BY t.due_date,t.created_at,t.id LIMIT ?''',
+                (str(day), max(1, min(int(limit), 500)),)).fetchall()
         return [dict(row) for row in rows]
 
     def activity_feed(self, *, limit: int = 200):
@@ -111,6 +198,15 @@ class ProjectStore:
         return rows[:bounded]
 
     def create(self, *, name, goal='', description='', target_date=None, project_type='software', success_criteria='', instructions='', context_notes='', tasks=None, milestones=None):
+        name = str(name or '').strip()
+        if not name or len(name) > 120:
+            raise ValueError('Project name must contain 1 to 120 characters')
+        task_items = list(tasks or [])
+        milestone_items = list(milestones or [])
+        if any(not isinstance(item, dict) or not str(item.get('title') or '').strip() for item in task_items):
+            raise ValueError('Task title must contain visible text')
+        if any(not isinstance(item, dict) or not str(item.get('title') or '').strip() for item in milestone_items):
+            raise ValueError('Milestone title must contain visible text')
         project_id, stamp = str(uuid.uuid4()), _now()
         with self.lock, sqlite_connection(self.con()) as con:
             con.execute('''INSERT INTO projects(id,name,goal,description,target_date,project_type,success_criteria,instructions,context_notes,created_at,updated_at)
@@ -118,18 +214,31 @@ class ProjectStore:
                         (project_id, name.strip(), goal.strip(), description.strip(), target_date, project_type, success_criteria.strip(), instructions.strip(), context_notes.strip(), stamp, stamp))
             self._activity(con, project_id, 'created project', 'project', project_id, name.strip())
             milestone_ids = {}
-            for item in milestones or []:
+            for item in milestone_items:
                 milestone_id = str(uuid.uuid4())
                 milestone_ids[item.get('client_id')] = milestone_id
                 con.execute('''INSERT INTO project_milestones(id,project_id,title,outcome,target_date,completion_criteria,created_at,updated_at)
                     VALUES(?,?,?,?,?,?,?,?)''', (milestone_id, project_id, item['title'].strip(), item.get('outcome','').strip(), item.get('target_date'), item.get('completion_criteria','').strip(), stamp, stamp))
-            for item in tasks or []:
+            generated_task_ids = [str(uuid.uuid4()) for _ in task_items]
+            task_ids = {item['client_id']: task_id for item, task_id in zip(task_items, generated_task_ids)
+                        if item.get('client_id')}
+            for item, task_id in zip(task_items, generated_task_ids):
                 milestone_id = milestone_ids.get(item.get('milestone_client_id'))
-                task_id = str(uuid.uuid4())
                 con.execute('''INSERT INTO project_tasks(id,project_id,title,description,context_notes,status,priority,owner,due_date,milestone_id,created_at,updated_at)
                     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''', (task_id, project_id, item['title'].strip(), item.get('description','').strip(), item.get('context_notes','').strip(), 'planned', item.get('priority','medium'), item.get('owner','owner'), item.get('due_date'), milestone_id, stamp, stamp))
                 if milestone_id:
                     con.execute('INSERT INTO project_milestone_tasks VALUES(?,?,?)', (milestone_id, task_id, project_id))
+            for item, task_id in zip(task_items, generated_task_ids):
+                dependencies = self._validate_task_dependencies(
+                    con, project_id, task_id,
+                    [task_ids[client_id] for client_id in item.get('dependency_client_ids', [])
+                     if client_id in task_ids],
+                )
+                if len(dependencies) != len(item.get('dependency_client_ids', [])):
+                    raise ValueError('A proposed task depends on a missing task')
+                for dependency_id in dependencies:
+                    con.execute('INSERT INTO project_task_dependencies(project_id,task_id,depends_on_task_id,created_at) VALUES(?,?,?,?)',
+                                (project_id, task_id, dependency_id, stamp))
         return self.get(project_id)
 
     def create_walkthrough(self):
@@ -183,6 +292,13 @@ class ProjectStore:
             for task in project['tasks']:
                 task['file_ids'] = [row['file_id'] for row in con.execute(
                     'SELECT file_id FROM project_task_files WHERE task_id=? ORDER BY file_id', (task['id'],)).fetchall()]
+                task['dependencies'] = [dict(row) for row in con.execute(
+                    '''SELECT t.id,t.title,t.status FROM project_task_dependencies d
+                       JOIN project_tasks t ON t.id=d.depends_on_task_id
+                       WHERE d.project_id=? AND d.task_id=? ORDER BY t.created_at,t.id''',
+                    (project_id, task['id'])).fetchall()]
+                task['dependency_task_ids'] = [item['id'] for item in task['dependencies']]
+                task['blocked_by_dependencies'] = [item for item in task['dependencies'] if item['status'] != 'done']
             project['files'] = [dict(row) for row in con.execute('''SELECT f.*,
                     (SELECT media_type FROM project_file_blobs b WHERE b.file_id=f.id) media_type,
                     (SELECT size_bytes FROM project_file_blobs b WHERE b.file_id=f.id) size_bytes,
@@ -221,16 +337,30 @@ class ProjectStore:
                 approval['history'] = [dict(row) for row in con.execute('SELECT actor,decision,comments,created_at FROM project_approval_history WHERE approval_id=? ORDER BY created_at', (approval['id'],)).fetchall()]
         return project
 
-    def update(self, project_id, fields):
+    def update(self, project_id, fields, expected_updated_at=None):
         allowed = {'name', 'goal', 'description', 'target_date', 'conversation_id', 'project_type', 'success_criteria', 'instructions', 'context_notes', 'status'}
         fields = {key: (value.strip() if isinstance(value, str) else value) for key, value in fields.items() if key in allowed}
+        if 'name' in fields and (not fields['name'] or len(fields['name']) > 120):
+            raise ValueError('Project name must contain 1 to 120 characters')
         if not fields:
             return self.get(project_id)
         with self.lock, sqlite_connection(self.con()) as con:
-            if not con.execute('SELECT 1 FROM projects WHERE id=?', (project_id,)).fetchone():
+            project = con.execute('SELECT status,updated_at FROM projects WHERE id=?', (project_id,)).fetchone()
+            if not project:
                 return None
-            con.execute('UPDATE projects SET '+','.join(f'{key}=?' for key in fields)+',updated_at=? WHERE id=?',
-                        (*fields.values(), _now(), project_id))
+            if project['status'] == 'archived':
+                raise ArchivedProjectError('Restore this Project before editing it')
+            if expected_updated_at is not None and project['updated_at'] != expected_updated_at:
+                raise ProjectConflictError('This Project changed since you opened it. Reload it to review the latest version before editing.')
+            where = 'id=?'
+            params = (*fields.values(), _now(), project_id)
+            if expected_updated_at is not None:
+                where += ' AND updated_at=?'
+                params = (*params, expected_updated_at)
+            updated = con.execute('UPDATE projects SET '+','.join(f'{key}=?' for key in fields)+',updated_at=? WHERE '+where,
+                                  params)
+            if expected_updated_at is not None and updated.rowcount != 1:
+                raise ProjectConflictError('This Project changed since you opened it. Reload it to review the latest version before editing.')
             self._activity(con, project_id, 'updated project', 'project', project_id, ', '.join(fields))
         return self.get(project_id)
 
@@ -252,7 +382,10 @@ class ProjectStore:
             self._activity(con, project_id, 'restored project', 'project', project_id)
         return True
 
-    def add_task(self, project_id, *, title, description='', context_notes='', status='planned', priority='medium', owner='vishnu', due_date=None, milestone_id=None, file_ids=None):
+    def add_task(self, project_id, *, title, description='', context_notes='', status='planned', priority='medium', owner='vishnu', due_date=None, milestone_id=None, file_ids=None, dependency_task_ids=None):
+        title = str(title or '').strip()
+        if not title or len(title) > 180:
+            raise ValueError('Task title must contain 1 to 180 characters')
         task_id, stamp = str(uuid.uuid4()), _now()
         with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute('SELECT 1 FROM projects WHERE id=? AND status!=\'archived\'', (project_id,)).fetchone():
@@ -262,6 +395,10 @@ class ProjectStore:
             self._validate_project_files(con, project_id, file_ids or [])
             con.execute('''INSERT INTO project_tasks(id,project_id,title,description,context_notes,status,priority,owner,due_date,milestone_id,created_at,updated_at)
                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''', (task_id, project_id, title.strip(), description.strip(), context_notes.strip(), status, priority, owner, due_date, milestone_id, stamp, stamp))
+            dependencies = self._validate_task_dependencies(con, project_id, task_id, dependency_task_ids or [])
+            for dependency_id in dependencies:
+                con.execute('INSERT INTO project_task_dependencies(project_id,task_id,depends_on_task_id,created_at) VALUES(?,?,?,?)',
+                            (project_id, task_id, dependency_id, stamp))
             if milestone_id:
                 con.execute('INSERT OR IGNORE INTO project_milestone_tasks VALUES(?,?,?)', (milestone_id, task_id, project_id))
             for file_id in file_ids or []:
@@ -270,15 +407,44 @@ class ProjectStore:
         return self.get(project_id)
 
     def update_task(self, project_id, task_id, fields):
-        allowed = {'title', 'description', 'context_notes', 'status', 'priority', 'owner', 'due_date', 'milestone_id', 'file_ids'}
+        allowed = {'title', 'description', 'context_notes', 'status', 'priority', 'owner', 'due_date', 'milestone_id', 'file_ids', 'dependency_task_ids'}
         fields = {key: (value.strip() if isinstance(value, str) else value) for key, value in fields.items() if key in allowed}
+        if 'title' in fields and (not fields['title'] or len(fields['title']) > 180):
+            raise ValueError('Task title must contain 1 to 180 characters')
         with self.lock, sqlite_connection(self.con()) as con:
-            if not con.execute('SELECT 1 FROM project_tasks WHERE id=? AND project_id=?', (task_id, project_id)).fetchone():
+            project = con.execute('SELECT status FROM projects WHERE id=?', (project_id,)).fetchone()
+            if not project:
                 return None
+            if project['status'] == 'archived':
+                raise ArchivedProjectError('Restore this Project before editing its tasks')
+            task = con.execute('SELECT status,execution_run_id FROM project_tasks WHERE id=? AND project_id=?',
+                               (task_id, project_id)).fetchone()
+            if not task:
+                return None
+            if fields.get('status') == 'cancelled':
+                if task['status'] == 'done':
+                    raise ValueError('Completed tasks cannot be cancelled')
+                if task['status'] == 'in_progress' or task['execution_run_id']:
+                    raise ValueError('This task has a workflow execution. Cancel or review that run in Workflows instead.')
+            if fields.get('status') == 'done':
+                waiting = con.execute('''SELECT prerequisite.title FROM project_task_dependencies dependency
+                    JOIN project_tasks prerequisite ON prerequisite.id=dependency.depends_on_task_id
+                    WHERE dependency.project_id=? AND dependency.task_id=? AND prerequisite.status!='done'
+                    ORDER BY prerequisite.created_at,prerequisite.id LIMIT 5''', (project_id, task_id)).fetchall()
+                if waiting:
+                    titles = ', '.join(row['title'] for row in waiting)
+                    raise ValueError(f'Complete prerequisite tasks before marking this task done: {titles}')
             if fields.get('milestone_id') and not con.execute('SELECT 1 FROM project_milestones WHERE id=? AND project_id=?', (fields['milestone_id'], project_id)).fetchone():
                 raise ValueError('Milestone does not belong to this project')
             if fields:
                 file_ids = fields.pop('file_ids', None)
+                dependency_task_ids = fields.pop('dependency_task_ids', None)
+                if dependency_task_ids is not None:
+                    dependencies = self._validate_task_dependencies(con, project_id, task_id, dependency_task_ids)
+                    con.execute('DELETE FROM project_task_dependencies WHERE project_id=? AND task_id=?', (project_id, task_id))
+                    for dependency_id in dependencies:
+                        con.execute('INSERT INTO project_task_dependencies(project_id,task_id,depends_on_task_id,created_at) VALUES(?,?,?,?)',
+                                    (project_id, task_id, dependency_id, _now()))
                 if file_ids is not None:
                     self._validate_project_files(con, project_id, file_ids)
                     con.execute('DELETE FROM project_task_files WHERE task_id=?', (task_id,))
@@ -294,6 +460,37 @@ class ProjectStore:
                     if fields['milestone_id']:
                         con.execute('INSERT OR IGNORE INTO project_milestone_tasks VALUES(?,?,?)', (fields['milestone_id'], task_id, project_id))
         return self.get(project_id)
+
+    @staticmethod
+    def _validate_task_dependencies(con, project_id, task_id, dependency_ids):
+        if not isinstance(dependency_ids, list) or len(dependency_ids) > 30 or len(dependency_ids) != len(set(dependency_ids)):
+            raise ValueError('Choose at most 30 unique task dependencies')
+        dependencies = [str(value or '').strip() for value in dependency_ids]
+        if any(not value or len(value) > 80 for value in dependencies):
+            raise ValueError('Task dependency identifiers must contain 1 to 80 characters')
+        if task_id and str(task_id) in dependencies:
+            raise ValueError('A task cannot depend on itself')
+        for dependency_id in dependencies:
+            row = con.execute('SELECT id FROM project_tasks WHERE id=? AND project_id=?',
+                              (dependency_id, project_id)).fetchone()
+            if not row:
+                raise ValueError('A dependency task does not belong to this project')
+        if task_id and dependencies:
+            graph = {}
+            for row in con.execute('SELECT task_id,depends_on_task_id FROM project_task_dependencies WHERE project_id=?', (project_id,)):
+                if row['task_id'] != task_id:
+                    graph.setdefault(row['task_id'], set()).add(row['depends_on_task_id'])
+            for dependency_id in dependencies:
+                pending, visited = [dependency_id], set()
+                while pending:
+                    current = pending.pop()
+                    if current == task_id:
+                        raise ValueError('Task dependencies cannot contain a cycle')
+                    if current in visited:
+                        continue
+                    visited.add(current)
+                    pending.extend(graph.get(current, ()))
+        return dependencies
 
     def set_task_execution(self, project_id, task_id, *, workflow_id=None, run_id=None, result=None, status=None):
         fields = {'execution_workflow_id': workflow_id, 'execution_run_id': run_id, 'execution_result': result}
@@ -344,6 +541,11 @@ class ProjectStore:
     def revise_approval(self, project_id, approval_id, *, title, summary, impact_summary='', scope_summary='', task_ids=None, file_ids=None):
         stamp = _now()
         with self.lock, sqlite_connection(self.con()) as con:
+            project = con.execute('SELECT status FROM projects WHERE id=?', (project_id,)).fetchone()
+            if not project:
+                return None
+            if project['status'] == 'archived':
+                raise ArchivedProjectError('Restore this Project before changing proposals')
             row = con.execute("SELECT status FROM project_approvals WHERE id=? AND project_id=?", (approval_id, project_id)).fetchone()
             if not row: return None
             if row['status'] != 'changes_requested': raise ValueError('Only proposals with requested changes can be resubmitted')
@@ -361,6 +563,11 @@ class ProjectStore:
         if decision == 'changes_requested' and not comments.strip(): raise ValueError('Add reviewer comments when requesting changes')
         stamp = _now()
         with self.lock, sqlite_connection(self.con()) as con:
+            project = con.execute('SELECT status FROM projects WHERE id=?', (project_id,)).fetchone()
+            if not project:
+                return None
+            if project['status'] == 'archived':
+                raise ArchivedProjectError('Restore this Project before reviewing proposals')
             row = con.execute("SELECT status,title FROM project_approvals WHERE id=? AND project_id=?", (approval_id, project_id)).fetchone()
             if not row: return None
             if row['status'] != 'pending': raise ValueError('This proposal has already been reviewed')
@@ -371,6 +578,9 @@ class ProjectStore:
         return self.get(project_id)
 
     def add_milestone(self, project_id, *, title, outcome='', target_date=None, completion_criteria='', task_ids=None):
+        title = str(title or '').strip()
+        if not title or len(title) > 180:
+            raise ValueError('Milestone title must contain 1 to 180 characters')
         item_id, stamp = str(uuid.uuid4()), _now()
         with self.lock, sqlite_connection(self.con()) as con:
             if not con.execute('SELECT 1 FROM projects WHERE id=? AND status!=\'archived\'', (project_id,)).fetchone():
@@ -389,7 +599,14 @@ class ProjectStore:
     def update_milestone(self, project_id, milestone_id, fields):
         allowed = {'title', 'outcome', 'status', 'target_date', 'completion_criteria', 'task_ids'}
         fields = {key: (value.strip() if isinstance(value, str) else value) for key, value in fields.items() if key in allowed}
+        if 'title' in fields and (not fields['title'] or len(fields['title']) > 180):
+            raise ValueError('Milestone title must contain 1 to 180 characters')
         with self.lock, sqlite_connection(self.con()) as con:
+            project = con.execute('SELECT status FROM projects WHERE id=?', (project_id,)).fetchone()
+            if not project:
+                return None
+            if project['status'] == 'archived':
+                raise ArchivedProjectError('Restore this Project before editing milestones')
             if not con.execute('SELECT 1 FROM project_milestones WHERE id=? AND project_id=?', (milestone_id, project_id)).fetchone():
                 return None
             if fields:
@@ -418,6 +635,52 @@ class ProjectStore:
             con.execute('INSERT INTO project_files(id,project_id,title,kind,url,knowledge_id,created_at) VALUES(?,?,?,?,?,?,?)',
                         (file_id, project_id, title.strip(), kind, url.strip(), knowledge_id, stamp))
             self._activity(con, project_id, 'added project source', 'file', file_id, title.strip())
+        return self.get(project_id)
+
+    def refresh_link_snapshot(self, project_id, file_id, *, expected_url, content):
+        """Save a fetched public web page as a searchable, immutable project snapshot."""
+        if not isinstance(content, (bytes, bytearray)) or not content or len(content) > 1024 * 1024:
+            raise ValueError('Project web snapshots must contain 1 byte to 1 MiB of extracted text')
+        content = bytes(content)
+        try:
+            extracted_text = content.decode('utf-8')
+        except UnicodeDecodeError as exc:
+            raise ValueError('Project web snapshots must be UTF-8 text') from exc
+        stamp = _now()
+        with self.lock, sqlite_connection(self.con()) as con:
+            project = con.execute('SELECT status FROM projects WHERE id=?', (project_id,)).fetchone()
+            if not project:
+                return None
+            if project['status'] == 'archived':
+                raise ValueError('Archived projects cannot refresh sources')
+            row = con.execute('SELECT title,url,kind,trashed_at FROM project_files WHERE id=? AND project_id=?',
+                              (file_id, project_id)).fetchone()
+            if not row:
+                return None
+            if row['kind'] != 'link':
+                raise ValueError('Only saved web links can be refreshed')
+            if row['trashed_at']:
+                raise ValueError('Sources in Trash cannot be refreshed')
+            if str(row['url'] or '') != str(expected_url or ''):
+                raise ValueError('The saved link changed while it was being refreshed; try again')
+            version = int(con.execute('SELECT COALESCE(max(version),0)+1 FROM project_file_versions WHERE file_id=?',
+                                      (file_id,)).fetchone()[0])
+            con.execute('UPDATE project_files SET created_at=? WHERE id=? AND project_id=?',
+                        (stamp, file_id, project_id))
+            con.execute('INSERT OR REPLACE INTO project_file_blobs(file_id,media_type,content,size_bytes) VALUES(?,?,?,?)',
+                        (file_id, 'text/plain; charset=utf-8', sqlite3.Binary(content), len(content)))
+            con.execute('INSERT INTO project_file_versions VALUES(?,?,?,?,?,?,?)',
+                        (file_id, version, 'text/plain; charset=utf-8', sqlite3.Binary(content), len(content), stamp, 'owner'))
+            con.execute('INSERT OR REPLACE INTO project_file_index(file_id,project_id,extracted_text,state,error,indexed_at) VALUES(?,?,?,?,?,?)',
+                        (file_id, project_id, extracted_text, 'indexed', '', stamp))
+            try:
+                con.execute('DELETE FROM project_file_fts WHERE file_id=?', (file_id,))
+                con.execute('INSERT INTO project_file_fts(file_id,project_id,title,body) VALUES(?,?,?,?)',
+                            (file_id, project_id, row['title'], extracted_text))
+            except sqlite3.OperationalError:
+                pass
+            self._activity(con, project_id, 'refreshed project web source', 'file', file_id,
+                           f"{row['title']} · snapshot {version}")
         return self.get(project_id)
 
     def add_upload(self, project_id, *, title, media_type, content):
@@ -455,6 +718,8 @@ class ProjectStore:
         if existing:
             return self.update_drive_source(project_id, file_id, title=title, media_type=media_type, content=content, modified_at=modified_at)
         with self.lock, sqlite_connection(self.con()) as con:
+            if not con.execute("SELECT 1 FROM projects WHERE id=? AND status!='archived'", (project_id,)).fetchone():
+                return None
             con.execute("INSERT INTO project_files(id,project_id,title,kind,url,created_at,source_provider,source_file_id,source_modified_at) VALUES(?,?,?,?,?,?,?,?,?)",
                         (file_id, project_id, str(title)[:180], 'upload', '', stamp, 'google_drive', str(provider_file_id), str(modified_at or '')))
             con.execute('INSERT INTO project_file_blobs VALUES(?,?,?,?)', (file_id, media_type, sqlite3.Binary(content), len(content)))
@@ -473,7 +738,7 @@ class ProjectStore:
             raise ValueError('Google Drive files must be between 1 byte and 10 MB')
         stamp = _now()
         with self.lock, sqlite_connection(self.con()) as con:
-            row = con.execute("SELECT source_file_id FROM project_files WHERE id=? AND project_id=? AND source_provider='google_drive'",
+            row = con.execute("SELECT f.source_file_id FROM project_files f JOIN projects p ON p.id=f.project_id WHERE f.id=? AND f.project_id=? AND f.source_provider='google_drive' AND p.status!='archived'",
                               (file_id, project_id)).fetchone()
             if not row:
                 return None
@@ -543,12 +808,12 @@ class ProjectStore:
                 rows = con.execute('''SELECT f.id,f.title,f.kind,f.url,f.created_at,i.state indexing_state,
                     b.size_bytes FROM project_file_fts x JOIN project_files f ON f.id=x.file_id AND f.project_id=x.project_id
                     LEFT JOIN project_file_index i ON i.file_id=f.id LEFT JOIN project_file_blobs b ON b.file_id=f.id
-                    WHERE x.project_id=? AND project_file_fts MATCH ? ORDER BY rank LIMIT ?''', (project_id, match, limit)).fetchall()
+                WHERE x.project_id=? AND f.trashed_at IS NULL AND project_file_fts MATCH ? ORDER BY rank LIMIT ?''', (project_id, match, limit)).fetchall()
             except sqlite3.OperationalError:
                 like = '%' + query.replace('%', '\\%').replace('_', '\\_') + '%'
                 rows = con.execute('''SELECT f.id,f.title,f.kind,f.url,f.created_at,i.state indexing_state,b.size_bytes
                     FROM project_files f JOIN project_file_index i ON i.file_id=f.id
-                    LEFT JOIN project_file_blobs b ON b.file_id=f.id WHERE f.project_id=? AND
+                    LEFT JOIN project_file_blobs b ON b.file_id=f.id WHERE f.project_id=? AND f.trashed_at IS NULL AND
                     (f.title LIKE ? ESCAPE '\\' OR i.extracted_text LIKE ? ESCAPE '\\') ORDER BY f.created_at DESC LIMIT ?''',
                     (project_id, like, like, limit)).fetchall()
         return [dict(row) for row in rows]
@@ -601,7 +866,7 @@ class ProjectStore:
 
     def file_versions(self, project_id, file_id):
         with sqlite_connection(self.con()) as con:
-            valid = con.execute('SELECT 1 FROM project_files WHERE id=? AND project_id=?', (file_id, project_id)).fetchone()
+            valid = con.execute('SELECT 1 FROM project_files WHERE id=? AND project_id=? AND trashed_at IS NULL', (file_id, project_id)).fetchone()
             if not valid:
                 return None
             return [dict(row) for row in con.execute('SELECT version,media_type,size_bytes,created_at,created_by FROM project_file_versions WHERE file_id=? ORDER BY version DESC', (file_id,)).fetchall()]
@@ -610,14 +875,14 @@ class ProjectStore:
         with sqlite_connection(self.con()) as con:
             row = con.execute('''SELECT f.title,v.version,v.media_type,v.content,v.size_bytes
                 FROM project_files f JOIN project_file_versions v ON v.file_id=f.id
-                WHERE f.id=? AND f.project_id=? AND v.version=?''',
+                WHERE f.id=? AND f.project_id=? AND f.trashed_at IS NULL AND v.version=?''',
                 (file_id, project_id, version)).fetchone()
         return dict(row) if row else None
 
     def file_blob(self, project_id, file_id):
         with sqlite_connection(self.con()) as con:
             row = con.execute('''SELECT f.title,b.media_type,b.content,b.size_bytes FROM project_files f
-                JOIN project_file_blobs b ON b.file_id=f.id WHERE f.id=? AND f.project_id=?''', (file_id, project_id)).fetchone()
+                JOIN project_file_blobs b ON b.file_id=f.id WHERE f.id=? AND f.project_id=? AND f.trashed_at IS NULL''', (file_id, project_id)).fetchone()
         return dict(row) if row else None
 
     def file_index(self, project_id, file_id):
@@ -625,15 +890,41 @@ class ProjectStore:
             row = con.execute('''SELECT f.id,f.title,COALESCE(i.state,'not_indexed') state,
                 COALESCE(i.extracted_text,'') extracted_text,COALESCE(i.error,'') error,i.indexed_at
                 FROM project_files f LEFT JOIN project_file_index i ON i.file_id=f.id
-                WHERE f.id=? AND f.project_id=?''', (file_id, project_id)).fetchone()
+                WHERE f.id=? AND f.project_id=? AND f.trashed_at IS NULL''', (file_id, project_id)).fetchone()
         return dict(row) if row else None
+
+    def list_trashed_files(self):
+        with sqlite_connection(self.con()) as con:
+            rows = con.execute('''SELECT f.id,f.project_id,p.name project_name,f.title,f.kind,f.created_at,f.trashed_at,
+                (SELECT media_type FROM project_file_blobs b WHERE b.file_id=f.id) media_type,
+                (SELECT size_bytes FROM project_file_blobs b WHERE b.file_id=f.id) size_bytes
+                FROM project_files f JOIN projects p ON p.id=f.project_id
+                WHERE f.trashed_at IS NOT NULL AND p.status!='archived'
+                ORDER BY f.trashed_at DESC,f.id''').fetchall()
+        return [dict(row) for row in rows]
+
+    def set_file_trashed(self, project_id, file_id, *, trashed: bool):
+        field = 'trashed_at'
+        with self.lock, sqlite_connection(self.con()) as con:
+            row = con.execute('''SELECT f.title,f.trashed_at FROM project_files f JOIN projects p ON p.id=f.project_id
+                WHERE f.id=? AND f.project_id=? AND p.status!='archived' ''', (file_id, project_id)).fetchone()
+            if not row:
+                return None
+            if bool(row['trashed_at']) == bool(trashed):
+                return False
+            stamp = _now() if trashed else None
+            con.execute(f'UPDATE project_files SET {field}=? WHERE id=? AND project_id=?', (stamp, file_id, project_id))
+            self._activity(con, project_id, 'moved project file to Trash' if trashed else 'restored project file from Trash', 'file', file_id, row['title'])
+        return True
 
     def update_file(self, project_id, file_id, fields):
         if 'is_pinned' not in fields:
             return self.get(project_id)
         pinned = int(bool(fields['is_pinned']))
         with self.lock, sqlite_connection(self.con()) as con:
-            if not con.execute('SELECT 1 FROM project_files WHERE id=? AND project_id=?', (file_id, project_id)).fetchone():
+            if not con.execute('''SELECT 1 FROM project_files f JOIN projects p ON p.id=f.project_id
+                WHERE f.id=? AND f.project_id=? AND f.trashed_at IS NULL AND p.status!='archived' ''',
+                (file_id, project_id)).fetchone():
                 return None
             con.execute('UPDATE project_files SET is_pinned=? WHERE id=? AND project_id=?', (pinned, file_id, project_id))
             self._activity(con, project_id, 'pinned source' if pinned else 'unpinned source', 'file', file_id)
@@ -674,7 +965,8 @@ class ProjectStore:
         allowed = {'title', 'status', 'linked_item_type', 'linked_item_id', 'pinned_reply_id', 'followed'}
         fields = {key: (value.strip() if isinstance(value, str) else value) for key, value in fields.items() if key in allowed}
         with self.lock, sqlite_connection(self.con()) as con:
-            row = con.execute('SELECT * FROM project_threads WHERE id=? AND project_id=?', (thread_id, project_id)).fetchone()
+            row = con.execute('''SELECT t.* FROM project_threads t JOIN projects p ON p.id=t.project_id
+                WHERE t.id=? AND t.project_id=? AND p.status!='archived' ''', (thread_id, project_id)).fetchone()
             if not row:
                 return None
             if 'linked_item_type' in fields or 'linked_item_id' in fields:
@@ -702,7 +994,8 @@ class ProjectStore:
     def add_reply(self, project_id, thread_id, *, author, content):
         stamp = _now()
         with self.lock, sqlite_connection(self.con()) as con:
-            if not con.execute('SELECT 1 FROM project_threads WHERE id=? AND project_id=?', (thread_id, project_id)).fetchone():
+            if not con.execute('''SELECT 1 FROM project_threads t JOIN projects p ON p.id=t.project_id
+                WHERE t.id=? AND t.project_id=? AND p.status!='archived' ''', (thread_id, project_id)).fetchone():
                 return None
             con.execute('INSERT INTO project_replies VALUES(?,?,?,?,?)', (str(uuid.uuid4()), thread_id, author, content.strip(), stamp))
             con.execute('UPDATE project_threads SET updated_at=? WHERE id=?', (stamp, thread_id))

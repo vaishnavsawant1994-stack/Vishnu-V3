@@ -6,6 +6,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from types import SimpleNamespace
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from pydantic import ValidationError
@@ -18,6 +21,8 @@ from products.store import ProductStore
 from products.verification import verify_portable_product, verify_product_license
 from products.versioning import frozen_version, list_frozen_versions
 from server.product_distribution_api import LicenseCreateBody
+from server import product_distribution_api as distribution_api
+from server.product_distribution_api import product_distribution_router
 
 
 def configure_signing(monkeypatch):
@@ -59,8 +64,10 @@ def test_signed_portable_package_contains_only_canonical_distribution_files(monk
             name="ACME Research Employee",
             product_type="ai_employee",
             client_name="ACME",
+            source_project_id="internal-project-7f2c9a",
             targets=["web", "android"],
         )
+        assert products.get(product["id"])["source_project_id"] == "internal-project-7f2c9a"
         products.set_ai_policy(
             product["id"],
             {"mode": "client_api", "provider": "openai", "secret_ref": "vault://clients/acme/openai"},
@@ -78,6 +85,10 @@ def test_signed_portable_package_contains_only_canonical_distribution_files(monk
         assert "vault://clients/acme/openai" not in raw.decode("latin1")
         assert verify_payload(canonical_json(inspected["manifest"]), inspected["package"]["signature"])
         assert "api_key" not in raw.decode("latin1").lower()
+        # Owner-side Project linkage stays in the local Product record and is
+        # not useful to the exported client runtime.
+        assert "internal-project-7f2c9a" not in raw.decode("latin1")
+        assert "source_project_id" not in inspected["manifest"]
 
         verified = verify_portable_product(raw, trusted_public_key_b64=public_key)
         assert verified.valid is True
@@ -109,6 +120,20 @@ def test_production_package_fails_closed_without_signing(monkeypatch):
     _, raw, metadata = build_portable_package(manifest, require_signature=False)
     assert raw
     assert metadata["signed"] is False
+    assert verify_portable_product(raw).code == "signature_required"
+    assert verify_portable_product(raw, allow_unsigned_development=True).valid is True
+
+
+def test_development_package_stays_unsigned_when_signing_is_configured(monkeypatch):
+    configure_signing(monkeypatch)
+    manifest = {"schema": "vishnu.product/v1", "product_id": "p1", "name": "Demo", "version": "1.0.0"}
+    filename, raw, metadata = build_portable_package(
+        manifest,
+        require_signature=False,
+        unsigned_development=True,
+    )
+    assert metadata["signed"] is False
+    assert "UNSIGNED-DEVELOPMENT" not in filename  # Route adds the disclosure suffix.
     assert verify_portable_product(raw).code == "signature_required"
     assert verify_portable_product(raw, allow_unsigned_development=True).valid is True
 
@@ -194,3 +219,43 @@ def test_license_runtime_verification_checks_expiry_product_version_and_trust(mo
         assert verify_product_license(document, product_id=product["id"], trusted_public_key_b64=base64.b64encode(other).decode("ascii")).code == "untrusted_signer"
     finally:
         directory.cleanup()
+
+
+def test_managed_ai_license_requires_exact_frozen_version_with_managed_route(tmp_path, monkeypatch):
+    configure_signing(monkeypatch)
+    products = ProductStore(tmp_path / "products.sqlite3")
+    licenses = ProductLicenseStore(products.path)
+    product = products.create(name="Bounded managed Product", product_type="ai_employee", version="0.1.0")
+    products.create_version(product["id"], version="0.1.0")
+
+    class Registry:
+        def authenticate(self, device_id, token):
+            return device_id == "owner-device" and token == "owner-token"
+
+        def authorize(self, device_id, scope):
+            return device_id == "owner-device" and scope == "ai:chat"
+
+    app = FastAPI()
+    runtime = {"device_registry": Registry(), "settings": SimpleNamespace(data_dir=tmp_path)}
+    app.include_router(product_distribution_router(runtime, products, licenses))
+    client = TestClient(app)
+    client.cookies.set("pa_device", "owner-device")
+    client.cookies.set("pa_token", "owner-token")
+    monkeypatch.setattr(distribution_api, "current_trusted_request", lambda: SimpleNamespace(device_id="owner-device"))
+    endpoint = f"/iphone/api/products/{product['id']}/licenses"
+
+    disabled = client.post(endpoint, json={"client_name": "Example", "managed_ai": True})
+    assert disabled.status_code == 409
+    assert "no managed AI route" in disabled.json()["detail"]
+    assert licenses.list_for_product(product["id"]) == []
+
+    products.set_ai_policy(product["id"], {"mode": "managed", "route": "owner-default", "monthly_budget": 25})
+    products.create_version(product["id"], version="0.2.0")
+    broad = client.post(endpoint, json={"client_name": "Example", "version_constraint": "0.2.x", "managed_ai": True})
+    assert broad.status_code == 409
+    assert "exact frozen product version" in broad.json()["detail"]
+
+    issued = client.post(endpoint, json={"client_name": "Example", "version_constraint": "0.2.0", "managed_ai": True})
+    assert issued.status_code == 201
+    assert issued.json()["license"]["managed_ai"] is True
+    assert issued.json()["license"]["version_constraint"] == "0.2.0"

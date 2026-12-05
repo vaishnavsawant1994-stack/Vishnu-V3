@@ -13,6 +13,7 @@ def create_owner_memory_router(
     *,
     authenticate,
     audit,
+    register_new_data_item,
     can_read_sensitive_memory,
     filter_memories,
     filter_tree,
@@ -35,7 +36,11 @@ def create_owner_memory_router(
     @router.get('/memory/preferences')
     def memory_preferences_get(pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
         authenticate(pa_device, pa_token, 'memory:read')
-        return memory.preferences()
+        result = memory.preferences()
+        app_preferences = runtime.get('preferences')
+        if app_preferences is not None:
+            result['memory_enabled'] = bool(result.get('memory_enabled', True) and app_preferences.get('memory_enabled', True))
+        return result
 
     @router.patch('/memory/preferences')
     def memory_preferences_update(body: MemoryPreferencesBody, pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
@@ -44,6 +49,8 @@ def create_owner_memory_router(
         if not changes:
             raise HTTPException(422, 'Provide at least one memory preference')
         result = memory.update_preferences(**changes)
+        if 'memory_enabled' in changes and runtime.get('preferences') is not None:
+            runtime['preferences'].set('memory_enabled', result['memory_enabled'])
         audit('memory.preferences.updated', device_id=device_id, preferences=changes)
         return result
 
@@ -135,6 +142,11 @@ def create_owner_memory_router(
                 raise HTTPException(404, 'Authorized project not found')
         elif body.project_id:
             raise HTTPException(422, 'Personal memories cannot include a project ID')
+        prior_ids = {
+            str(row['id'])
+            for row in memory.search(body.content[:120], limit=10)
+            if str(row.get('content') or '').strip().lower() == body.content.strip().lower()
+        }
         memory_id = second_brain.remember(MemoryCandidate(
             type=body.type,
             subject=body.subject,
@@ -150,6 +162,16 @@ def create_owner_memory_router(
         ))
         if body.parent_id:
             memory.update_memory(memory_id, parent_id=body.parent_id)
+        if memory_id not in prior_ids:
+            sensitive = body.sensitivity in {'sensitive', 'secret'}
+            register_new_data_item(
+                device_id,
+                f'memory:{memory_id}',
+                'memory',
+                policy='device_only' if sensitive else None,
+                remote_access_allowed=not sensitive,
+                metadata={'record_kind': 'memory'},
+            )
         audit('memory.created', device_id=device_id, memory_id=memory_id)
         return second_brain.memory_detail(memory_id)
 

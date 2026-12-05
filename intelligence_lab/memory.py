@@ -142,6 +142,15 @@ class LabMemory:
             "created_at": row["created_at"],
         }
 
+    def delete(self, record_id: str, *, expected_kind: str) -> bool:
+        """Delete one record only when it still has the caller's expected kind."""
+        with self._lock, self._connect() as con:
+            cursor = con.execute(
+                "DELETE FROM lab_records WHERE id=? AND kind=?",
+                (str(record_id), str(expected_kind)),
+            )
+        return cursor.rowcount == 1
+
     def recent(self, kind: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 50000))
         query = "SELECT id,kind,payload,created_at FROM lab_records"

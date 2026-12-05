@@ -1,0 +1,130 @@
+{
+  "report_type": "current-worktree-local-direct-home-acceptance",
+  "date": "2026-11-22",
+  "generated_at": "2026-11-22T09:38:48.0177217+05:30",
+  "repository": "E:/Vishnu 2.0",
+  "branch": "feat/local-direct-home-dev-20261114",
+  "base_commit": "cecf9431ae55bc5b05cac96f91fabadc7082bdbe",
+  "worktree": "dirty; test results apply to current source bytes, not base commit alone",
+  "source_sha256": {
+    "pwa/index.html": "a142e1b3ffbde126d4d968ad52d11ad6e4331a723ec3831793e78d629506c0d3",
+    "server/local_direct_home.py": "d7b78d28e9eb6ae3e5bbecad420e48b8e5724e8caf5c4d06a6c63806411b548e",
+    "scripts/start_web_dev.ps1": "7850b6409d85832a8e543a567f4cc08ed53c6af6d6c4f677c6e509c5bef6d507",
+    "scripts/start_windows_dev.ps1": "40a1c0f72062c5ec3e328ce8a7a0cbec5eef87ad93e94925c6e2087e9a0e8575",
+    "tests/direct_home_access_bypass_browser.mjs": "6f8d5bd88e58b56e91169539a214673e1e2e3119bfbd32e9721e23b964124b65",
+    "tests/direct_home_accessibility_browser.mjs": "5f0169ac0cbe60bbcee98066c473f2966ad0d5bb0cce7cf0b5bd5351f7a72e35",
+    "tests/direct_home_secondary_route_accessibility_browser.mjs": "833bd03e2a2b02af64cf5ee12b19f1b5f80b4e45b38279ba141e1f611e593af7",
+    "tests/direct_home_mobile_control_reachability_browser.mjs": "ba815f4da3e4d4e05ad17012145d4805ac31491557d7436bdc9dd5776558bac3",
+    "scripts/validate_ui_truth.py": "307099e92bf46fd39199065138c3939f9f8438a4bc33c29f04f98501b6affab7",
+    "docs/ui/ui_truth.json": "9ca2a533b69b64d07b66159a43058ae5c7bab79c267a395a6f39a1d0f3f1d6d2",
+    "tests/direct_home_home_actions_browser.mjs": "6f881d5081249e625df1b5a57fb44b5818d4005852169aceb67dea38730b7dd1",
+    "tests/direct_home_main_modules_browser.mjs": "9d5096ec6622a70e632d59f16dfc99e5f7289c2df530efd25924475ca9d3d167",
+    "tests/direct_home_control_inventory_browser.mjs": "825d81aa0218d2ef069f094b1f082fcc89e2849b868a4297ce705c203b002c8f",
+    "tests/direct_home_skills_lab_browser.mjs": "a18bc2102f9a2b32c031892edddd6328b14cdd20b7b5256fcf082e1833ca3a5c",
+    "tests/direct_home_skills_lab_approval_handoff_browser.mjs": "2b60935079bcf30c7530ca9acd2e78d1b59dd0c254f21bd2e32bae44925d5bec",
+    "tests/direct_home_skills_lab_reauth_browser.mjs": "2cac20ba1b4668f4fc3115c59475228ef372bd3f3da0da6477f016e123c13aec",
+    "tests/direct_home_knowledge_new_note_browser.mjs": "a05dd4a8227c7218fe6fe86abcbd3571b4581564084dd8f3f0400d9a54f0d79e",
+    "tests/direct_home_memory_lifecycle_browser.mjs": "2d147ef75759f05a90bc35e60552a2fd32dbf5d14a62e64cd9c34ea69c09a304",
+    "tests/direct_home_data_sections_browser.mjs": "316f0165cebd4f71cca229949dcae959b17d5390afc14eeeae3245d75e05ff1b",
+    "tests/test_intelligence_lab_skills_api.py": "f282f88c5e27125fcf9ade87e6dbe35f06f0850ab51d9fc64fa3f29212cfb66b",
+    "tests/test_config_strict.py": "fa947209e9f8441283ec9449fd225a293f339c8ea92d8941117ce45b08372e27",
+    "tests/test_pwa_session_middleware.py": "9cf8d736c564d598cc324c8929e41e38d4056786902b9d211f6f224e7d176d8e",
+    "tests/test_pwa_sessions.py": "e1da1df6babe2d14cf234f8f4f3bb5ce5f11cadff25901729c849aeb55428559",
+    "tests/test_pwa_security_api.py": "eb4b6233db0d8bda220e8568287f04f176fee021107519335cdc0792cfa0f776",
+    "tests/test_local_intelligence_lab.py": "dd9f67d6ae00eae43cbc993a21ab7cec6a8d0f519f51b038baf55e01e0b0a684",
+    "tests/test_web_path_compat.py": "8a2e88f6891f8acf95c5dc2e7cd77d9cb47ecc8249fde6cd4adddbfc3e12595e",
+    "tests/direct_home_workspace_surfaces_browser.mjs": "eb2305d42710b49b3acd06bab3ea351cc1964b5c2d3caf1a4237e4c6ce7eee93",
+    "tests/direct_home_projects_task_flow_browser.mjs": "bdd22a516beec03a3736c40e2f8217cc437f902ce3c9d27cb510e529db8c7b29",
+    "tests/direct_home_project_approval_flow_browser.mjs": "e613f75b0a8147e0b8c9072fc06ec6a747b390f2cfc54893162c5bc75a196f8a",
+    "tests/direct_home_project_wizard_plan_browser.mjs": "feabb52b86804e6a2db7374b3d55d4eacfbf12dcad84ee7a845cdca514dd80f6",
+    "tests/direct_home_project_file_upload_browser.mjs": "838a5b6a38e346dd83d7dcf0d60bdfa1bcc80a7e453dd1670e93f81e1730b778",
+    "pwa/projects-workspace.js": "8ab033ab1e69ef7061e94d7acb0b7e29be1823d1970578d981e0a5a800a109bd",
+    "pwa/p3-files-library.js": "de3f76259a65bd32c9ecd0babef222999e9d24be1b2f8a1752d9ee94ce2016e5",
+    "pwa/p307-file-preview.js": "4f7294434b31100379b7406cd8cc75558656e081bfcaf4f3a90590e74f8f785f"
+  },
+  "inventory": {
+    "canonical_screens": 64,
+    "present": 64,
+    "source_route_missing": 0,
+    "source_route_unreachable": 0,
+    "status": {
+      "partial": 58,
+      "experimental": 6,
+      "complete": 0,
+      "missing": 0
+    },
+    "visual_verified": 0,
+    "a11y_verified": 0,
+    "platform_slots": 256,
+    "classified_platform_instances": 157
+  },
+  "product_feature_inventory": {
+    "features": 33,
+    "complete": 1,
+    "partial": 23,
+    "experimental": 5,
+    "blocked": 4
+  },
+  "checks": [
+    {
+      "result": "PASS",
+      "name": "Current fresh isolated Direct Home access bypass",
+      "evidence": "Fresh local loopback runtime reports direct_home_dev=true and creation_available=true; Genesis/access panel hidden; Home composer visible; browser test passed."
+    },
+    {
+      "result": "PASS",
+      "name": "PWA primary surface accessibility",
+      "evidence": "Home and 18 primary modules at 1440x1000 and 390x844; axe WCAG 2.1 A/AA zero violations, no horizontal overflow, no browser errors."
+    },
+    {
+      "result": "PASS",
+      "name": "PWA secondary-route accessibility",
+      "evidence": "29 route families at 1440px and 390px; 0 failed surfaces, 0 axe violations, no horizontal overflow."
+    },
+    {
+      "result": "PASS",
+      "name": "Mobile control reachability",
+      "evidence": "298 controls across 22 primary and standalone surfaces; no blocked taps."
+    },
+    {
+      "result": "PASS",
+      "name": "Security/config/session/local lab tests",
+      "evidence": "56 tests passed across strict config, PWA session middleware, PWA sessions, PWA security API, local Intelligence Lab, and web launcher compatibility."
+    },
+    {
+      "result": "PASS",
+      "name": "UI truth structural validator",
+      "evidence": "64 canonical screen IDs match page specifications and matrix; this validates inventory consistency only."
+    },
+    {
+      "result": "PASS",
+      "name": "Direct Home primary route and control audit",
+      "evidence": "Home and all 18 modules opened; default-state control inventory found zero unlabeled controls. The Home action journey passed all seven cards, four daily rows, system/AI destinations, history focus, Active Work, and Add task no-write cancellation."
+    },
+    {
+      "result": "PASS",
+      "name": "Skills Lab local and governed boundaries",
+      "evidence": "SIMULATE browser journey passed draft, model-draft, qualification, simulation run and package revoke; governed handoff and stale-session reauthentication browser journeys passed; 14 governed API tests passed. External action itself was not run."
+    },
+    {
+      "result": "PASS",
+      "name": "Knowledge, Memory, Data-section user journeys",
+      "evidence": "Knowledge note create/readback; Memory create/reversible-remove/restore/permanent-delete; Data sections AI Intelligence, Memory Graph and Knowledge upload journeys passed."
+    },
+    {
+      "result": "PASS",
+      "evidence": "pytest -q completed with 4,272 passed, 9 skipped, 77 warnings in 1,323.40 seconds.",
+      "name": "Current full repository Python suite"
+    },
+    {
+      "result": "PASS",
+      "evidence": "Phone Workspace create/edit/pin/archive/restore and reference link lifecycle passed; Project task create/edit, approval review/request changes/owner approval, Project wizard task plan persistence, and file upload/index/download/retry/preview journeys passed on the isolated Direct Home runtime.",
+      "name": "Workspace and Project end-to-end flows"
+    }
+  ],
+  "limits": [
+    "This report does not certify all control outcomes, dialogs, provider execution, native surfaces, hardware, production deployment, or the whole Vishnu product.",
+    "Direct Home is an explicitly opted-in loopback development mode; authentication and hosted/production enforcement remain in place.",
+    "No schema or migration changes, commit, production access, or deployment occurred."
+  ]
+}

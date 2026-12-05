@@ -33,10 +33,10 @@ class ComputerPlanStep:
 class ComputerIntelligence:
     """Observe → bind → approve → re-observe → act → verify runtime."""
 
-    def __init__(self, models, data_dir, *, second_brain=None, events=None, controller=None, emergency_stop=None, browser_session=None, application_observer=None):
+    def __init__(self, models, data_dir, *, second_brain=None, events=None, controller=None, emergency_stop=None, control_enabled=None, browser_session=None, application_observer=None):
         self.models=models; self.second_brain=second_brain; self.events=events; self.data_dir=Path(data_dir)
         self.screen=ScreenUnderstanding(models,data_dir); self.controller=controller or DesktopController(); self.transactions=DesktopTransactionManager(self.controller)
-        self.operator_transactions=OperatorTransactionStore(self.data_dir/'operator-transactions.sqlite3'); self.emergency_stop=emergency_stop or (lambda:False)
+        self.operator_transactions=OperatorTransactionStore(self.data_dir/'operator-transactions.sqlite3'); self.emergency_stop=emergency_stop or (lambda:False); self.control_enabled=control_enabled or (lambda:True)
         self.browser_session=browser_session; self.application_observer=application_observer or ApplicationContextObserver(); self._lock=threading.RLock()
 
     def _emit(self,name,**payload):
@@ -160,6 +160,9 @@ class ComputerIntelligence:
         if self.emergency_stop():
             if tx['state'] not in {'completed','failed','cancelled','recovery_review_required'}:self.operator_transactions.transition(txid,'cancelled',error_code='emergency_stop')
             raise PermissionError('owner emergency stop is active')
+        if not self.control_enabled():
+            if tx['state'] not in {'completed','failed','cancelled','recovery_review_required'}:self.operator_transactions.transition(txid,'cancelled',error_code='computer_control_disabled')
+            raise PermissionError('computer control is disabled for this computer')
         if cancel_event is not None and cancel_event.is_set():self.operator_transactions.request_cancel(txid)
         tx=self.operator_transactions.transaction(txid)
         if tx and tx['cancel_requested']:

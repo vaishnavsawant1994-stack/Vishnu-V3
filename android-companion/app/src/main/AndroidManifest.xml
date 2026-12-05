@@ -28,6 +28,9 @@
     <activity android:name=".SensoriumScreenActivity" android:exported="false"/>
     <activity android:name=".SensoriumSpatialActivity" android:exported="false"/>
     <activity android:name=".SensoriumPrivacyActivity" android:exported="false"/>
+    <activity android:name=".DataStorageActivity" android:exported="false"/>
+    <activity android:name=".TrustedDeviceDetailActivity" android:exported="false"/>
+    <activity android:name=".RecoveryOverviewActivity" android:exported="false"/>
     <activity android:name=".RuntimeProvisioningActivity" android:exported="false"/>
     <activity android:name=".PortableRecoveryActivity" android:exported="false"/>
     <activity android:name=".PasskeySetupActivity" android:exported="false"/>

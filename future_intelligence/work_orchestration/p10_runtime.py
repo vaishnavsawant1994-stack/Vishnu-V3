@@ -128,7 +128,21 @@ def install(cls) -> None:
     def pause(self, *args, **kwargs):
         plan = original_pause(self, *args, **kwargs); _project_plan(self, plan); return plan
     def resume(self, *args, **kwargs):
-        plan = original_resume(self, *args, **kwargs); _project_plan(self, plan); return plan
+        plan = original_resume(self, *args, **kwargs)
+        authority = _authority(self)
+        reopened = False
+        if authority is not None:
+            for task in plan.get("tasks", []):
+                if str(task.get("status") or "").upper() != "BLOCKED" or not task.get("block_reason"):
+                    continue
+                authority.resume_blocked(str(plan["id"]), str(task["id"]))
+                task["status"] = "WAITING"
+                task.pop("block_reason", None)
+                reopened = True
+        if reopened:
+            self._save_plan(plan)
+        _project_plan(self, plan)
+        return plan
     def cancel(self, *args, **kwargs):
         plan = original_cancel(self, *args, **kwargs); _project_plan(self, plan); return plan
 

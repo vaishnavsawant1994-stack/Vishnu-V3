@@ -54,7 +54,10 @@ def register_builtin_tools(
     google_write.register(registry, integration_adapters)
     web.register(registry)
     system.register(registry)
-    memory_tools.register(registry, memory, second_brain=second_brain, is_enabled=memory_enabled)
+    memory_tools.register(
+        registry, memory, second_brain=second_brain, is_enabled=memory_enabled,
+        settings=settings, device_registry=getattr(registry, 'device_registry', None),
+    )
     documents.register(registry, settings)
     content_intelligence.register(registry, settings)
     if not bool(getattr(settings, 'hosted_runtime', False)):

@@ -70,6 +70,7 @@ class AgentVersion:
     instructions: str = ""
     capabilities: tuple[str, ...] = ()
     tools: tuple[str, ...] = ()
+    skill_package_ids: tuple[str, ...] = ()
     memory_policy: str = "project_only"
     model_policy: dict[str, Any] = field(default_factory=dict)
     parent_version_id: str | None = None

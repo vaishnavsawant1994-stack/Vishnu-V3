@@ -677,6 +677,7 @@ class ApprovalManager:
             'security_epoch': ticket.security_epoch,
             'destination': ticket.destination[:200],
             'data_classification': ticket.data_classification,
+            'max_uses': ticket.max_uses,
         }
 
     def purge_expired(self, *, now: float | None = None) -> int:

@@ -57,8 +57,9 @@ def setup(tmp_path):
     workspace_store.link_project("owner", workspace["id"], project["id"])
     continuity.create_thread("API integration plan", context={"conversation_kind": "project", "project_id": project["id"]})
     knowledge.create_note(title="API note", content="API integration notes")
-    knowledge.ingest(filename="integration.txt", data=b"API integration testing manual",
-                     title="API Integration Manual")
+    manual = knowledge.ingest(filename="integration.txt", data=b"API integration testing manual",
+                              title="API Integration Manual")
+    workspace_store.link_resource("owner", workspace["id"], "knowledge", manual["id"])
     runtime = {
         "device_registry": registry,
         "continuity": continuity,
@@ -86,6 +87,16 @@ def test_real_sources_and_facets(tmp_path):
     assert data["coverage"]["files"] == "available"
     assert data["counts"]["all"] >= 7
     assert all(x.get("id") and x.get("title") and x.get("source") for x in data["results"])
+    project_match = client.get("/iphone/api/search", params={
+        "q": "external services", "category": "workspaces",
+    }).json()["results"]
+    assert any(x["id"] == workspace["id"] and x["source"] == "linked_project"
+               for x in project_match), "Workspace search should find linked canonical Project metadata"
+    knowledge_match = client.get("/iphone/api/search", params={
+        "q": "API Integration Manual", "category": "workspaces",
+    }).json()["results"]
+    assert any(x["id"] == workspace["id"] and x["source"] == "linked_knowledge"
+               for x in knowledge_match), "Workspace search should find accessible linked Knowledge metadata"
     assert "credential" not in r.text and "API secret" not in r.text
     narrowed = client.get("/iphone/api/search", params={
         "q": "API", "workspace_id": workspace["id"], "project_id": project["id"],
@@ -191,8 +202,34 @@ def test_auth_scope_denial_and_source_status(tmp_path):
     assert data["coverage"]["files"] == "restricted"
     assert data["coverage"]["memory"] == "restricted"
     assert not any(x["type"] in {"knowledge", "files", "memory"} for x in data["results"])
+    hidden_linked_knowledge = client.get("/iphone/api/search", params={
+        "q": "API Integration Manual", "category": "workspaces",
+    }).json()
+    assert not any(x["source"] == "linked_knowledge" for x in hidden_linked_knowledge["results"])
     registry.revoked = True
     assert client.get("/iphone/api/search?q=API").status_code == 401
+
+
+def test_workspace_search_obeys_private_knowledge_scope_without_indexing_content(tmp_path):
+    client, registry, _, workspace, runtime = setup(tmp_path)
+    private = runtime["knowledge"].create_note(
+        title="Private Workspace Brief", content="PRIVATE_BODY_DO_NOT_SEARCH", access_class="private",
+    )
+    runtime["workspace_store"].link_resource("owner", workspace["id"], "knowledge", private["id"])
+    hidden = client.get("/iphone/api/search", params={
+        "q": "Private Workspace Brief", "category": "workspaces",
+    })
+    assert hidden.status_code == 200
+    assert not hidden.json()["results"]
+    assert "PRIVATE_BODY_DO_NOT_SEARCH" not in hidden.text
+
+    registry.scopes.add("knowledge:private")
+    visible = client.get("/iphone/api/search", params={
+        "q": "Private Workspace Brief", "category": "workspaces",
+    })
+    assert [item["id"] for item in visible.json()["results"]] == [workspace["id"]]
+    assert visible.json()["results"][0]["source"] == "linked_knowledge"
+    assert "PRIVATE_BODY_DO_NOT_SEARCH" not in visible.text
 
 
 def test_failures_do_not_fabricate_zero_for_unavailable_sources(tmp_path):

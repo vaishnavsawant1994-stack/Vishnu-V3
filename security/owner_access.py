@@ -306,6 +306,33 @@ class OwnerAccessStore:
             for row in rows
         ]
 
+    def remove_passkey(self, credential_id: bytes) -> dict:
+        """Remove a passkey while preserving at least one owner sign-in method."""
+        if not isinstance(credential_id, (bytes, bytearray)) or not credential_id:
+            raise ValueError('Passkey identifier is invalid')
+        credential_id = bytes(credential_id)
+        with self._con() as con:
+            con.execute('BEGIN IMMEDIATE')
+            target = con.execute(
+                'SELECT name FROM passkeys WHERE credential_id=?', (credential_id,)
+            ).fetchone()
+            if target is None:
+                raise KeyError('Passkey not found')
+            remaining = int(con.execute(
+                'SELECT COUNT(*) FROM passkeys WHERE credential_id<>?', (credential_id,)
+            ).fetchone()[0])
+            password_exists = con.execute(
+                'SELECT 1 FROM owner_password WHERE id=1'
+            ).fetchone() is not None
+            if remaining == 0 and not password_exists:
+                raise ValueError('Set up another owner sign-in method before removing this passkey')
+            deleted = con.execute(
+                'DELETE FROM passkeys WHERE credential_id=?', (credential_id,)
+            ).rowcount
+            if deleted != 1:
+                raise KeyError('Passkey not found')
+            return {'removed': True, 'name': str(target['name'])[:120], 'remaining': remaining}
+
     def passkey(self, credential_id: bytes):
         with self._con() as con:
             row = con.execute('SELECT * FROM passkeys WHERE credential_id=?', (credential_id,)).fetchone()

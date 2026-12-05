@@ -5,7 +5,7 @@ if(window.vishnuP202D)return;
 const E=x=>encodeURIComponent(String(x));
 const e=(tag,cls,text)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=String(text);return x};
 const b=(label,action,cls)=>{const x=e('button',cls,label);x.type='button';x.addEventListener('click',()=>Promise.resolve().then(action).catch(fail));return x};
-const fmtDate=t=>{const d=new Date(t||'');return Number.isNaN(d.getTime())?'':d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})};
+const fmtDate=t=>{const d=new Date(t||'');return Number.isNaN(d.getTime())?'':(typeof window.formatUserDateTime==='function'?window.formatUserDateTime(d):d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))};
 const fail=err=>window.vishnuChatBridge?.showToast?.(err?.message||'This action is currently unavailable.');
 const drafts=new Map();
 let view=null;
@@ -283,7 +283,7 @@ function quick(s,name){
  if(name==='Research')return setDraft(s,'Research this Workspace question with allowed sources: ');
  if(name==='Analyze')return setDraft(s,'Analyze status, risks and attention across linked Projects: ');
  if(name==='Vishnu AI')return confirmSheet(s,'Configured AI','Vishnu uses the currently available canonical AI route. Per-Workspace model switching is not connected.',[
- ['AI Settings',()=>s.bridge.openModule('settings')]
+ ['AI Settings',()=>s.bridge.openAISettings?.()??s.bridge.openModule('settings')]
  ]);
  if(name==='Plan')return planSheet(s);
  if(name==='Summarize')return setDraft(s,'Summarize actual linked Workspace Project progress: ');

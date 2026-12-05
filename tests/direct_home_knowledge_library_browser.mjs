@@ -1,19 +1,84 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {spawnSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import path from 'node:path';
 
 const require=createRequire(import.meta.url);
 const {chromium}=require('playwright');
 const base=(process.env.PWA_PREVIEW_URL||'http://127.0.0.1:8771').replace(/\/$/,'');
+function createOfficeUploadSamples(){
+  const root=fileURLToPath(new URL('..',import.meta.url));
+  const python=process.env.VISHNU_TEST_PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts':'bin',process.platform==='win32'?'python.exe':'python');
+  const script=`import base64, io, json
+from reportlab.pdfgen import canvas
+from docx import Document
+from openpyxl import Workbook
+from pptx import Presentation
+from zipfile import ZipFile, ZIP_STORED
+items={}
+pdf=io.BytesIO(); page=canvas.Canvas(pdf); page.drawString(72,720,'LiveUploadPdfNeedle123 is searchable.'); page.save(); items['pdf']=base64.b64encode(pdf.getvalue()).decode('ascii')
+doc=Document(); doc.add_paragraph('LiveUploadDocxNeedle123 is searchable.'); word=io.BytesIO(); doc.save(word); items['docx']=base64.b64encode(word.getvalue()).decode('ascii')
+book=Workbook(); sheet=book.active; sheet.title='LiveUploadSheet'; sheet.append(['reference','amount']); sheet.append(['LiveUploadXlsxNeedle123',42]); excel=io.BytesIO(); book.save(excel); items['xlsx']=base64.b64encode(excel.getvalue()).decode('ascii')
+presentation=Presentation(); slide=presentation.slides.add_slide(presentation.slide_layouts[6]); box=slide.shapes.add_textbox(500000,500000,5000000,1000000); box.text_frame.text='LiveUploadPptxNeedle123'; pptx=io.BytesIO(); presentation.save(pptx); items['pptx']=base64.b64encode(pptx.getvalue()).decode('ascii')
+epub=io.BytesIO(); ebook=ZipFile(epub,'w'); ebook.writestr('mimetype','application/epub+zip',compress_type=ZIP_STORED); ebook.writestr('OEBPS/chapter.xhtml','<html><body><p>LiveUploadEpubNeedle123</p></body></html>'); ebook.close(); items['epub']=base64.b64encode(epub.getvalue()).decode('ascii')
+print(json.dumps(items))`;
+  const generated=spawnSync(python,['-c',script],{encoding:'utf8',maxBuffer:2*1024*1024});
+  assert.equal(generated.status,0,`Could not build small office/PDF upload fixtures: ${generated.stderr||generated.error||''}`);
+  const bytes=JSON.parse(generated.stdout);
+  return [
+    {filename:'live-source.pdf',mimeType:'application/pdf',needle:'LiveUploadPdfNeedle123',buffer:Buffer.from(bytes.pdf,'base64')},
+    {filename:'live-source.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',needle:'LiveUploadDocxNeedle123',buffer:Buffer.from(bytes.docx,'base64')},
+    {filename:'live-source.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',needle:'LiveUploadXlsxNeedle123',buffer:Buffer.from(bytes.xlsx,'base64')},
+    {filename:'live-source.pptx',mimeType:'application/vnd.openxmlformats-officedocument.presentationml.presentation',needle:'LiveUploadPptxNeedle123',buffer:Buffer.from(bytes.pptx,'base64')},
+    {filename:'live-source.epub',mimeType:'application/epub+zip',needle:'LiveUploadEpubNeedle123',buffer:Buffer.from(bytes.epub,'base64')},
+  ];
+}
+function createOcrUploadSamples(){
+  const root=fileURLToPath(new URL('..',import.meta.url));
+  const python=process.env.VISHNU_TEST_PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts':'bin',process.platform==='win32'?'python.exe':'python');
+  const script=`import base64, io, json
+from PIL import Image, ImageDraw, ImageFont
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen import canvas
+needle='LiveScannedPdfNeedle48260'
+image=Image.new('RGB',(1500,1950),'white'); draw=ImageDraw.Draw(image);
+try: font=ImageFont.truetype('C:/Windows/Fonts/arial.ttf',76)
+except OSError: font=ImageFont.load_default(size=76)
+draw.text((130,240),'VISHNU SCANNED DOCUMENT',fill='black',font=font); draw.text((130,410),needle,fill='black',font=font)
+png=io.BytesIO(); image.save(png,format='PNG')
+pdf=io.BytesIO(); page=canvas.Canvas(pdf,pagesize=letter); page.drawImage(ImageReader(image),0,0,width=letter[0],height=letter[1]); page.save()
+small=Image.new('RGB',(1400,320),'white'); ImageDraw.Draw(small).text((40,105),'LiveOcrNeedle43821',fill='black',font=ImageFont.load_default(size=64)); small_buffer=io.BytesIO(); small.save(small_buffer,format='PNG')
+print(json.dumps({'png':base64.b64encode(small_buffer.getvalue()).decode('ascii'),'pdf':base64.b64encode(pdf.getvalue()).decode('ascii'),'needle':needle}))`;
+  const generated=spawnSync(python,['-c',script],{encoding:'utf8',maxBuffer:4*1024*1024});
+  assert.equal(generated.status,0,`Could not build small OCR upload fixtures: ${generated.stderr||generated.error||''}`);
+  const bytes=JSON.parse(generated.stdout),needle=bytes.needle;
+  return [
+    {filename:'live-ocr-source.png',mimeType:'image/png',needle:'LiveOcrNeedle43821',requiresOcr:true,buffer:Buffer.from(bytes.png,'base64')},
+    {filename:'live-scanned-source.pdf',mimeType:'application/pdf',needle,requiresOcr:true,buffer:Buffer.from(bytes.pdf,'base64')},
+  ];
+}
 const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined});
 try{
-  const page=await browser.newPage({viewport:{width:1280,height:900},serviceWorkers:'block'});
+  const viewportWidth=Number(process.env.PWA_VIEWPORT_WIDTH||1280);
+  const page=await browser.newPage({viewport:{width:viewportWidth,height:900},isMobile:viewportWidth<=500,hasTouch:viewportWidth<=500,serviceWorkers:'block'});
   const errors=[],knowledgeRequests=[];
   page.on('pageerror',error=>errors.push(error.message));
   page.on('request',request=>{if(new URL(request.url()).pathname.includes('/api/knowledge'))knowledgeRequests.push({method:request.method(),path:new URL(request.url()).pathname});});
   await page.goto(base+'/web/',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
   await page.waitForFunction(()=>document.querySelector('#devicePill')?.textContent==='Trusted device');
+  const composerAccept=(await page.locator('#attachmentInput').getAttribute('accept')||'').split(',');
+  for(const ext of ['.eml','.epub','.html','.rtf','.pptx','.py','.ts'])assert.ok(composerAccept.includes(ext),`Chat document picker must expose supported ${ext} files`);
+  const chatAttachmentNeedle='ChatAttachmentEmailNeedle123';
+  const chatAttachmentResponse=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/api/knowledge'));
+  await page.locator('#attachmentInput').setInputFiles({name:'chat-attachment.eml',mimeType:'message/rfc822',buffer:Buffer.from(`Subject: ${chatAttachmentNeedle}\r\nFrom: sender@example.test\r\nTo: owner@example.test\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nAttached email text is searchable.\r\n`)});
+  const attached=await chatAttachmentResponse;assert.equal(attached.status(),200,'The visible chat document flow should ingest a supported email file');
+  await page.getByText('chat-attachment.eml added to Knowledge. You can ask Vishnu about it.',{exact:true}).waitFor();
+  const chatAttachmentSearch=await page.evaluate(async query=>window.api('/knowledge?q='+encodeURIComponent(query)),chatAttachmentNeedle);
+  assert.ok(chatAttachmentSearch.documents.length,'The uploaded chat attachment should be searchable in canonical Knowledge.');
   const createNote=async title=>page.evaluate(async name=>{
     const response=await fetch('/iphone/api/knowledge/notes',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({title:name,content:'Temporary Knowledge library deletion flow check for '+name+'.'})});
     const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Knowledge note setup failed (${response.status})`);return data;
@@ -22,15 +87,43 @@ try{
     const response=await fetch('/iphone/api/knowledge',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({filename:'knowledge-metadata-source.txt',title,text:'Content retained while only the source title and description are edited.',source:'owner:browser-qa',metadata:{description:'Original source description'}})});
     const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Knowledge setup failed (${response.status})`);return data;
   },sourceTitle);
-  const collectionTitle='Browser edit collection '+Date.now(),collection=await page.evaluate(async title=>{
-    const response=await fetch('/iphone/api/knowledge/collections',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({title})});
-    const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Collection setup failed (${response.status})`);return data;
-  },collectionTitle);
+  const collectionTitle='Browser edit collection '+Date.now();
   const cancelTitle='Knowledge delete cancel '+Date.now(),cancelNote=await createNote(cancelTitle);
-  await page.locator('[data-app-module="knowledge"]:visible').first().click();
+  await page.evaluate(()=>window.openModule('knowledge'));
   await page.locator('#moduleBody .p3kn-page').waitFor();
+  const ocrStatus=await page.evaluate(()=>window.api('/knowledge/ocr/status'));
+  const knowledgeUploadAccept=(await page.locator('#p3kn-upload').getAttribute('accept')||'').split(',');
+  for(const ext of ['.txt','.md','.markdown','.csv','.json','.pdf','.docx','.xlsx'])assert.ok(knowledgeUploadAccept.includes(ext),`Knowledge upload picker must expose supported ${ext} files`);
+  for(const ext of ['.eml','.epub','.html','.rtf','.xml','.jsonl','.pptx','.py','.ts'])assert.ok(knowledgeUploadAccept.includes(ext),`Knowledge upload picker must expose File Intelligence format ${ext}`);
+  const offeredImages=knowledgeUploadAccept.filter(ext=>/\.(png|jpe?g|webp|tiff?)$/i.test(ext));
+  if(ocrStatus.available)for(const ext of ocrStatus.supported_formats)assert.ok(offeredImages.includes(ext),`Knowledge upload picker must expose configured OCR format ${ext}`);
+  else assert.deepEqual(offeredImages,[],'Knowledge upload picker must hide image formats when OCR is unavailable');
+  const uploadSamples=[
+    {filename:'live-source.txt',mimeType:'text/plain',needle:'LiveUploadTextNeedle123',buffer:Buffer.from('LiveUploadTextNeedle123 is searchable.')},
+    {filename:'live-source.csv',mimeType:'text/csv',needle:'LiveUploadCsvNeedle123',buffer:Buffer.from('key,value\nLiveUploadCsvNeedle123,42')},
+    {filename:'live-source.json',mimeType:'application/json',needle:'LiveUploadJsonNeedle123',buffer:Buffer.from('{"key":"LiveUploadJsonNeedle123","value":42}')},
+    {filename:'live-source.eml',mimeType:'message/rfc822',needle:'LiveUploadEmailNeedle123',buffer:Buffer.from('Subject: LiveUploadEmailNeedle123\r\nFrom: sender@example.test\r\nTo: owner@example.test\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nThis email source is searchable.\r\n')},
+    {filename:'live-source.html',mimeType:'text/html',needle:'LiveUploadHtmlNeedle123',buffer:Buffer.from('<html><body><script>privateNoise()</script><main>LiveUploadHtmlNeedle123</main></body></html>')},
+    {filename:'live-source.rtf',mimeType:'application/rtf',needle:'LiveUploadRtfNeedle123',buffer:Buffer.from('{\\rtf1\\ansi LiveUploadRtfNeedle123}')},
+    ...createOfficeUploadSamples(),
+    ...(ocrStatus.available?createOcrUploadSamples():[]),
+  ];
+  for(const sample of uploadSamples){
+    const uploadResponse=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/api/knowledge'),{timeout:sample.requiresOcr?180000:30000});
+    await page.locator('#p3kn-upload').setInputFiles({name:sample.filename,mimeType:sample.mimeType,buffer:sample.buffer});
+    const response=await uploadResponse;assert.equal(response.status(),200,`${sample.filename} should upload through the visible Knowledge source control`);
+    const document=await response.json();assert.ok(document.id,`${sample.filename} should receive a canonical Knowledge ID`);
+    const indexed=await page.evaluate(async query=>window.api('/knowledge?q='+encodeURIComponent(query)),sample.needle);
+    assert.ok(indexed.documents.some(item=>item.id===document.id),`${sample.filename} content should be searchable immediately after upload`);
+  }
+  const collectionResponse=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/api/knowledge/collections'));
+  page.once('dialog',dialog=>dialog.accept(collectionTitle));
+  await page.locator('#moduleBody [data-kn-collection]').click();
+  const createdCollection=await collectionResponse;assert.equal(createdCollection.status(),201,'visible collection creation should call the canonical Knowledge API');
+  const collection=await createdCollection.json();assert.ok(collection.id,'created collection should have a canonical ID');
+  await page.locator('#moduleBody [data-kn-collection-filter="'+collection.id+'"]').waitFor();
   const navigationToggle=page.locator('#referenceSidebarToggle');
-  if(await navigationToggle.getAttribute('aria-expanded')==='true')await navigationToggle.click();
+  if(await navigationToggle.isVisible()&&await navigationToggle.getAttribute('aria-expanded')==='true')await navigationToggle.click();
   const sourceRow=page.locator('#moduleBody [data-kn-open="'+sourceDocument.id+'"]');
   await sourceRow.waitFor();await sourceRow.click();
   await page.locator('#moduleBody .p3kn-detail [data-kn-action="edit-details"]').click();
@@ -73,7 +166,7 @@ try{
   await cancelRow.click();
   await page.locator('#moduleBody .p3kn-detail [data-kn-action="delete"]').click();
   await page.locator('#actionDialog[open]').waitFor();
-  assert.match(await page.locator('#actionDialogMessage').innerText(),/Permanently delete .*This cannot be undone/,
+  assert.match(await page.locator('#actionDialogMessage').innerText(),/Move .*to Trash.*You can restore them later/,
     'Knowledge removal should require clear permanent-delete confirmation');
   await page.locator('#actionDialogCancel').click();
   await page.locator('#actionDialog[open]').waitFor({state:'detached'});
@@ -99,7 +192,13 @@ try{
     const result=await fetch('/iphone/api/knowledge/'+encodeURIComponent(id)+'?verify='+Date.now(),{cache:'no-store',credentials:'same-origin',headers:{Accept:'application/json'}});
     return {status:result.status,document:result.ok?await result.json():null};
   },deleteNote.id);
-  assert.equal(readback.status,404,'confirmed removal should make the deleted document unavailable: '+JSON.stringify(readback.document));
+  assert.equal(readback.status,404,'trashed documents should be hidden from the ordinary detail route');
+  await page.locator('#moduleBody [data-kn-view="trash"]').click();
+  const trashedRow=page.locator('#moduleBody [data-kn-open="'+deleteNote.id+'"]');await trashedRow.waitFor();await trashedRow.click();
+  await page.locator('#moduleBody .p3kn-detail [data-kn-action="restore"]').click();
+  await page.locator('#moduleBody [data-kn-open="'+deleteNote.id+'"]').waitFor({state:'detached'});
+  await page.locator('#moduleBody [data-kn-view="overview"]').click();
+  await page.locator('#moduleBody [data-kn-open="'+deleteNote.id+'"]').waitFor();
 
   const versionTitle='Knowledge delete version '+Date.now(),versionOne=await createNote(versionTitle);
   const versionTwo=await page.evaluate(async ({id,title})=>{
@@ -113,27 +212,36 @@ try{
   await latestRow.click();
   await page.locator('#moduleBody .p3kn-detail h3').getByText(versionTitle,{exact:true}).waitFor();
   const versionDelete=page.locator('#moduleBody .p3kn-detail [data-kn-action="delete"]');
-  assert.equal(await versionDelete.innerText(),'Delete current version',
-    'the library should explain that older immutable versions will be restored');
+  assert.equal(await versionDelete.innerText(),'Move to Trash',
+    'the library should use recoverable Trash for versioned documents');
   await versionDelete.click();
   await page.locator('#actionDialog[open]').waitFor();
-  assert.match(await page.locator('#actionDialogMessage').innerText(),/preceding saved version will become current/,
-    'version deletion confirmation should explain its restoration behavior');
+  assert.match(await page.locator('#actionDialogMessage').innerText(),/saved versions to Trash/,
+    'removal confirmation should explain version history is recoverable');
+  const trashVersionResponse=page.waitForResponse(response=>response.request().method()==='DELETE'&&new URL(response.url()).pathname.endsWith('/api/knowledge/'+versionTwo.id));
+  const refreshedKnowledge=page.waitForResponse(response=>response.request().method()==='GET'&&new URL(response.url()).pathname.endsWith('/api/knowledge')&&!new URL(response.url()).searchParams.has('trash'));
   await page.locator('#actionDialogSubmit').click();
-  const versionLoad=page.locator('#moduleBody .p3kn-empty').filter({hasText:'Loading authorized Knowledge'});
-  await versionLoad.waitFor();
-  await versionLoad.waitFor({state:'detached'});
+  assert.equal((await trashVersionResponse).status(),200,'moving a version lineage to Trash should complete through the canonical Knowledge API');
+  const activeLibrary=await refreshedKnowledge;assert.equal(activeLibrary.status(),200);
+  assert.equal((await activeLibrary.json()).documents.some(item=>item.id===versionTwo.id),false,
+    'trashing should remove all versions from the active library');
   assert.equal(await page.locator('#moduleBody [data-kn-open="'+versionTwo.id+'"]').count(),0,
-    'deleting the current version should remove that version from the active library');
-  const previousRow=page.locator('#moduleBody [data-kn-open="'+versionOne.id+'"]');
+    'trashing should remove all versions from the active library');
+  await page.locator('#moduleBody [data-kn-view="trash"]').click();
+  const previousRow=page.locator('#moduleBody [data-kn-open="'+versionTwo.id+'"]');
   await previousRow.waitFor();
+  await previousRow.click();
+  await page.locator('#moduleBody .p3kn-detail [data-kn-action="restore"]').click();
+  await page.locator('#moduleBody [data-kn-open="'+versionTwo.id+'"]').waitFor({state:'detached'});
+  await page.locator('#moduleBody [data-kn-view="overview"]').click();
+  await page.locator('#moduleBody [data-kn-open="'+versionTwo.id+'"]').waitFor();
   const restored=await page.evaluate(async id=>{
     const response=await fetch('/iphone/api/knowledge/'+encodeURIComponent(id)+'?verify='+Date.now(),{cache:'no-store',credentials:'same-origin',headers:{Accept:'application/json'}});
     return response.ok?response.json():{status:response.status};
   },versionOne.id);
-  assert.equal(restored.current,true,'deleting a newer version should restore its predecessor as current');
+  assert.equal(restored.current,false,'restoring a trashed lineage should preserve the newest version as current');
   const deletedVersion=await page.evaluate(async id=>(await fetch('/iphone/api/knowledge/'+encodeURIComponent(id)+'?verify='+Date.now(),{cache:'no-store',credentials:'same-origin'})).status,versionTwo.id);
-  assert.equal(deletedVersion,404,'the removed version should no longer be readable');
+  assert.equal(deletedVersion,200,'restoring a trashed lineage should preserve the newest version and its history');
 
   const importBase='Imported-note-'+Date.now(),importTitle=importBase.replace(/[-_]+/g,' ');
   const markdownPicker=page.waitForEvent('filechooser');
@@ -153,7 +261,7 @@ try{
   const archiveBytes=await readFile(archivePath);
   assert.deepEqual([...archiveBytes.subarray(0,4)],[0x50,0x4b,0x03,0x04],'export should contain a ZIP archive');
 
-  const removeForRestore=await page.evaluate(async id=>(await fetch('/iphone/api/knowledge/'+encodeURIComponent(id)+'?confirm=true',{method:'DELETE',credentials:'same-origin'})).status,markdownId);
+  const removeForRestore=await page.evaluate(async id=>{const base='/iphone/api/knowledge/'+encodeURIComponent(id);const trashed=await fetch(base+'?confirm=true',{method:'DELETE',credentials:'same-origin'});if(!trashed.ok)return trashed.status;return (await fetch(base+'/permanent?confirm=true',{method:'DELETE',credentials:'same-origin'})).status},markdownId);
   assert.equal(removeForRestore,200,'test setup should remove the imported note before archive restoration');
   await page.locator('#moduleBody [data-kn-refresh]').click();
   const preImportLoad=page.locator('#moduleBody .p3kn-empty').filter({hasText:'Loading authorized Knowledge'});
@@ -183,5 +291,5 @@ try{
   const duplicateResult=await duplicateImport.json();
   assert.equal(duplicateResult.imported_count,0,'archive import should be idempotent for content already present');
   assert.deepEqual(errors,[],'Knowledge library delete journey should not produce browser errors');
-  console.log('Direct Home Knowledge library passed: source title/description edits, collection assignment/filter/removal with checksum preservation, confirmed and cancel deletion, version rollback, Markdown import, ZIP archive export/import, and idempotent archive re-import.');
+  console.log('Direct Home Knowledge library passed: source title/description edits, collection assignment/filter/removal with checksum preservation, confirmed and cancel deletion, version-history Trash and restore, Markdown import, ZIP archive export/import, and idempotent archive re-import.');
 }finally{await browser.close();}

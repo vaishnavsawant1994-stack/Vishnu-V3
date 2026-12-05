@@ -29,6 +29,7 @@ class LogicalRequestMiddleware:
         path = scope.get('path', '')
         method = scope.get('method', '')
         token = None
+        original_receive = receive
 
         if method == 'GET' and path == '/iphone/v1-runtime.js':
             raw = self._adapter.read_bytes()
@@ -42,7 +43,7 @@ class LogicalRequestMiddleware:
             body = b''
             more = True
             while more:
-                message = await receive()
+                message = await original_receive()
                 if message['type'] != 'http.request':
                     continue
                 chunk = message.get('body', b'')
@@ -65,7 +66,7 @@ class LogicalRequestMiddleware:
             async def replay_receive() -> Message:
                 nonlocal delivered
                 if delivered:
-                    return {'type': 'http.request', 'body': b'', 'more_body': False}
+                    return await original_receive()
                 delivered = True
                 return {'type': 'http.request', 'body': body, 'more_body': False}
 

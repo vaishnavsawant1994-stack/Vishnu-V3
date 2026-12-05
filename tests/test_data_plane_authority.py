@@ -95,6 +95,52 @@ def test_registration_cannot_bypass_governed_policy_change(tmp_path):
     assert manager.item('file:stable')['version'] == 1
 
 
+def test_entity_type_policy_applies_only_to_new_items_and_explicit_policy_wins(tmp_path):
+    manager = PolicyEnforcedDataPlane(tmp_path / 'data-plane.sqlite3')
+    existing = manager.register_item(
+        'project:existing', entity_type='project', primary_device_id='phone',
+    )
+    manager.update_settings(entity_type_policies={'project': 'device_only'})
+
+    created = manager.register_item(
+        'project:new', entity_type='project', primary_device_id='phone',
+    )
+    explicit = manager.register_item(
+        'project:private', entity_type='project', primary_device_id='phone', policy='on_demand',
+    )
+    assert existing['storage_policy'] == 'progress_only'
+    assert manager.item('project:existing')['storage_policy'] == 'progress_only'
+    assert created['storage_policy'] == 'device_only'
+    assert explicit['storage_policy'] == 'on_demand'
+
+    manager.update_settings(default_policy='sync_everywhere', entity_type_policies={})
+    assert manager.settings()['entity_type_policies'] == {}
+    assert manager.item('project:new')['storage_policy'] == 'device_only'
+    assert manager.register_item(
+        'file:new', entity_type='file', primary_device_id='phone',
+    )['storage_policy'] == 'sync_everywhere'
+
+
+def test_existing_data_plane_database_gains_policy_table_without_data_migration(tmp_path):
+    path = tmp_path / 'data-plane.sqlite3'
+    manager = PolicyEnforcedDataPlane(path)
+    original = manager.register_item(
+        'project:preserve', entity_type='project', primary_device_id='phone',
+        policy='on_demand', metadata={'status': 'active'},
+    )
+    with sqlite3.connect(path) as con:
+        con.execute('DROP TABLE data_plane_entity_policies')
+
+    reopened = PolicyEnforcedDataPlane(path)
+    preserved = reopened.item('project:preserve')
+    assert preserved['storage_policy'] == original['storage_policy'] == 'on_demand'
+    assert preserved['metadata'] == {'status': 'active'}
+    assert preserved['version'] == original['version'] == 1
+    assert reopened.settings()['entity_type_policies'] == {}
+    with sqlite3.connect(path) as con:
+        assert con.execute('PRAGMA user_version').fetchone()[0] == 1
+
+
 def test_chat_permission_alone_does_not_grant_remote_data_read(tmp_path):
     registry = ScopedRegistry({
         'phone': {'ai:chat'},
@@ -202,3 +248,28 @@ def test_reconnect_sync_operates_when_data_sync_scope_is_granted(tmp_path):
     assert result['delivered'] == 0
     assert result['conflicts'] == 0
     assert gateway.requests[0][1].action == 'data_plane_progress_pending'
+
+
+def test_entity_type_policy_applies_to_every_supported_entity_type(tmp_path):
+    manager = PolicyEnforcedDataPlane(tmp_path / 'data-plane-all-entity-types.sqlite3')
+    policies = {
+        'file': 'device_only',
+        'knowledge_document': 'progress_only',
+        'memory': 'sync_everywhere',
+        'product': 'on_demand',
+        'project': 'device_only',
+        'project_task': 'progress_only',
+        'project_milestone': 'sync_everywhere',
+        'project_file': 'on_demand',
+        'sensorium_episode': 'device_only',
+    }
+    manager.update_settings(entity_type_policies=policies)
+
+    for entity_type, expected_policy in policies.items():
+        item = manager.register_item(
+            f'{entity_type}:new',
+            entity_type=entity_type,
+            primary_device_id='phone',
+        )
+        assert item['storage_policy'] == expected_policy
+        assert manager.item(f'{entity_type}:new')['storage_policy'] == expected_policy

@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import pytest
 
 from automation.engine import AutomationEngine
 
@@ -8,6 +9,29 @@ def test_create_and_list_automation(tmp_path):
     i=a.create("One","hello","2999-01-01T00:00:00+00:00")
     rows=a.list()
     assert rows[0]["id"]==i and rows[0]["enabled"]==1
+
+
+def test_workflow_can_be_created_as_a_disabled_draft_without_changing_default(tmp_path):
+    engine = AutomationEngine(tmp_path / 'workflow-draft.sqlite3')
+    draft_id = engine.create_workflow(
+        'Draft', {'type': 'schedule', 'repeat': 'once'},
+        [{'kind': 'set', 'key': 'reviewed', 'value': True}],
+        next_run_at='2999-01-01T00:00:00+00:00', enabled=False,
+    )
+    default_id = engine.create_workflow(
+        'Existing default', {'type': 'manual'},
+        [{'kind': 'set', 'key': 'reviewed', 'value': True}],
+    )
+    assert engine.workflow(draft_id)['enabled'] == 0
+    assert engine.workflow(default_id)['enabled'] == 1
+    with pytest.raises(RuntimeError, match='disabled'):
+        engine.run_workflow(draft_id)
+    with pytest.raises(ValueError, match='boolean'):
+        engine.create_workflow(
+            'Invalid enabled flag', {'type': 'manual'},
+            [{'kind': 'set', 'key': 'reviewed', 'value': True}], enabled=1,
+        )
+    engine.stop()
 
 
 class _SecretFailingExecutor:
@@ -82,4 +106,40 @@ def test_archived_due_workflow_is_not_scheduled(tmp_path):
     engine.archive_workflow(workflow_id)
     engine._run_due_workflows()
     assert engine.runs(workflow_id=workflow_id) == []
+    engine.stop()
+
+
+def test_workflow_has_active_runs_checks_all_rows_without_expiring_or_loading_runs(tmp_path):
+    engine = AutomationEngine(tmp_path / 'active-runs.sqlite3')
+    workflow_id = engine.create_workflow('Review', {'type': 'manual'}, [{'kind': 'set', 'key': 'x', 'value': 1}])
+    assert engine.workflow_has_active_runs(workflow_id) is False
+    with engine._con() as con:
+        con.execute(
+            "INSERT INTO workflow_runs(id,workflow_id,status,started_at,updated_at) VALUES(?,?,?,?,?)",
+            ('active-old-run', workflow_id, 'recovery_required', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+        )
+        for index in range(120):
+            con.execute(
+                "INSERT INTO workflow_runs(id,workflow_id,status,started_at,updated_at) VALUES(?,?,?,?,?)",
+                (f'finished-{index}', workflow_id, 'completed', f'2026-11-{(index % 28) + 1:02d}T00:00:00Z', '2026-11-20T00:00:00Z'),
+            )
+    assert engine.workflow_has_active_runs(workflow_id) is True
+    assert engine.workflow_has_active_runs('another-workflow') is False
+    engine.stop()
+
+
+def test_update_workflow_refuses_active_or_recoverable_runs(tmp_path):
+    engine = AutomationEngine(tmp_path / 'workflow-edit-active.sqlite3')
+    workflow_id = engine.create_workflow('Review', {'type': 'manual'}, [{'kind': 'set', 'key': 'x', 'value': 1}])
+    with engine._con() as con:
+        con.execute(
+            "INSERT INTO workflow_runs(id,workflow_id,status,started_at,updated_at) VALUES(?,?,?,?,?)",
+            ('recoverable-run', workflow_id, 'recovery_required', '2026-11-19T00:00:00Z', '2026-11-19T00:00:00Z'),
+        )
+    with pytest.raises(RuntimeError, match='active or recoverable'):
+        engine.update_workflow(
+            workflow_id, title='Changed', trigger={'type': 'manual'},
+            steps=[{'kind': 'set', 'key': 'x', 'value': 2}],
+        )
+    assert engine.workflow(workflow_id)['title'] == 'Review'
     engine.stop()

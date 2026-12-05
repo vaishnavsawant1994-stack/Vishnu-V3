@@ -4,7 +4,7 @@ import hmac
 import json
 import threading
 import time
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlparse
 
 import keyring
 import requests
@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtCore import QUrl
 from ui.native_auth import LoopbackCallback, make_pkce_pair
+from ui.design_tokens import stylesheet_for_preferences
 
 
 CLIENT_ID = "ai.personal.companion.desktop"
@@ -111,7 +112,9 @@ class NativeCapabilityManager(QDialog):
         self._capabilities: list[dict] = []
         self.setWindowTitle("Vishnu · Universal Capabilities")
         self.resize(980, 680)
-        self.setStyleSheet("QDialog,QWidget{background:#071019;color:#e8f0f4;font-family:Inter,Segoe UI,Arial} QPushButton{background:#173447;border:1px solid #35576a;border-radius:8px;padding:8px 12px} QPushButton:hover{background:#20506a} QListWidget,QTextBrowser,QPlainTextEdit{background:#0c1822;border:1px solid #263b49;border-radius:8px;padding:8px}")
+        self._base_stylesheet = "QDialog,QWidget{background:#071019;color:#e8f0f4;font-family:Inter,Segoe UI,Arial} QPushButton{background:#173447;border:1px solid #35576a;border-radius:8px;padding:8px 12px} QPushButton:hover{background:#20506a} QListWidget,QTextBrowser,QPlainTextEdit{background:#0c1822;border:1px solid #263b49;border-radius:8px;padding:8px}"
+        parent_runtime = getattr(parent, 'runtime', {}) or {}
+        self.setStyleSheet(self._base_stylesheet + stylesheet_for_preferences(parent_runtime.get('preferences')))
         root = QVBoxLayout(self)
         title = QLabel("Universal Capabilities")
         title.setStyleSheet("font-size:22px;font-weight:700")
@@ -182,10 +185,17 @@ class NativeCapabilityManager(QDialog):
         if not self._token or self._expires <= int(time.time()):
             self._clear_session()
             raise PermissionError("Your native owner session expired. Sign in again.")
-        response = requests.request(method, self.api_base + path, json=payload,
-            headers={"Authorization": "Bearer " + self._token, "Accept": "application/json"},
-            timeout=(4, 15), allow_redirects=False, stream=True)
-        result = _bounded_json(response)
+        # Owner session credentials must not be sent through an ambient proxy
+        # inherited from the user's shell or machine configuration.
+        session = requests.Session()
+        session.trust_env = False
+        try:
+            response = session.request(method, self.api_base + path, json=payload,
+                headers={"Authorization": "Bearer " + self._token, "Accept": "application/json"},
+                timeout=(4, 15), allow_redirects=False, stream=True)
+            result = _bounded_json(response)
+        finally:
+            session.close()
         if response.status_code == 401:
             self._clear_session()
             raise PermissionError("Owner session expired or was revoked. Sign in again.")

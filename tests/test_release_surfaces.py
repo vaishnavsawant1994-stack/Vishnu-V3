@@ -35,11 +35,14 @@ def test_windows_and_ios_offer_internal_only_capability_surface():
     ios_capabilities = (
         ROOT / "ios-companion/PersonalAICompanion/NativeCapabilities.swift"
     ).read_text(encoding="utf-8")
+    ios_project = (ROOT / "ios-companion/project.yml").read_text(encoding="utf-8")
     assert CLOUD_URL in desktop
     assert "QDesktopServices.openUrl" in desktop
     assert CLOUD_URL not in ios
     assert "Vishnu cloud access is disabled in this internal-testing build" in ios
-    assert 'private let host = ""' in ios_capabilities
+    assert 'VISHNU_CAPABILITY_HOST: ""' in ios_project
+    assert 'Bundle.main.object(forInfoDictionaryKey: "VishnuCapabilityHost")' in ios_capabilities
+    assert 'guard !host.isEmpty' in ios_capabilities
 
 
 def test_ios_ci_builds_unsigned_artifact_without_claiming_distribution():

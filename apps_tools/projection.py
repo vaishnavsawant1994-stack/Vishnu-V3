@@ -13,6 +13,7 @@ class AppsToolsProjection:
 
     MAX_ITEMS = 200
     MAX_RECENT = 20
+    MAX_SCOPES = 100
 
     def __init__(self, tool_registry, integrations, audit_store=None):
         self.tools = tool_registry
@@ -101,6 +102,21 @@ class AppsToolsProjection:
             'risk': getattr(getattr(tool, 'risk', None), 'name', None),
         }
 
+    @classmethod
+    def _safe_operation(cls, operation):
+        result = {}
+        for key in ('name', 'effect', 'risk', 'approval', 'requires_reauth', 'prohibited', 'verification', 'rollback', 'scope_satisfied', 'write_enabled', 'missing_scopes'):
+            if key not in operation:
+                continue
+            value = operation[key]
+            if isinstance(value, str):
+                result[key] = cls._text(value, 500)
+            elif key == 'missing_scopes' and isinstance(value, (list, tuple)):
+                result[key] = [cls._text(scope, 500) for scope in list(value)[:cls.MAX_SCOPES]]
+            elif isinstance(value, (bool, int, float)) or value is None:
+                result[key] = value
+        return result
+
     def tools_list(self):
         connectors = self._connector_map()
         values = [self._tool(tool, connectors) for tool in self.tools.all()[:self.MAX_ITEMS]]
@@ -142,7 +158,22 @@ class AppsToolsProjection:
                 'authorization_required': state in {'authentication_required', 'authentication_expired', 'disconnected', 'revoked'},
                 'reauth_required': state == 'authentication_expired',
                 'capabilities': [self._text(x, 300) for x in list(item.get('capabilities') or [])[:100]],
+                'authentication_type': self._text(item.get('auth_type'), 80) or None,
+                'credential_status': (
+                    'Reauthorization required' if state == 'authentication_expired' else
+                    'Authorization required' if state in {'authentication_required', 'disconnected', 'revoked'} else
+                    'Configured' if item.get('configured') else 'Not configured'
+                ),
+                'required_scopes': [self._text(x, 500) for x in list(item.get('required_scopes') or [])[:self.MAX_SCOPES]],
+                'optional_scopes': [self._text(x, 500) for x in list(item.get('optional_scopes') or [])[:self.MAX_SCOPES]],
+                'granted_scopes': [self._text(x, 500) for x in list(item.get('granted_scopes') or [])[:self.MAX_SCOPES]],
                 'missing_scopes': [self._text(x, 500) for x in list(item.get('missing_scopes') or [])[:100]],
+                'scope_reasons': [
+                    {'scope': self._text(reason.get('scope'), 500), 'reason': self._text(reason.get('reason'), 1000)}
+                    for reason in list(item.get('scope_reasons') or [])[:self.MAX_SCOPES]
+                    if isinstance(reason, dict)
+                ],
+                'operations': [self._safe_operation(operation) for operation in list(item.get('operations') or [])[:self.MAX_SCOPES] if isinstance(operation, dict)],
                 'last_success_at': item.get('last_success_at'),
                 'last_checked_at': item.get('last_checked_at'),
                 # Provider errors are not a credential surface. Expose a bounded
@@ -160,4 +191,28 @@ class AppsToolsProjection:
         wanted = str(app_id or '').strip()
         if not wanted or len(wanted) > 200:
             return None
-        return next((item for item in self.apps_list() if item['app_id'] == wanted), None)
+        item = next((item for item in self.apps_list() if item['app_id'] == wanted), None)
+        if item is None:
+            return None
+        recent = []
+        lifecycle = getattr(getattr(self.integrations, 'state_store', None), 'lifecycle', None)
+        if lifecycle is not None and hasattr(lifecycle, 'entries'):
+            try:
+                for event in lifecycle.entries(limit=500):
+                    if event.get('category') != 'connector':
+                        continue
+                    payload = event.get('payload') if isinstance(event.get('payload'), dict) else {}
+                    if str(payload.get('connector_id') or '') != wanted:
+                        continue
+                    recent.append({
+                        'id': self._text(event.get('id'), 100),
+                        'action': self._text(event.get('action'), 160),
+                        'created_at': event.get('created_at'),
+                        'state': self._text(payload.get('to') or payload.get('state'), 100) or None,
+                        'error_code': self._text(payload.get('error_code'), 100) or None,
+                    })
+                    if len(recent) >= self.MAX_RECENT:
+                        break
+            except Exception:
+                recent = []
+        return {**item, 'recent_activities': recent}

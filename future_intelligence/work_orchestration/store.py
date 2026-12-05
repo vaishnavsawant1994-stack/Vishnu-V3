@@ -51,9 +51,9 @@ class WorkStore:
     def __exit__(self, *_exc_info: object) -> None:
         self.close()
 
-    def upsert_goal(self, goal: GoalSpec, *, source_p10_goal_id: str | None = None) -> GoalSpec:
+    def upsert_goal(self, goal: GoalSpec, *, source_p10_goal_id: str | None = None, commit: bool = True) -> GoalSpec:
         payload = _json(goal.to_dict())
-        with self.connection:
+        def write():
             self.connection.execute(
                 """
                 INSERT INTO work_goals(
@@ -74,6 +74,11 @@ class WorkStore:
                     goal.updated_at,
                 ),
             )
+        if commit:
+            with self.connection:
+                write()
+        else:
+            write()
         return goal
 
     def get_goal(self, goal_id: str) -> GoalSpec | None:
@@ -152,10 +157,10 @@ class WorkStore:
         ).fetchone()
         return WorkPlan.from_dict(json.loads(row[0])) if row else None
 
-    def save_plan(self, plan: WorkPlan, *, source_p10_plan_id: str | None = None) -> WorkPlan:
+    def save_plan(self, plan: WorkPlan, *, source_p10_plan_id: str | None = None, commit: bool = True) -> WorkPlan:
         payload = _json(plan.to_dict())
         order_ids = [order.id for order in plan.work_orders]
-        with self.connection:
+        def write():
             self.connection.execute(
                 """
                 INSERT INTO work_plans(
@@ -205,6 +210,11 @@ class WorkStore:
                         """,
                         (order.id, dependency),
                     )
+        if commit:
+            with self.connection:
+                write()
+        else:
+            write()
         return plan
 
     def _upsert_order(self, order: WorkOrder) -> None:

@@ -1,0 +1,100 @@
+# Vishnu Product Completion Test Checklist
+
+This checklist separates tests that already exist from tests that still need a qualifying run. It is an execution plan, not a claim that the product is complete. Use the Main Vishnu repository only; exclude Vishnu V1.0. Record the branch, exact commit, dirty/clean state, command, environment, artifacts, and pass/fail for every release run.
+
+## Current test inventory
+
+- [x] Current Python inventory: **720** `tests/test_*.py` files and **4,481** collected pytest cases.
+- [x] Current browser journey inventory: **169** browser journey scripts.
+- [x] All **185** test `.mjs` files passed `node --check` recursively; the repository inventory convention counts 169 browser journey/qualification scripts and excludes one helper runner. This is parse-only evidence; it does not count as a runtime journey pass. Result: `artifacts/direct-home-qualification/test-mjs-syntax-2026-12-05.json`.
+- [x] CI workflow inventory: **45** GitHub workflow files, including the new Windows Direct Home qualification workflow.
+- [x] Previous dirty-worktree Python regression snapshot: **4,473 passed, 7 skipped, 8 subtests passed**, 77 warnings across **4,480 cases**, on branch `feat/local-direct-home-dev-20261114`, HEAD `cecf9431` before the new Product concurrency regression case.
+- [x] Current updated dirty-worktree Python regression: **4,474 passed, 7 skipped, 8 subtests passed, 77 warnings** across all **4,481 collected cases**; JUnit result is `artifacts/direct-home-qualification/python-full-2026-12-05.xml`.
+- [x] Focused Direct Home config/session checks: **33/33**.
+- [x] Focused Direct Home security boundaries, native desktop UI, and iOS release-boundary tests: **136 passed** on the current worktree.
+- [x] Recent loopback browser qualification: Home + 19 primary modules; 30 secondary route families at desktop and phone sizes; 292 controls inspected over 22 phone-width surfaces in the latest run (one transient Agent control is reported as skipped). Five initially failing journeys were individually rerun and passed after correcting test setup/assumptions or URL matching. This remains a selected subset, not all 169 scripts; the original batch reused data between journeys.
+- [x] Repeatable Windows Direct Home qualification runner: **78/78** routine isolated loopback browser journeys passed with a fresh data directory per journey; all **97** Direct Home browser scripts passed Node syntax checks. Results: `artifacts/direct-home-qualification/expanded-matrix-final-78.json`.
+- [x] Optional private local-model qualification: **8/8** distinct model-backed journeys passed with installed `llama3.2:latest`, including canonical Home chat persistence, Knowledge Q&A, WorkPlan safety hold, Skills Lab draft, Workspace chat/recommendations, Agent chat, and Product preview. Two initially failed assertions were corrected to capture a streamed response before navigation and to require the correctly blocked WorkOrder when P3 prerequisites are unproven; both corrected journeys passed on rerun. Results: `artifacts/direct-home-qualification/local-model-8.json`, with successful reruns recorded in `local-model-rechecks.json` and `local-model-workplan-recheck.json`.
+- [x] Additional live Direct Home workflow checks: Mission Control, Notifications, Workspace Studio, governed Skills Lab, and Workspace work-evidence passed after rerunning two checks with their required explicit local opt-ins/model. The runner supports these opt-in checks through `-WithLiveWorkflows`.
+- [x] **96/97** browser journeys pass in the Direct Home runtime matrix, with all **97** scripts syntax checked and zero syntax failures. Four specialty journeys passed after the initial aggregate: local voice, local media, microphone, and Workspace server restart. The cross-device session journey is intentionally excluded from the Direct Home runtime because its authenticated Security UI is hidden there; it passed separately in a fresh normal-auth runtime through one-use recovery login, actual owner-password re-verification, remote revoke, and canonical refresh. Its authenticated backend and UI-handler checks also passed (**8** `test_pwa_security_api.py` cases and `pwa_session_management_browser.mjs`). Results are in `artifacts/direct-home-qualification/final-2026-12-05.json`, `authenticated-session-browser-live-2026-12-05.json`, `session-security-focused-2026-12-05.json`, source-run JSONs, and `workspace-server-restart-live-2026-12-05.log`. The Products live journey initially exposed Windows path-length and concurrent-build handling gaps; after fixes, it passed end-to-end with an ephemeral test-only signing key. Focused artifact-builder tests pass **9/9**. All 169 repository browser journeys have not been run as one clean release matrix.
+- [ ] No exact clean commit/release candidate has yet passed the complete release matrix. The above full Python run is on a dirty worktree and is not production qualification.
+
+## Completion gates
+
+### 1. Build identity, configuration, and security
+
+- [ ] Capture clean commit SHA, clean worktree, dependency lock state, and build provenance.
+- [ ] Prove `VISHNU_DIRECT_HOME_DEV` defaults off and accepts only the explicit local-development opt-in.
+- [ ] Prove Direct Home refuses non-loopback/public binding and production mode; sign-in, signup/owner creation, passkey, device approval, recovery, and session security remain enforced outside local opt-in.
+- [ ] Prove web, Windows, Android, and iOS release configurations compile with Direct Home disabled; verify release artifacts contain no local bypass endpoint or trusted local session.
+- [ ] Review authentication, authorization, CSRF/session, owner-boundary, capability, approval, secret, audit, migration, and data retention changes for regressions.
+- [ ] Verify no auth/security code was deleted, migrations/data were not reset, and no production deployment or secret was used.
+
+### 2. Python/backend regression — 4,480 collected cases
+
+- [x] The updated 4,481-case full Python suite passed on the current dirty worktree (**4,474 passed, 7 skipped, 8 subtests passed, 77 warnings**). Review skipped tests and warnings; rerun on the exact clean release candidate before release qualification.
+- [ ] Run database/store tests against supported SQLite/Postgres configurations and validate migration forward/rollback compatibility with representative existing data.
+- [ ] Exercise API authentication/authorization for each route family: anonymous, signed-in owner, wrong owner, revoked session/device, invalid input, conflict, retry, and server error.
+- [ ] Verify persistence/readback, audit records, idempotency, concurrency, restart recovery, data isolation, retention/deletion, and backup/restore for each domain store.
+- [ ] Exercise external provider adapters with deterministic fakes and separately consented sandbox credentials; cover timeouts, rate limits, malformed responses, revocation, unavailable providers, and secret redaction.
+- [ ] Run static type/lint/security/dependency checks required by project CI and resolve actionable findings.
+
+### 3. Browser/PWA journeys — 169 scripts
+
+- [ ] Run each of the 169 scripts on fresh isolated loopback data and capture a machine-readable result; current evidence covers 96/97 Direct Home journeys plus the authenticated cross-device UI journey in its separate normal-auth harness, and syntax-checks all 97 Direct Home scripts. Do not infer completion from route rendering or handler presence.
+- [ ] Repeat the selected browser set with a separate fresh data directory per journey and machine-readable results. The five initial failures were: primary modules, project file upload, Skills Lab opt-out, Drive snapshot refresh, and Home project card. Follow-up outcomes: primary modules, project file upload, Drive refresh, and Home project card passed after test corrections; Skills Lab opt-out passed under the explicit disabled-Lab launcher. These reruns do not replace the full 169-script gate.
+- [ ] Verify every visible enabled control produces the intended visible result, canonical API request, persisted/read-back state, audit event, or safe error/retry. Check hidden menus, modals, empty/loading/error/permission states too.
+- [ ] Cover Home, Chat/Conversations, Today, Memory, Knowledge, Files, Projects, Workspaces, Agents, Skills/Labs, Automations/Workflows, Inbox/Notifications, Settings, Security, Products, Visualization, Apps/Tools, and all secondary routes.
+- [ ] For every data-changing action, verify cancel/no-op, validation, success, server rejection, retry, refresh, and persistence after restart.
+- [ ] At minimum qualify desktop 1440×1000, tablet portrait/landscape, phone 390×844 and small phone 320×568; repeat representative workflows at keyboard-only, screen reader naming, zoom, high contrast, and reduced motion.
+- [ ] Verify WCAG 2.1 A/AA scan, keyboard focus/order, accessible names, dialog focus management, contrast, touch target/reachability, and no horizontal overflow; review findings rather than treating zero automated findings as full accessibility acceptance.
+- [ ] Verify offline, slow network, API 4xx/5xx, stale cache/service-worker update, browser refresh, and local server stop/restart flows.
+- [ ] Confirm no public network requests occur in local Direct Home workflows unless the user explicitly starts a separately authorized integration.
+
+### 4. Native desktop
+
+- [ ] Run existing native Python/UI suites and generated control inventory checks (inventory is wiring evidence, not action success).
+- [ ] Open Windows app on supported Windows versions; verify local warning appears only in explicit Direct Home, Home opens, navigation and every native control works, and normal mode retains auth gates.
+- [ ] Test keyboard, accessibility tree, screen scaling, minimum window size, high contrast, appearance preferences, notification permissions, restart, crash recovery, and safe shutdown.
+- [ ] Verify local data directory selection, permissions, backup/restore, updates, and uninstall/reinstall do not silently lose or expose user data.
+- [ ] Verify packaged release is signed as required, launches normally, and cannot enter Direct Home even if a user sets the development flag.
+
+### 5. Mobile clients
+
+- [ ] Run full Android unit, instrumentation, emulator matrix, release build, and clean install/upgrade/data migration checks.
+- [ ] Run full iOS unit/UI suite and supported-device simulator matrix; verify release configuration and signing.
+- [ ] Repeat physical Android and iPhone acceptance for onboarding/auth, deep links, offline/resume, permissions, notifications, accessibility, rotation, backgrounding, data plane, and recovery.
+- [ ] Prove Direct Home is restricted to the explicitly configured local debug path; release binaries keep it disabled.
+- [ ] Test mobile-to-desktop continuity and owner/device approval only in the normal authenticated mode.
+
+### 6. Data, workspaces, and migrations
+
+- [ ] Test all supported entity classes (Project, task, milestone, Project file, Knowledge, Memory, Product, Sensorium, and remaining registered types) across each storage policy and verify canonical records.
+- [ ] Verify changing a policy affects new writes only unless the user explicitly invokes a governed move; never silently move existing data.
+- [ ] Verify sensitive Memory and Sensorium remain device-only; cloud sync and backup remain explicit independent opt-ins.
+- [ ] Test import/export, versioned backups, malformed/oversized/duplicate inputs, restore to a separate workspace, conflicts, partial failure, retry, and audit trail.
+- [ ] Test Workspace create/edit/archive/restore/link/unlink/cover/profile/sections, offline drafts, explicit owner review, restart recovery, and file bytes/readback.
+- [ ] Test upgrade from representative existing databases with realistic volume and interrupted migrations; confirm data counts, integrity, rollback strategy, and backup recovery.
+
+### 7. Modules, capabilities, providers, and labs
+
+- [ ] Maintain an acceptance row for every item in `FEATURE_INVENTORY.md` and `UI_SCREEN_INVENTORY.md`: implemented surface, service/API, persistence, permission, tests, known gaps, owner, status.
+- [ ] For every listed module, test real end-to-end success and failure, not just availability or a demo/fixture response.
+- [ ] Test each registered skill/tool/workspace/lab action: discovery, permissions, approval, execution, observable result, evidence, revocation, and recovery. Keep simulation clearly distinct from real execution.
+- [ ] Test all supported model/provider/connector integrations with documented consent and sandbox accounts, plus unavailable/revoked/timeout states. Record capabilities that are experimental or not supported.
+- [ ] Verify outbound actions (email, browser, files, code, devices, workflows, payments if any) require the right approval and produce audit evidence; test cancellation and emergency stop.
+- [ ] Test Sensorium only on supported physical hardware with explicit consent; simulated sensor feeds do not qualify physical behavior.
+
+### 8. CI, performance, operations, and release
+
+- [ ] Execute and record all **45** workflow files on the exact candidate; verify required branch protections and no skipped release gate.
+- [ ] Load, soak, memory, startup, shutdown, and resource tests at documented single-user and expected scale; test degraded disk/network/provider conditions.
+- [ ] Validate logging, metrics, alerts, redaction, crash reports, support bundle privacy, and incident/restore runbooks.
+- [ ] Perform dependency/SBOM, vulnerability, secret, license, and packaged artifact scans; review and resolve exceptions.
+- [ ] Verify install, upgrade, rollback, backup recovery, signed artifacts, version metadata, and support documentation on a clean machine.
+- [ ] Require independent product/security review of the exact release candidate and explicit sign-off for all residual partial/experimental/blocked items.
+- [ ] Only after all gates pass, consider a separately authorized release; this checklist does not authorize deployment.
+
+## What “100% complete” means here
+
+There is no defensible single percentage from test counts. Passing 4,481 Python cases does not mean all 169 browser scripts, 45 CI workflows, every native/mobile control, physical hardware, hosted providers, and release security have passed. Call the product complete only when every inventory row has an accepted requirement, implementation evidence, passing tests on the exact clean candidate, and no unresolved release-blocking gap. Mark unsupported or experimental capabilities explicitly rather than counting them as complete.

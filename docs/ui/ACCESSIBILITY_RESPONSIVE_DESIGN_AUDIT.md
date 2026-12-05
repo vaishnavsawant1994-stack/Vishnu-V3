@@ -14,6 +14,12 @@ These dimensions are reported separately in `ui_truth.json`.
 
 ## 2. Existing evidence
 
+### Fresh PWA route sweep — 2026-11-29
+
+On the current dirty worktree based on `cecf9431`, a fresh isolated loopback Direct Home runtime passed `tests/direct_home_accessibility_browser.mjs` and `tests/direct_home_secondary_route_accessibility_browser.mjs`. The primary sweep covered Home and 18 modules; the secondary sweep covered 30 route families, including Skills Lab, Voice Lab, Our Products, command/search/notification/visualization, and Settings subsections. Both suites checked 1440×1000 and 390×844 viewports. All rendered states had zero automated axe WCAG 2.1 A/AA violations and no horizontal overflow. The disposable server and data directory were removed after the run.
+
+This is browser-only automated evidence for the routes and states each test renders. It does not qualify every dialog or populated/error state, full keyboard-only behavior, screen-reader announcements, native companion surfaces, physical-device behavior, or end-to-end effects of every visible control. The canonical 64-screen truth map therefore remains conservative.
+
 Current tests/source prove several important contracts:
 
 - chat message/send/microphone/attachment controls have accessible labels;

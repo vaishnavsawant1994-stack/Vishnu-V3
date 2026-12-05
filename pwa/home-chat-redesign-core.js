@@ -108,7 +108,7 @@
         const status = nextTask ? 'Next: '+nextTask.title
           : activity && activity.action !== 'created project' && (activity.detail || activity.action)
             ? (activity.detail || activity.action)
-          : project.updated_at ? 'Updated '+new Date(project.updated_at).toLocaleDateString(undefined,{month:'short',day:'numeric'})
+          : project.updated_at ? 'Updated '+(typeof window.formatUserDate==='function'?window.formatUserDate(new Date(project.updated_at),{month:'short',day:'numeric'}):new Date(project.updated_at).toLocaleDateString(undefined,{month:'short',day:'numeric'}))
           : 'No recent update yet';
         row.innerHTML = '<span class="v-icon">'+folder+'</span><span><strong></strong><small></small></span><span class="v-chev" aria-hidden="true">›</span>';
         row.querySelector('strong').textContent = project.name || 'Untitled project';
@@ -165,7 +165,8 @@
     }]);
     if(!choice || !choice.project_id) return;
     await openProjectWorkspace(choice.project_id,'plan');
-    requestAnimationFrame(()=>document.querySelector('[data-project-action="new-task"]')?.click());
+    if(typeof window.vishnuCreateProjectTask === 'function') await window.vishnuCreateProjectTask(choice.project_id);
+    else showToast('The project task form is unavailable. Open the work plan and choose Add task.');
   }
 
   function wireHome(){
@@ -320,6 +321,7 @@
   function boot(){
     keepMobileHomeClearOfDock();
     document.body.classList.add('v-ref');
+    window.vishnuAssignWork=()=>assignWork().catch(error=>showToast(error?.message||'Could not open task assignment.'));
     const originalHome = enterHomeLanding;
     enterHomeLanding = function(){
       const activeId=currentConversationId||(appStatus?.conversation?.thread?.id||appStatus?.conversation?.conversation?.id||appStatus?.conversation?.id||null);

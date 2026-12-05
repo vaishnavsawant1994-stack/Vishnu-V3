@@ -59,7 +59,13 @@ def _add_lineage_schema(con: sqlite3.Connection) -> None:
         ON knowledge_documents(lineage_id,is_current,version_number)''')
 
 
+def _add_recoverable_trash(con: sqlite3.Connection) -> None:
+    add_column_if_missing(con, 'knowledge_documents', 'trashed_at', 'TEXT')
+    con.execute('CREATE INDEX IF NOT EXISTS idx_knowledge_trash ON knowledge_documents(trashed_at,lineage_id)')
+
+
 KNOWLEDGE_MIGRATIONS = (
     Migration(1, 'knowledge-document-storage', _create_initial_schema),
     Migration(2, 'knowledge-document-lineage-and-locations', _add_lineage_schema),
+    Migration(3, 'knowledge-recoverable-trash', _add_recoverable_trash),
 )

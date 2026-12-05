@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from devices.continuity import ContinuityService
@@ -67,3 +70,61 @@ def test_delete_removes_conversation_events_and_device_binding(tmp_path):
 
     resumed = service.resume('device-1')
     assert resumed['thread']['id'] != thread
+
+
+def test_retention_expires_only_stale_personal_conversations(tmp_path):
+    service = ContinuityService(tmp_path / 'continuity.sqlite3')
+    stale = service.create_thread('Old personal chat', device_id='device-1')
+    service.append(stale, device_id='device-1', kind='user_message', payload={'text': 'expire me'})
+    project = service.create_thread('Project history', context={
+        'conversation_kind': 'project', 'project_id': 'project-1',
+    })
+    service.append(project, device_id='device-2', kind='user_message', payload={'text': 'keep project record'})
+    workspace = service.create_thread('Workspace history', context={
+        'conversation_kind': 'workspace', 'workspace_id': 'workspace-1',
+    })
+    service.append(workspace, device_id='device-2', kind='user_message', payload={'text': 'keep workspace record'})
+    recent = service.create_thread('Recent personal chat', device_id='device-1')
+    service.append(recent, device_id='device-1', kind='user_message', payload={'text': 'keep recent chat'})
+
+    cutoff_stamp = (datetime.now(timezone.utc) - timedelta(days=100)).isoformat()
+    with sqlite3.connect(service.path) as con:
+        con.execute('UPDATE continuity_threads SET updated_at=? WHERE id IN (?,?,?)',
+                    (cutoff_stamp, stale, project, workspace))
+    service.set_active('device-1', stale)
+
+    assert service.expire_personal_conversations(older_than_days=90) == 1
+    assert service.thread(stale) is None
+    assert service.events_for_thread(stale) == []
+    assert service.thread(project) is not None
+    assert service.events_for_thread(project)[0]['payload']['text'] == 'keep project record'
+    assert service.thread(workspace) is not None
+    assert service.events_for_thread(workspace)[0]['payload']['text'] == 'keep workspace record'
+    assert service.thread(recent) is not None
+    with sqlite3.connect(service.path) as con:
+        active = con.execute("SELECT active_thread_id FROM continuity_device_state WHERE device_id='device-1'").fetchone()[0]
+    assert active is None, 'expired active conversation bindings must be cleared'
+    with pytest.raises(ValueError, match='between 1 and 3650'):
+        service.expire_personal_conversations(older_than_days=0)
+
+
+
+def test_shared_memory_continuity_is_volatile():
+    from uuid import uuid4
+
+    uri = f'file:vishnu-volatile-{uuid4().hex}?mode=memory&cache=shared'
+    service = ContinuityService(uri)
+    try:
+        thread_id = service.create_thread('Temporary chat', device_id='device-1')
+        service.append(thread_id, device_id='device-1', kind='user_message', payload={'text': 'session only'})
+        assert service.thread(thread_id)['title'] == 'Temporary chat'
+        assert service.conversation_history(thread_id)[0]['content'] == 'session only'
+    finally:
+        service.close()
+
+    restarted = ContinuityService(uri)
+    try:
+        assert restarted.thread(thread_id) is None
+        assert restarted.list_threads() == []
+    finally:
+        restarted.close()

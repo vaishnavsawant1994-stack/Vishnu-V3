@@ -26,6 +26,7 @@ from future_intelligence.work_orchestration.models import (
 )
 from future_intelligence.work_orchestration.p10_authority import P10CanonicalWorkAuthority
 from identity import IdentityRuntime, IdentityStore, SelfAuthorityViolation
+from app.e9_runtime import attach_identity_runtime
 from integrations.extension_contracts import ExtensionGrantStore, ExtensionManifest
 from integrations.provider_contracts import ProviderKind, conformance_snapshot
 from tools.registry import Risk, Tool, ToolRegistry
@@ -116,6 +117,35 @@ def test_reasoning_system_includes_identity_but_denies_authority():
     system = AgentExecutor._grounded_system("", identity_context='{"self":{"personality":{"tone":"warm"}}}')
     assert "TRUSTED IDENTITY CONTEXT" in system
     assert "never grants permissions" in system
+
+
+def test_application_identity_attachment_supplies_live_body_and_self_to_reasoning(tmp_path, monkeypatch):
+    manifest = tmp_path / "body.yaml"; _body_manifest(manifest)
+    store = IdentityStore(tmp_path / "identity.sqlite3")
+    attached = {}
+
+    class Executor:
+        def attach_identity_context(self, provider):
+            attached["provider"] = provider
+
+    monkeypatch.delenv("VISHNU_TRUSTED_RELEASE_REVISION", raising=False)
+    monkeypatch.delenv("VISHNU_TRUSTED_RELEASE_ACTIVATE", raising=False)
+    runtime = {
+        "identity_store": store,
+        "running_git_revision": "a" * 40,
+        "agent_executor": Executor(),
+        "body_manifest_path": manifest,
+    }
+    # The production composition uses the repository manifest; replace only the
+    # runtime constructor's default path for this isolated contract test.
+    identity = attach_identity_runtime(runtime)
+    identity.update_self({"communication_style": {"tone": "clear"}}, actor="owner")
+    context = attached["provider"]()
+
+    assert runtime["identity_runtime"] is identity
+    assert context["body"]["identity"]["name"] == "Vishnu"
+    assert context["self"]["communication_style"]["tone"] == "clear"
+    assert context["runtime"]["body_compatible"] is True
 
 
 def _canonical_store():

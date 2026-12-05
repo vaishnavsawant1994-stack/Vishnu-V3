@@ -10,7 +10,7 @@ def register(reg):
     def legacy_launch_disabled(_):
         raise PermissionError('legacy process launch is disabled; use the governed W7.5 desktop launch action')
 
-    reg.register(Tool("system_info","Read system info",info,Risk.READ_ONLY))
+    reg.register(Tool("system_info","Read system info",info,Risk.READ_ONLY,capability="system.read"))
     reg.register(Tool(
         "launch_app",
         "Legacy direct process launch (disabled)",

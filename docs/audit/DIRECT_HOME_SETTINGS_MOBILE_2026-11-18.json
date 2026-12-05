@@ -1,0 +1,114 @@
+{
+  "generated_at": "2026-11-17T21:27:44.678Z",
+  "application": "Main Vishnu PWA",
+  "mode": "loopback Direct Home development",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "scope": "Actual Settings hub buttons opened each of the 19 Settings subsections on phone width; verifies the mobile Back-to-Settings path and page horizontal overflow. Models also tests and connects using a dummy credential with provider API responses stubbed; no external provider request is made. Does not cover every action outcome, browser zoom, screen reader or native mobile surfaces.",
+  "provider_actions": {
+    "executed": true,
+    "credentialTested": true,
+    "connected": true,
+    "credentialCleared": true,
+    "providerNetworkStubbed": true
+  },
+  "routes": [
+    {
+      "section": "profile",
+      "title": "Profile",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "appearance",
+      "title": "Appearance",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "accessibility",
+      "title": "Accessibility",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "notifications",
+      "title": "Notifications",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "chat",
+      "title": "Chat preferences",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "data",
+      "title": "Privacy & data",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "storage",
+      "title": "Data & Storage",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "about",
+      "title": "About Vishnu",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "personal",
+      "title": "Language & region",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "security",
+      "title": "Security & Sign-in",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "approvals",
+      "title": "Approvals",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "computer-control",
+      "title": "Computer & Browser Control",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "advanced",
+      "title": "Advanced",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "apps",
+      "title": "Apps & Tools",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "devices",
+      "title": "Trusted Devices",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "memory",
+      "title": "Memory",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "models",
+      "title": "Models & Intelligence",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "system",
+      "title": "System Status",
+      "horizontalOverflow": false
+    },
+    {
+      "section": "voice",
+      "title": "Voice",
+      "horizontalOverflow": false
+    }
+  ]
+}

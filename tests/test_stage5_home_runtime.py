@@ -222,7 +222,9 @@ def test_pwa_reconnect_resync_rejects_stale_and_unknown_snapshots():
 
 def test_home_uses_canonical_turn_and_voice_transport():
     source = Path('pwa/v1-runtime.js').read_text(encoding='utf-8')
-    assert "api('/voice/turn'" in source
+    assert "fetch('/iphone/api/voice/turn'" in source
+    assert "'Accept':'text/event-stream'" in source
+    assert "event==='delta'" in source and "event==='complete'" in source
     assert "api('/voice/client-event'" in source
     assert "api('/voice/barge'" in source
 

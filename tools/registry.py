@@ -26,7 +26,7 @@ class Tool:
     idempotency_supported:bool=False; verification_method:str|None=None
 class ToolRegistry:
     def __init__(self,settings):
-        self.settings=settings; self.permissions=PermissionEngine(settings.autonomy_mode); self._tools={}; self.emergency_stop=False; self._control_path=None; self._approval_path=None; self.policy_gateway=None; self.recovery_authority=None; self._data_root=None
+        self.settings=settings; self.permissions=PermissionEngine(settings.autonomy_mode); self._tools={}; self.emergency_stop=False; self.computer_control_enabled=False; self._control_path=None; self._approval_path=None; self.policy_gateway=None; self.recovery_authority=None; self._data_root=None; self.device_registry=None
         data_dir=getattr(settings,'data_dir',None)
         if data_dir is not None:self.bind_data_root(data_dir)
     def bind_data_root(self,data_dir):
@@ -37,6 +37,7 @@ class ToolRegistry:
         with self._control_con() as con:
             con.execute('CREATE TABLE IF NOT EXISTS runtime_controls (key TEXT PRIMARY KEY,value TEXT NOT NULL)')
             row=con.execute("SELECT value FROM runtime_controls WHERE key='emergency_stop'").fetchone();self.emergency_stop=bool(row and row[0]=='1')
+            row=con.execute("SELECT value FROM runtime_controls WHERE key='computer_control_enabled'").fetchone();self.computer_control_enabled=bool(row and row[0]=='1')
             row=con.execute("SELECT value FROM runtime_controls WHERE key='autonomy_mode'").fetchone()
             if row and row[0] in {'observe','suggest','ask','act'}:self.permissions.mode=row[0]
             row=con.execute("SELECT value FROM runtime_controls WHERE key='owner_permission_rules'").fetchone()
@@ -47,6 +48,12 @@ class ToolRegistry:
         from security.policy_gateway import PolicyGateway
         self.policy_gateway=PolicyGateway(data_root/'operator-policies.sqlite3',emergency_stop=lambda:self.emergency_stop,security_epoch_provider=lambda:ApprovalManager(path=self._approval_path).current_security_epoch())
         return data_root
+    def set_computer_control_enabled(self,enabled:bool):
+        if type(enabled) is not bool:raise ValueError('computer control state must be a boolean')
+        if self._control_path is None:raise RuntimeError('computer control settings require a bound local data directory')
+        with self._control_con() as con:con.execute("INSERT OR REPLACE INTO runtime_controls(key,value) VALUES('computer_control_enabled',?)",('1' if enabled else '0',))
+        self.computer_control_enabled=enabled
+        return self.computer_control_enabled
     def _control_con(self):return sqlite3.connect(self._control_path)
     def current_security_epoch(self):
         if self._approval_path is None:return 0
@@ -216,10 +223,22 @@ class ToolRegistry:
             parameters.clear();parameters.update(prepared);parameters['_personal_ai_prepared']=True
         return parameters
     def automatic(self,tool):return self.authorize(tool,confirmed=False).allowed
+    @staticmethod
+    def _is_computer_control_tool(tool):
+        name=str(getattr(tool,'name','') or '')
+        return name.startswith(('computer_','desktop_file_','browser_','desktop_'))
     def authorize(self,tool,confirmed=False,*,parameters=None,data_classification='internal'):
         if self.emergency_stop:return PermissionDecision(False,False,'owner emergency stop is active')
         if tool.prohibited:return PermissionDecision(False,False,'this connector operation is prohibited by policy')
         parameters=self._prepare_trusted(tool,parameters);self.validate_input(tool,parameters or {});classification=str(data_classification or 'internal').strip().lower()
+        if self._is_computer_control_tool(tool):
+            if not self.computer_control_enabled:
+                return PermissionDecision(False,False,'computer control is disabled for this computer')
+            context=current_operator_request()
+            device_id=str(getattr(context,'device_id','') or '') if context is not None else ''
+            devices=self.device_registry
+            if not device_id or devices is None or not devices.authorize(device_id,'computer:control'):
+                return PermissionDecision(False,False,'computer and browser control is not enabled for this trusted device')
         if classification in set(tool.prohibited_data_classifications):return PermissionDecision(False,False,'this data classification is prohibited for the connector operation')
         self.validate_destination(tool,parameters);risk=self.effective_risk(tool,parameters=parameters,data_classification=classification);operation=self.permission_operation(tool,parameters);return self.permissions.decide(int(risk),confirmed=confirmed,operation=operation)
     def verify_result(self,tool,parameters,result):

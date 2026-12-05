@@ -22,12 +22,23 @@ class CanonicalMainWindow(MainWindow):
     NAV = (
         "Home",
         "Conversation",
+        "Conversations",
+        "Today",
+        "Live Work",
+        "Agent Workforce",
+        "Workspaces",
+        "Projects",
+        "Inbox",
+        "Approvals",
+        "Security history",
         "Memory",
         "Knowledge",
         "Activities",
         "Dashboard",
         "Apps & Tools",
         "Our Products",
+        "Updates & Release",
+        "About & Notices",
         "Settings",
     )
 

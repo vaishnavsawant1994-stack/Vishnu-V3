@@ -15,8 +15,8 @@ def _now():
 
 
 def park_attempt(store, attempt_id: str, *, lease_token: str, status: WorkAttemptStatus, metadata: dict | None = None):
-    if status not in {WorkAttemptStatus.WAITING_APPROVAL, WorkAttemptStatus.WAITING_RESOURCE}:
-        raise ValueError("attempt can only be parked for approval or a resource")
+    if status not in {WorkAttemptStatus.WAITING_APPROVAL, WorkAttemptStatus.WAITING_RESOURCE, WorkAttemptStatus.BLOCKED}:
+        raise ValueError("attempt can only be parked for approval, a resource, or a policy block")
     stamp = _now().isoformat()
     store.connection.execute("BEGIN IMMEDIATE")
     try:
@@ -36,7 +36,11 @@ def park_attempt(store, attempt_id: str, *, lease_token: str, status: WorkAttemp
             (status.value, json.dumps(merged, sort_keys=True, separators=(",", ":")), str(attempt_id)),
         )
         store.connection.execute("DELETE FROM work_leases WHERE attempt_id=?", (str(attempt_id),))
-        order_status = WorkOrderStatus.WAITING_APPROVAL if status is WorkAttemptStatus.WAITING_APPROVAL else WorkOrderStatus.WAITING_RESOURCE
+        order_status = {
+            WorkAttemptStatus.WAITING_APPROVAL: WorkOrderStatus.WAITING_APPROVAL,
+            WorkAttemptStatus.WAITING_RESOURCE: WorkOrderStatus.WAITING_RESOURCE,
+            WorkAttemptStatus.BLOCKED: WorkOrderStatus.BLOCKED,
+        }[status]
         store._set_order_status_locked(work_order_id, order_status, now=stamp)
         store._append_work_event_locked(work_order_id, f"attempt.{status.value}", {"lease_released": True}, attempt_id=str(attempt_id), created_at=stamp)
         store.connection.commit()
@@ -102,6 +106,47 @@ def cancel_parked_attempt(store, attempt_id: str, *, actor: str, reason: str) ->
         store.connection.execute("UPDATE work_attempts SET status=?, finished_at=? WHERE id=?", (WorkAttemptStatus.CANCELLED.value, stamp, str(attempt_id)))
         store._set_order_status_locked(work_order_id, WorkOrderStatus.CANCELLED, now=stamp)
         store._append_work_event_locked(work_order_id, "attempt.cancelled", {"actor": str(actor), "reason": str(reason)[:1000]}, attempt_id=str(attempt_id), created_at=stamp)
+        store.connection.commit()
+    except Exception:
+        store.connection.rollback()
+        raise
+
+
+def reopen_blocked_attempt(store, attempt_id: str, *, actor: str, reason: str) -> None:
+    """Requeue a P6-blocked attempt after an explicit owner resume.
+
+    The blocked attempt is retained as a cancelled history row, including its
+    original policy reason. Reopening never executes work; the next claim must
+    pass through the normal P10/P6 dispatch path again.
+    """
+    stamp = _now().isoformat()
+    store.connection.execute("BEGIN IMMEDIATE")
+    try:
+        row = store.connection.execute("SELECT * FROM work_attempts WHERE id=?", (str(attempt_id),)).fetchone()
+        if row is None:
+            raise KeyError(attempt_id)
+        current = WorkAttemptStatus(str(row["status"]))
+        metadata = json.loads(row["metadata_json"])
+        if current is not WorkAttemptStatus.BLOCKED or not metadata.get("block_reason"):
+            raise ValueError("attempt is not a P6-blocked attempt")
+        work_order_id = str(row["work_order_id"])
+        lease = store.connection.execute("SELECT 1 FROM work_leases WHERE work_order_id=?", (work_order_id,)).fetchone()
+        if lease is not None:
+            raise ValueError("blocked attempt unexpectedly has an active lease")
+        metadata["owner_resumed_at"] = stamp
+        metadata["owner_resume_reason"] = str(reason)[:300]
+        store.connection.execute(
+            "UPDATE work_attempts SET status=?, finished_at=?, metadata_json=? WHERE id=?",
+            (WorkAttemptStatus.CANCELLED.value, stamp, json.dumps(metadata, sort_keys=True, separators=(",", ":")), str(attempt_id)),
+        )
+        store._set_order_status_locked(work_order_id, WorkOrderStatus.QUEUED, now=stamp)
+        store._append_work_event_locked(
+            work_order_id,
+            "attempt.block_resolved",
+            {"actor": str(actor), "reason": str(reason)[:300], "external_dispatch": False},
+            attempt_id=str(attempt_id),
+            created_at=stamp,
+        )
         store.connection.commit()
     except Exception:
         store.connection.rollback()

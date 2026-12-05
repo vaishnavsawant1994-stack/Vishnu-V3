@@ -7,6 +7,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from knowledge.governance import KnowledgeAuthority
 from knowledge.store import KnowledgeStore
+from data_plane.runtime import get_data_plane
 from security.request_context import TrustedRequestContext, reset_trusted_request, set_trusted_request
 from server.connector_api import connector_router
 
@@ -60,6 +61,19 @@ class Drive:
         }
 
 
+class Sheets:
+    def __init__(self):
+        self.events = []
+        self.ranges = []
+
+    def audit(self, event_type, **kwargs):
+        self.events.append((event_type, kwargs))
+
+    def read_values(self, spreadsheet_id, a1_range, **ctx):
+        self.ranges.append((spreadsheet_id, a1_range))
+        return {'values': [['Header', SENTINEL]], 'range': a1_range, 'bounds': {}, 'retrieval_time': 1, 'value_mode': 'formatted'}
+
+
 def make_client(base, scopes):
     store = KnowledgeStore(base / 'knowledge.sqlite3', base / 'objects')
     knowledge = KnowledgeAuthority(store)
@@ -76,6 +90,7 @@ def make_client(base, scopes):
         ),
     }
     app = FastAPI()
+    app.state.runtime = runtime
     app.add_middleware(TrustedContextMiddleware)
     app.include_router(connector_router(runtime))
     client = TestClient(app)
@@ -128,6 +143,10 @@ def test_stage8_connector_knowledge_authorized_positive_control(tmp_path):
         tmp_path / 'allowed',
         {'device:admin', 'knowledge:write'},
     )
+    runtime = client.app.state.runtime
+    runtime['settings'] = SimpleNamespace(data_dir=tmp_path / 'allowed' / 'runtime')
+    data_plane = get_data_plane(runtime)
+    data_plane.update_settings(default_policy='sync_everywhere')
 
     response = client.post(
         '/iphone/api/connectors/drive/files/file-1/knowledge',
@@ -138,6 +157,10 @@ def test_stage8_connector_knowledge_authorized_positive_control(tmp_path):
     document = response.json()
     assert drive.read_count == 1
     assert knowledge.detail(document['id']) is not None
+    governed = data_plane.item(f"knowledge:{document['id']}")
+    assert governed['storage_policy'] == 'sync_everywhere'
+    assert governed['primary_device_id'] == 'device-1'
+    assert SENTINEL not in str(governed['metadata'])
     evidence = knowledge.source_evidence(document['id'])
     assert evidence and evidence[0]['source_type'] == 'google-drive'
     assert knowledge.search(SENTINEL)
@@ -202,3 +225,90 @@ def test_stage8_connector_private_knowledge_authorized_positive_control(tmp_path
     assert counts['source_documents'] == 1
     assert counts['documents'] == 1
     assert counts['chunks'] >= 1
+
+
+def test_stage8_drive_source_sync_requires_confirmation_and_adds_version(tmp_path):
+    client, knowledge, drive, store = make_client(
+        tmp_path / 'drive-sync', {'knowledge:write'},
+    )
+    imported = client.post('/iphone/api/connectors/drive/files/file-1/knowledge', json={'approved': True})
+    assert imported.status_code == 200
+    source_id = imported.json()['metadata']['knowledge_source_id']
+    collection = knowledge.create_collection('Provider sources')
+    knowledge.update(imported.json()['id'], title='Curated Drive title', metadata={
+        **imported.json()['metadata'], 'collection_id':collection['id'], 'available_to_vishnu':False, 'tags':['reviewed'],
+    })
+
+    rejected = client.post(f'/iphone/api/connectors/knowledge/sources/{source_id}/sync', json={})
+    assert rejected.status_code == 409
+    assert drive.read_count == 1
+
+    refreshed = client.post(f'/iphone/api/connectors/knowledge/sources/{source_id}/sync', json={'approved': True})
+    assert refreshed.status_code == 200, refreshed.text
+    assert drive.read_count == 2
+    assert len(knowledge.sources()) == 1
+    latest = knowledge.latest_source_document(source_id)
+    assert latest['id'] == refreshed.json()['id']
+    assert latest['metadata']['knowledge_source_id'] == source_id
+    assert latest['title'] == 'Curated Drive title'
+    assert latest['metadata']['collection_id'] == collection['id']
+    assert latest['metadata']['available_to_vishnu'] is False
+    assert latest['metadata']['tags'] == ['reviewed']
+    assert durable_counts(store)['sources'] == 1
+
+
+def test_stage8_drive_source_sync_rechecks_knowledge_write_scope(tmp_path):
+    client, knowledge, drive, _ = make_client(tmp_path / 'drive-sync-denied', {'device:admin'})
+    imported = knowledge.ingest(filename='source.txt', data=SENTINEL.encode(), media_type='text/plain', source='google-drive:file-1')
+    source_id = imported['metadata']['knowledge_source_id']
+    response = client.post(f'/iphone/api/connectors/knowledge/sources/{source_id}/sync', json={'approved':True})
+    assert response.status_code == 403
+    assert drive.read_count == 0
+
+
+def test_stage8_private_drive_source_sync_rechecks_private_scope(tmp_path):
+    client, _, drive, _ = make_client(
+        tmp_path / 'private-sync-denied', {'knowledge:write','knowledge:private'},
+    )
+    imported = client.post('/iphone/api/connectors/drive/files/private-file/knowledge', json={'approved':True,'access_class':'private'})
+    assert imported.status_code == 200
+    source_id = imported.json()['metadata']['knowledge_source_id']
+    client.app.state.runtime['device_registry'].scopes.remove('knowledge:private')
+    response = client.post(f'/iphone/api/connectors/knowledge/sources/{source_id}/sync', json={'approved':True})
+    assert response.status_code == 403
+    assert drive.read_count == 1
+
+
+def test_stage8_never_store_drive_source_is_not_refreshed(tmp_path):
+    client, knowledge, drive, _ = make_client(tmp_path / 'never-store-sync', {'knowledge:write'})
+    imported = knowledge.ingest(filename='source.txt', data=SENTINEL.encode(), media_type='text/plain', source='google-drive:file-1')
+    knowledge.update(imported['id'], metadata={**imported['metadata'], 'sensitivity':'never_store'})
+    source_id = imported['metadata']['knowledge_source_id']
+    response = client.post(f'/iphone/api/connectors/knowledge/sources/{source_id}/sync', json={'approved':True})
+    assert response.status_code == 409
+    assert drive.read_count == 0
+
+
+def test_stage8_sheet_source_sync_keeps_spreadsheet_and_range_scope(tmp_path):
+    store = KnowledgeStore(tmp_path / 'sheets-sync' / 'knowledge.sqlite3', tmp_path / 'sheets-sync' / 'objects')
+    knowledge = KnowledgeAuthority(store)
+    sheets = Sheets()
+    runtime = {
+        'device_registry': Devices({'knowledge:write'}),
+        'integrations': SimpleNamespace(list=lambda: []),
+        'oauth': None,
+        'oauth_providers': {},
+        'integration_adapters': {'sheets': sheets},
+        'knowledge': knowledge,
+        'executor': SimpleNamespace(approvals=SimpleNamespace(current_security_epoch=lambda: 0)),
+    }
+    app = FastAPI(); app.add_middleware(TrustedContextMiddleware); app.include_router(connector_router(runtime))
+    sheets_client = TestClient(app); sheets_client.cookies.set('pa_device','device-1'); sheets_client.cookies.set('pa_token','token-1')
+    imported = sheets_client.post('/iphone/api/connectors/sheets/sheet-1/knowledge', json={'approved':True,'range':'Data!A1:B2'})
+    assert imported.status_code == 200, imported.text
+    source_id = imported.json()['metadata']['knowledge_source_id']
+    refreshed = sheets_client.post(f'/iphone/api/connectors/knowledge/sources/{source_id}/sync', json={'approved':True})
+    assert refreshed.status_code == 200, refreshed.text
+    assert sheets.ranges == [('sheet-1','Data!A1:B2'), ('sheet-1','Data!A1:B2')]
+    assert knowledge.latest_source_document(source_id)['id'] == refreshed.json()['id']
+    assert durable_counts(store)['sources'] == 1

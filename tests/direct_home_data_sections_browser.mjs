@@ -27,9 +27,27 @@ try {
   await directHome();
   await page.locator('[data-app-module="memory"]').first().click();
   await page.locator('#moduleBody .mx-page[data-memory-view="ambient"]').waitFor();
+  const scanButton = page.locator('[data-mx-scan]');
+  assert.equal(await scanButton.isDisabled(), false, 'Chat-only opted-in Ambient Memory must allow scanning');
+  const scanPath = '**/api/memory/ambient/scan';
+  const scanHandler = async route => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates_created: 0, chats_scanned: 0, projects_scanned: 0, files_scanned: 0, requires_owner_review: true }) });
+    } else await route.continue();
+  };
+  await page.route(scanPath, scanHandler);
+  await scanButton.click();
+  await page.getByText('0 suggestion(s) ready for your review').waitFor();
+  await page.unroute(scanPath, scanHandler);
   await page.locator('[data-mx-view="graph"]').click();
   await page.locator('#moduleBody .mx-page[data-memory-view="graph"]').waitFor();
-  await page.getByText('No saved memories yet').waitFor();
+  await page.getByRole('heading', { name: 'Graph memory' }).waitFor();
+  await page.locator('[data-mx-view="tree"]').click();
+  await page.locator('#moduleBody .mx-page[data-memory-view="tree"]').waitFor();
+  await page.getByRole('heading', { name: 'Tree memory' }).waitFor();
+  await page.goBack();
+  await page.locator('#moduleBody .mx-page[data-memory-view="graph"]').waitFor();
+  await page.getByRole('heading', { name: 'Graph memory' }).waitFor();
 
   await directHome();
   await page.locator('[data-app-module="knowledge"]').first().click();

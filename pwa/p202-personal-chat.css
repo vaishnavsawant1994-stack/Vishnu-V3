@@ -279,6 +279,22 @@ body.p202-personal-chat #composer #sendButton[disabled]{
  opacity:.45!important;cursor:not-allowed!important
 }
 body.p202-personal-chat #composer .wave-mini{display:none!important}
+body.p202-personal-chat #composer.is-expanded {
+  min-height:110px!important;max-height:min(50dvh,240px)!important;
+  grid-template-rows:minmax(40px,auto) 44px!important;
+  align-content:start!important;align-items:end!important;row-gap:3px!important
+}
+body.p202-personal-chat #composer.is-expanded #message {
+  grid-column:1/-1!important;grid-row:1!important;align-self:stretch!important
+}
+body.p202-personal-chat #composer.is-expanded #attachmentButton,
+body.p202-personal-chat #composer.is-expanded #micButton,
+body.p202-personal-chat #composer.is-expanded #sendButton {
+  grid-row:2!important;align-self:end!important
+}
+body.p202-personal-chat #composer.is-expanded #p202ModelPlacement {
+  grid-column:3!important;grid-row:2!important;align-self:end!important
+}
 body.p202-personal-chat .p202-mobile-actions{display:none}
 body.p202-personal-chat .p202-dialog{
  max-width:min(450px,calc(100vw - 24px));width:440px;max-height:90dvh;overflow:auto;
@@ -308,7 +324,7 @@ body.p202-personal-chat button:focus-visible{
    width:calc(100% - 476px)!important;margin-left:476px!important
  }
  body.p202-personal-chat .reference-desktop-tools{
-   display:flex!important;position:fixed;top:12px;left:min(48vw,520px);right:24px;
+   display:flex!important;position:fixed;top:12px;left:min(48vw,520px);right:100px;
    z-index:39;justify-content:flex-end;gap:12px;align-items:center;pointer-events:auto
  }
  body.p202-personal-chat .reference-desktop-tools [data-reference-search]{
@@ -473,7 +489,7 @@ body.p202-personal-chat .p202-mobile-brand{display:none}
    pointer-events:none
  }
  body.p202-personal-chat .p202-mobile-nav{
-   display:grid;position:fixed;left:0;right:0;bottom:0;z-index:45;
+    display:grid;position:fixed;left:0;right:0;bottom:0;z-index:30;
    grid-template-columns:repeat(5,minmax(0,1fr));
    height:calc(63px + env(safe-area-inset-bottom));
    padding:0 4px env(safe-area-inset-bottom);
@@ -653,7 +669,7 @@ html body.v-ref.p2-home-ready.p202-personal-chat #composer:not(.has-text) #sendB
     display:grid!important;
   }
   html body.v-ref.p2-home-ready.p202-personal-chat:not(.home-landing) #composer {
-    bottom:calc(73px + env(safe-area-inset-bottom))!important;
+    bottom:calc(73px + env(safe-area-inset-bottom))!important;z-index:46!important;
   }
 }
 

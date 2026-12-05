@@ -12,7 +12,7 @@ const arrow=svg('<path d="M4 12h16m-6-6 6 6-6 6"/>');
 const chevron=svg('<path d="m9 5 7 7-7 7"/>');
 const modes=[
  {id:'recover_login',title:'Recover My Login',description:'Use your recovery codes to regain access to your Vishnu account.',icon:key},
- {id:'restore_data',title:'Restore My Data',description:'Restore your data from an encrypted backup file or another trusted device.',icon:database},
+ {id:'restore_data',title:'Restore My Data',description:'Restore an encrypted recovery package exported from another Vishnu device.',icon:database},
  {id:'replacement_device',title:'Set Up on a New Device',description:"I've lost or replaced a device and want to recover Vishnu on this new device.",icon:phone},
 ];
 function markup(mode,verify,options){
@@ -42,8 +42,8 @@ function markup(mode,verify,options){
   `<div class="vo-verify-card"><span class="vo-icon">${option.icon}</span><span><strong>${option.title}</strong><small>${mode==='restore_data'?'Encrypted backup verification':'One-time recovery code verification'}</small></span></div>
     ${mode==='restore_data'?`
     <div class="vo-verify-info"><strong>${backupAvailable?'Encrypted restore is available':'Encrypted restore requires an eligible new runtime'}</strong>
-      <p>${backupAvailable?'Choose the secure restore process to supply your .vdr archive, separate .vrk key and recovery passphrase. Vishnu verifies materials before any data changes.':'This runtime does not currently permit encrypted data restoration. Open Vishnu on an eligible uninitialized runtime or use the supported recovery flow there. No data will be overwritten here.'}</p>
-      <p>Transfer from another trusted device is not implemented in this PWA.</p></div>
+      <p>${backupAvailable?'Choose the encrypted .vdr package and its separate recovery key exported from your existing Vishnu. Vishnu verifies both files and the passphrase before scheduling any data changes.':'This runtime does not currently permit encrypted data restoration. Open Vishnu on an eligible uninitialized runtime. No data will be overwritten here.'}</p>
+      <p>Transfer is manual: export the recovery package and key from Vishnu Desktop, move both files to this device, and keep the recovery passphrase separate. Direct device-to-device transfer is not available.</p></div>
     ${backupAvailable?'<button class="vo-backup-action" type="button" data-vo-backup>Open Secure Backup Verification →</button>':''}`
     :`<form id="voVerifyForm" novalidate><label for="voRecoveryCode">One-time recovery code</label>
      <div class="vo-input-line">${key}<input id="voRecoveryCode" name="recoveryCode" type="text" autocapitalize="characters" autocomplete="one-time-code" autocorrect="off" spellcheck="false" maxlength="64" placeholder="Enter your saved recovery code" required></div>

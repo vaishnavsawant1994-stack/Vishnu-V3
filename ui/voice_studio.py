@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ui.design_tokens import fit_window_to_screen, stylesheet as design_system_stylesheet
+from ui.design_tokens import fit_window_to_screen, stylesheet_for_preferences
 from voice.intelligence import (
     BUILTIN_VOICE_PACKS,
     SUPPORTED_VOICE_STYLES,
@@ -46,7 +46,7 @@ class VoiceStudioDialog(QDialog):
         self.service = VoiceIntelligenceService(models, data_dir=data_dir)
         self.setWindowTitle("Vishnu — Voice Studio")
         fit_window_to_screen(self, preferred=(920, 760), minimum=(720, 560))
-        self.setStyleSheet(design_system_stylesheet())
+        self.setStyleSheet(stylesheet_for_preferences(runtime.get('preferences')))
 
         layout = QVBoxLayout(self)
         heading = QLabel("VISHNU VOICE STUDIO")

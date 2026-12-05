@@ -178,3 +178,36 @@ def test_postgres_adapter_rejects_non_postgres_secret_value():
     )
     with pytest.raises(ProviderAdapterError, match='postgres/postgresql'):
         adapter._dsn()
+
+
+def test_postgres_connection_verification_does_not_create_storage_table():
+    adapter = PostgreSQLObjectAdapter(
+        provider_id='postgres',
+        config={'table': 'vishnu_encrypted_objects'},
+        credentials={'dsn': 'postgresql://owner:secret@db.example.test/vishnu'},
+    )
+
+    class Connection:
+        def __init__(self):
+            self.statements = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def execute(self, statement):
+            self.statements.append(statement)
+            assert statement == 'SELECT current_database(), current_user'
+            return self
+
+        def fetchone(self):
+            return ('vishnu', 'owner')
+
+    connection = Connection()
+    adapter._connect = lambda: connection
+    result = adapter.verify()
+
+    assert result == {'ok': True, 'provider_id': 'postgres', 'database': 'vishnu'}
+    assert connection.statements == ['SELECT current_database(), current_user']

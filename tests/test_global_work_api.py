@@ -97,6 +97,8 @@ def test_global_work_summary_aggregates_only_existing_canonical_runtime_state():
     assert summary["authority"] == "read_only_projection"
     assert summary["execution_authority"] == "existing_p10_p6_runtime"
     assert summary["projects_total"] == 3
+    assert summary["projects_available"] == 3
+    assert summary["source_truncated"] is False
     assert summary["projects_with_work"] == 2
     assert summary["active_projects"] == 2
     assert summary["counts"]["active"] == 2
@@ -125,3 +127,40 @@ def test_global_work_summary_has_no_execution_mutation_surface():
 
     for forbidden in ("execute", "approve", "pause", "resume", "cancel", "retry", "recover"):
         assert not hasattr(service, forbidden)
+
+
+def test_global_work_summary_can_be_scoped_to_one_project():
+    service = GlobalWorkService({"advanced_autonomy": _Autonomy()}, _Store())
+
+    summary = service.summary(project_id='p2')
+
+    assert summary['projects_total'] == 1
+    assert summary['projects_with_work'] == 1
+    assert [item['project_id'] for item in summary['work_orders']] == ['p2', 'p2', 'p2']
+    assert summary['counts']['completed'] == 1
+    assert summary['counts']['ready'] == 1
+    assert summary['counts']['blocked'] == 1
+    assert summary['counts']['work_orders'] == 3
+
+
+def test_global_work_summary_reports_project_and_work_order_source_truncation():
+    autonomy = _Autonomy()
+    autonomy.plans['plan-1']['tasks'] = [
+        {'id': f'task-{index}', 'status': 'BLOCKED', 'dependencies': []}
+        for index in range(501)
+    ]
+    autonomy.work_plans['plan-1']['work_orders'] = []
+    service = GlobalWorkService({'advanced_autonomy': autonomy}, _Store())
+    work_limited = service.summary(work_order_limit=500)
+    assert work_limited['work_orders_truncated'] is True
+    assert work_limited['source_truncated'] is True
+
+    store = _Store()
+    store.list = lambda **_kwargs: [
+        {'id': f'p{index}', 'name': f'Project {index}', 'status': 'active'}
+        for index in range(101)
+    ]
+    projects_limited = GlobalWorkService({'advanced_autonomy': _Autonomy()}, store).summary(project_limit=100)
+    assert projects_limited['projects_available'] == 101
+    assert projects_limited['projects_truncated'] is True
+    assert projects_limited['source_truncated'] is True

@@ -132,6 +132,28 @@ def test_real_device_scoped_notification_actions_and_filters(tmp_path):
         service.close()
 
 
+def test_security_alerts_appear_in_security_filter_not_system(tmp_path):
+    client, _registry, service, _approvals = setup(tmp_path)
+    try:
+        service.save_preferences('d1', {'quiet_hours': {'enabled': False}})
+        service._on_event('owner.password.updated', {
+            'event_id': 'password-change-1', 'device_id': 'd1',
+            'password': 'must-not-leak',
+        })
+        security = client.get('/iphone/api/notifications-center', params={'category': 'security'})
+        assert security.status_code == 200
+        rows = security.json()['notifications']
+        assert len(rows) == 1
+        assert rows[0]['category'] == 'security'
+        assert rows[0]['native_category'] == 'security_alerts'
+        assert rows[0]['title'] == 'Owner password changed'
+        assert 'must-not-leak' not in security.text
+        system = client.get('/iphone/api/notifications-center', params={'category': 'system'})
+        assert system.json()['notifications'] == []
+    finally:
+        service.close()
+
+
 def test_canonical_approval_is_not_a_notification_decision(tmp_path):
     client, registry, service, approvals = setup(tmp_path)
     try:

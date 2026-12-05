@@ -12,6 +12,7 @@ from products.artifact_builders import ArtifactBuilderError, ProductArtifactBuil
 from products.build_lifecycle import ProductBuildLifecycle
 from products.license_store import ProductLicenseStore
 from products.package_export import build_portable_package
+from products.runtime import ProductRuntimeSpec
 from products.platform_jobs import (
     PlatformBuildJobError,
     ProductPlatformBuildJobs,
@@ -131,7 +132,11 @@ def product_distribution_router(runtime, product_store, license_store: ProductLi
         if not manifest:
             raise HTTPException(404, "Product manifest not found")
         try:
-            filename, raw, metadata = build_portable_package(manifest, require_signature=not development)
+            filename, raw, metadata = build_portable_package(
+                manifest,
+                require_signature=not development,
+                unsigned_development=development,
+            )
         except ValueError as exc:
             raise HTTPException(503, str(exc)) from exc
         suffix = "" if metadata["signed"] else "-UNSIGNED-DEVELOPMENT"
@@ -335,6 +340,24 @@ def product_distribution_router(runtime, product_store, license_store: ProductLi
             raise HTTPException(503, "Production product signing is not configured")
         if body.version_constraint is None and frozen_version(product_store, product_id, product["version"]) is None:
             raise HTTPException(409, "Freeze the current product version before issuing its default commercial license")
+        if body.managed_ai:
+            # Managed AI is a paid runtime entitlement. Bind it to one immutable
+            # version whose manifest actually declares a managed route; a broad
+            # version range or a local/client-only policy cannot promise this.
+            managed_version = str(body.version_constraint or product["version"]).strip()
+            snapshot = frozen_version(product_store, product_id, managed_version)
+            if snapshot is None:
+                raise HTTPException(409, "Managed AI licenses require an exact frozen product version")
+            try:
+                policy = ProductRuntimeSpec.load(snapshot["manifest"]).manifest["ai_policy"]
+            except ValueError as exc:
+                raise HTTPException(409, "Frozen product AI policy is invalid") from exc
+            has_managed_route = policy.get("mode") == "managed" or (
+                policy.get("mode") == "hybrid"
+                and any(route.get("mode") == "managed" for route in policy.get("routes", []))
+            )
+            if not has_managed_route:
+                raise HTTPException(409, "This frozen product version has no managed AI route")
         try:
             license_record = license_store.issue(
                 product=product,

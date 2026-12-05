@@ -109,6 +109,7 @@ class PolicyEnforcedDataPlane(UnifiedDataPlane):
         cloud_mode: str | CloudMode | None = None,
         remote_access_enabled: bool | None = None,
         default_policy: str | StoragePolicy | None = None,
+        entity_type_policies: Mapping[str, str | StoragePolicy] | None = None,
         encrypted_backup_enabled: bool | None = None,
     ) -> dict[str, Any]:
         """Update effective owner policy without erasing provider preferences.
@@ -135,6 +136,18 @@ class PolicyEnforcedDataPlane(UnifiedDataPlane):
                    remote_access_enabled=?,default_policy=?,encrypted_backup_enabled=?,updated_at=? WHERE singleton=1''',
                 (self.SCHEMA_VERSION, int(enabled), mode.value, int(remote), policy.value, int(backup), stamp),
             )
+            if entity_type_policies is not None:
+                normalized_entity_policies = {
+                    str(entity_type or '').strip(): StoragePolicy(value).value
+                    for entity_type, value in entity_type_policies.items()
+                }
+                if any(not entity_type or len(entity_type) > 80 for entity_type in normalized_entity_policies):
+                    raise ValueError('entity type policy keys must be non-empty and at most 80 characters')
+                con.execute('DELETE FROM data_plane_entity_policies')
+                con.executemany(
+                    'INSERT INTO data_plane_entity_policies(entity_type,storage_policy,updated_at) VALUES(?,?,?)',
+                    [(entity_type, value, stamp) for entity_type, value in sorted(normalized_entity_policies.items())],
+                )
             if current['remote_access_enabled'] and not remote:
                 now = __import__('time').time()
                 con.execute(

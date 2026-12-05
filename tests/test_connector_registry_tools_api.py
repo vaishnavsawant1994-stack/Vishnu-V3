@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from starlette.middleware.base import BaseHTTPMiddleware
 from integrations.registry import IntegrationRegistry,Integration
@@ -8,7 +8,7 @@ from integrations.contracts import gmail_manifest,calendar_manifest
 from integrations.state import ConnectorStateStore
 from tools.registry import ToolRegistry,Risk
 from tools.integrations import register as register_tools
-from server.connector_api import connector_router
+from server.connector_api import OAuthStartBody, connector_router
 from server.connector_ui import JS
 from security.request_context import TrustedRequestContext,set_trusted_request,reset_trusted_request
 
@@ -73,6 +73,32 @@ def test_api_owner_list_safe(tmp_path):
     st=ConnectorStateStore(tmp_path/'c.sqlite3',vault=Vault());reg=IntegrationRegistry(state_store=st);reg.register_manifest(gmail_manifest())
     app=FastAPI();app.add_middleware(CtxMiddleware);app.include_router(connector_router({'device_registry':Devices(),'integrations':reg,'oauth':None,'oauth_providers':{},'executor':SimpleNamespace(approvals=SimpleNamespace(current_security_epoch=lambda:0))}))
     c=TestClient(app);res=c.get('/iphone/api/connectors',cookies={'pa_device':'d','pa_token':'t'});assert res.status_code==200 and res.json()['connectors'][0]['id']=='gmail'
+
+def test_oauth_start_honors_owner_selected_manifest_scopes(tmp_path):
+    class Devices:
+        def authenticate(self,d,t):return d=='d' and t=='t'
+        def authorize(self,d,s):return s=='device:admin'
+    class OAuth:
+        requested=None
+        def begin(self,provider,**kwargs):
+            self.requested=kwargs
+            return {'url':'https://accounts.example/authorize'}
+    store=ConnectorStateStore(tmp_path/'oauth-scopes.sqlite3',vault=Vault());registry=IntegrationRegistry(state_store=store);manifest=gmail_manifest();registry.register_manifest(manifest);registry.register(Integration('gmail','Gmail',set(),None,manifest,True));oauth=OAuth()
+    runtime={'device_registry':Devices(),'integrations':registry,'oauth':oauth,'oauth_providers':{'google':SimpleNamespace(id='google')},'executor':SimpleNamespace(approvals=SimpleNamespace(current_security_epoch=lambda:7))}
+    router=connector_router(runtime)
+    start=next(route.endpoint for route in router.routes if route.path.endswith('/{connector_id}/oauth/start'))
+    requested=[*manifest.required_oauth_scopes,manifest.optional_oauth_scopes[0]]
+    context_token=set_trusted_request(TrustedRequestContext('d','session-1'))
+    try:
+        result=start('gmail',OAuthStartBody(scopes=requested,intent='reconnect'),pa_device='d',pa_token='t')
+        assert result['url']=='https://accounts.example/authorize'
+        assert oauth.requested['scopes']==requested
+        assert oauth.requested['device_id']=='d' and oauth.requested['session_id']=='session-1'
+        with pytest.raises(HTTPException) as rejected:
+            start('gmail',OAuthStartBody(scopes=['https://attacker.invalid/scope']),pa_device='d',pa_token='t')
+        assert rejected.value.status_code==422
+    finally:
+        reset_trusted_request(context_token)
 
 def test_api_drive_knowledge_requires_explicit_approval(tmp_path):
     class Devices:

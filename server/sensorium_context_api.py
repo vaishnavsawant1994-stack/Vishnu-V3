@@ -654,7 +654,7 @@ def sensorium_context_router(runtime) -> APIRouter:
     ):
         device_id = auth(authorization, x_device_id, "memory:write", "memory:sensitive")
         try:
-            return episodic.remember(
+            result = episodic.remember(
                 mode=body.mode,
                 summary=body.summary,
                 device_id=device_id,
@@ -663,6 +663,26 @@ def sensorium_context_router(runtime) -> APIRouter:
                 confidence=body.confidence,
                 privacy_forbid_media=body.privacy_forbid_media,
             )
+            memory_id = result.get('memory_id') if isinstance(result, dict) else None
+            if memory_id:
+                from data_plane.runtime import get_data_plane
+
+                data_plane = get_data_plane(runtime)
+                if data_plane is not None:
+                    global_id = f'memory:{memory_id}'
+                    try:
+                        data_plane.item(global_id)
+                    except KeyError:
+                        data_plane.register_item(
+                            global_id,
+                            entity_type='sensorium_episode',
+                            primary_device_id=device_id,
+                            policy='device_only',
+                            remote_access_allowed=False,
+                            copy_allowed=False,
+                            metadata={'status': 'active'},
+                        )
+            return result
         except Exception as exc:
             raise translate(exc) from exc
 

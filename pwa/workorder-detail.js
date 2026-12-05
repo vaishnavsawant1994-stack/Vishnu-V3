@@ -63,7 +63,7 @@
   }
   function close(){if(!shell)return;shell.hidden=true;document.body.classList.remove('wo-detail-open');lastFocus?.focus?.();}
   async function open(taskId){
-    const project=window.projectCurrent,planId=String(window.__vishnuCanonicalProjectWork?.snapshotCache?.get(project?.id)?.p10_plan?.id||'');if(!project?.id||!planId||!taskId)return;
+    const project=window.vishnuProjectContext?.()||window.projectCurrent,planId=String(window.__vishnuCanonicalProjectWork?.snapshotCache?.get(project?.id)?.p10_plan?.id||'');if(!project?.id||!planId||!taskId)return;
     const current=++requestSeq,last=ensureShell();lastFocus=document.activeElement;last.hidden=false;document.body.classList.add('wo-detail-open');last.querySelector('#woDetailTitle').textContent='WorkOrder detail';last.querySelector('#woDetailSub').textContent=`${project.name||'Project'} · ${taskId}`;last.querySelector('.wo-detail-scroll').innerHTML='<div class="wo-detail-loading">Loading WorkOrder authority state…</div>';last.querySelector('.wo-detail-close').focus();
     try{const data=await api(`/projects/${encodeURIComponent(project.id)}/work/${encodeURIComponent(planId)}/orders/${encodeURIComponent(taskId)}`);if(current!==requestSeq||last.hidden)return;last.querySelector('#woDetailTitle').textContent=data.title||'WorkOrder detail';last.querySelector('#woDetailSub').textContent=`${project.name||'Project'} · ${data.work_order_id||taskId}`;last.querySelector('.wo-detail-scroll').innerHTML=bodyMarkup(data)}catch(error){if(current!==requestSeq)return;last.querySelector('.wo-detail-scroll').innerHTML=`<div class="wo-detail-error">${esc(error.message||'WorkOrder detail could not be loaded.')}</div>`}
   }

@@ -1,13 +1,20 @@
 from tools.registry import Tool, Risk
 
 
-def register(reg, store, second_brain=None, is_enabled=None):
+def register(reg, store, second_brain=None, is_enabled=None, settings=None, device_registry=None):
+    data_plane_runtime = {'settings': settings, 'device_registry': device_registry} if settings is not None else None
+
     def require_enabled():
         if is_enabled is not None and not bool(is_enabled()):
             raise PermissionError('Memory is turned off in Privacy & data settings.')
 
     def remember(p):
         require_enabled()
+        content = str(p['content'])
+        prior_ids = {
+            str(row['id']) for row in store.search(content[:120], limit=10)
+            if str(row.get('content') or '').strip().lower() == content.strip().lower()
+        } if hasattr(store, 'search') else set()
         if second_brain is not None:
             from memory.second_brain import MemoryCandidate
 
@@ -15,7 +22,7 @@ def register(reg, store, second_brain=None, is_enabled=None):
                 MemoryCandidate(
                     type=str(p.get('type', 'note')),
                     subject=str(p.get('subject', 'note')),
-                    content=str(p['content']),
+                    content=content,
                     source='explicit-user',
                     confidence=float(p.get('confidence', 1.0)),
                     verified=True,
@@ -31,7 +38,7 @@ def register(reg, store, second_brain=None, is_enabled=None):
             memory_id = store.remember(
                 type=str(p.get('type', 'note')),
                 subject=str(p.get('subject', 'note')),
-                content=str(p['content']),
+                content=content,
                 source='explicit-user',
                 verified=True,
                 tags=list(p.get('tags', [])),
@@ -41,6 +48,38 @@ def register(reg, store, second_brain=None, is_enabled=None):
                 evidence=list(p.get('evidence') or []),
                 metadata=dict(p.get('metadata') or {}),
             )
+        if memory_id and str(memory_id) not in prior_ids and data_plane_runtime is not None:
+            try:
+                canonical = store.get(str(memory_id))
+            except (KeyError, TypeError, ValueError):
+                canonical = None
+            context = None
+            if canonical is not None:
+                try:
+                    from desktop.operator_context import current_operator_request
+
+                    context = current_operator_request()
+                except Exception:
+                    context = None
+            if canonical is not None and context is not None and str(context.device_id or '').strip():
+                from data_plane.runtime import get_data_plane
+
+                data_plane = get_data_plane(data_plane_runtime)
+                if data_plane is not None:
+                    sensitive = str(canonical.get('sensitivity') or p.get('sensitivity') or '').lower() in {'sensitive', 'secret'}
+                    global_id = f'memory:{memory_id}'
+                    try:
+                        data_plane.item(global_id)
+                    except KeyError:
+                        data_plane.register_item(
+                            global_id,
+                            entity_type='memory',
+                            primary_device_id=str(context.device_id),
+                            policy='device_only' if sensitive else None,
+                            remote_access_allowed=not sensitive,
+                            copy_allowed=False,
+                            metadata={'record_kind': 'memory'},
+                        )
         return {'memory_id': memory_id}
 
     reg.register(

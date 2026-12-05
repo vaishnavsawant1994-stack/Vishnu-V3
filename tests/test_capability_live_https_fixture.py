@@ -1,6 +1,5 @@
 """Exercise the isolated HTTPS fixture over real TLS sockets, not mocked HTTP."""
 import json
-import shutil
 import ssl
 import subprocess
 import sys
@@ -9,13 +8,12 @@ import urllib.error
 import urllib.request
 
 import pytest
+from tls_fixture_cert import create_localhost_certificate
 
 
 def test_live_fixture_https_openapi_and_mcp(tmp_path):
-    if not shutil.which("openssl"):
-        pytest.skip("openssl is required for isolated HTTPS fixture")
     cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(cert), "-days", "1", "-subj", "/CN=localhost"], check=True, capture_output=True, timeout=20)
+    create_localhost_certificate(cert, key)
     import socket
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

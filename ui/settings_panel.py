@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import (
 )
 
 from security.policy_targets import application_identity, normalize_origin
-from ui.design_tokens import fit_window_to_screen, stylesheet as design_system_stylesheet
+from ui.design_tokens import fit_window_to_screen, stylesheet_for_preferences
 from recovery.disaster_recovery import (
     DisasterRecoveryService,
     encrypt_recovery_key_file,
@@ -61,7 +61,8 @@ class SettingsPanel(QDialog):
             QScrollBar::handle:vertical { background:#23343d; border-radius:5px; min-height:28px; }
             QScrollBar::handle:vertical:hover { background:#355260; }
         """)
-        self.setStyleSheet(self.styleSheet() + design_system_stylesheet())
+        self._base_stylesheet = self.styleSheet()
+        self.setStyleSheet(self._base_stylesheet + stylesheet_for_preferences(self.prefs))
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -105,6 +106,31 @@ class SettingsPanel(QDialog):
         self.contrast = QCheckBox('High contrast')
         self.contrast.setChecked(bool(self.prefs.get('high_contrast')))
         lay.addWidget(self.contrast)
+        self.accent = QComboBox()
+        self.accent.addItem('Blue', 'blue')
+        self.accent.addItem('Teal', 'teal')
+        self.accent.addItem('Violet', 'violet')
+        self.accent.addItem('Amber', 'amber')
+        self.accent.addItem('Rose', 'rose')
+        self.accent.setAccessibleName('Appearance accent color')
+        self.accent.setCurrentIndex(max(0, self.accent.findData(self.prefs.get('appearance_accent', 'blue'))))
+        lay.addWidget(QLabel('Appearance accent color'))
+        lay.addWidget(self.accent)
+        self.density = QComboBox()
+        self.density.addItem('Comfortable', 'comfortable')
+        self.density.addItem('Compact', 'compact')
+        self.density.setAccessibleName('Interface density')
+        self.density.setCurrentIndex(max(0, self.density.findData(self.prefs.get('appearance_density', 'comfortable'))))
+        lay.addWidget(QLabel('Interface density'))
+        lay.addWidget(self.density)
+        self.text_size = QComboBox()
+        self.text_size.addItem('Small', 'small')
+        self.text_size.addItem('Default', 'default')
+        self.text_size.addItem('Large', 'large')
+        self.text_size.setAccessibleName('Interface text size')
+        self.text_size.setCurrentIndex(max(0, self.text_size.findData(self.prefs.get('appearance_text_size', 'default'))))
+        lay.addWidget(QLabel('Interface text size'))
+        lay.addWidget(self.text_size)
         row = QHBoxLayout()
         save = QPushButton('Save settings')
         save.clicked.connect(self.save)
@@ -194,8 +220,11 @@ class SettingsPanel(QDialog):
         self.model_key = QLineEdit()
         self.model_key.setEchoMode(QLineEdit.EchoMode.Password)
         self.model_key.setPlaceholderText('Provider API key')
-        self.model_name = QLineEdit()
-        self.model_name.setPlaceholderText('Model ID')
+        self.model_name = QComboBox()
+        self.model_name.setEditable(True)
+        self.model_name.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.model_name.setPlaceholderText('Test provider to load available models')
+        self.model_name.setAccessibleName('Provider model')
         model_connection.addWidget(self.model_provider)
         model_connection.addWidget(self.model_key, 1)
         model_connection.addWidget(self.model_name, 1)
@@ -255,6 +284,9 @@ class SettingsPanel(QDialog):
             show_memory_hints=self.hints.isChecked(),
             reduce_motion=self.motion.isChecked(),
             high_contrast=self.contrast.isChecked(),
+            appearance_accent=str(self.accent.currentData() or 'blue'),
+            appearance_density=str(self.density.currentData() or 'comfortable'),
+            appearance_text_size=str(self.text_size.currentData() or 'default'),
             autonomy_mode=mode,
             model_privacy_mode=privacy,
         )
@@ -271,7 +303,10 @@ class SettingsPanel(QDialog):
         parent = self.parent()
         if parent and hasattr(parent, 'pulse') and hasattr(parent.pulse, 'set_reduce_motion'):
             parent.pulse.set_reduce_motion(self.motion.isChecked())
-        QMessageBox.information(self, 'Saved', 'Preferences saved locally. High-contrast changes apply fully after restart; autonomy, privacy, wake phrase and reduced motion apply now.')
+        if parent and hasattr(parent, 'apply_appearance_preferences'):
+            parent.apply_appearance_preferences()
+        self.setStyleSheet(self._base_stylesheet + stylesheet_for_preferences(self.prefs))
+        QMessageBox.information(self, 'Saved', 'Preferences saved locally. Accent, density, text size, autonomy, privacy, wake phrase and reduced motion apply now. High-contrast changes also apply to the desktop interface.')
 
     def _reauthenticated(self):
         owner = self.runtime.get('owner_access')
@@ -458,7 +493,12 @@ class SettingsPanel(QDialog):
             return
         try:
             result = models.test_owner_provider(provider_id, api_key)
-            QMessageBox.information(self, 'Provider test', f"Connection succeeded. {len(result.get('models', []))} model(s) were reported.")
+            available = [str(item) for item in result.get('models', []) if str(item).strip()]
+            self.model_name.clear()
+            self.model_name.addItems(available)
+            self.model_name.setCurrentIndex(-1)
+            self.model_name.lineEdit().setPlaceholderText('Choose a tested model or enter an ID')
+            QMessageBox.information(self, 'Provider test', f"Connection succeeded. {len(available)} model(s) were reported. Choose one of those models before connecting.")
         except Exception as exc:
             QMessageBox.warning(self, 'Provider test failed', str(exc))
 
@@ -466,7 +506,7 @@ class SettingsPanel(QDialog):
         models = self.runtime.get('models')
         provider_id = self.model_provider.currentText().strip()
         api_key = self.model_key.text()
-        model = self.model_name.text().strip()
+        model = self.model_name.currentText().strip()
         if not models or not provider_id or not api_key or not model:
             QMessageBox.warning(self, 'Provider connection', 'Provider, API key and model ID are required.')
             return
@@ -475,7 +515,9 @@ class SettingsPanel(QDialog):
         try:
             models.connect_owner_provider(provider_id, api_key, model)
             self.model_key.clear()
-            self.model_name.clear()
+            self.model_name.setCurrentIndex(-1)
+            self.model_name.setEditText('')
+            self.model_name.lineEdit().setPlaceholderText('Test provider to load available models')
             self.refresh_model_providers()
             self.refresh_model_view()
             QMessageBox.information(self, 'Provider connected', 'Credential stored through Vishnu’s encrypted owner vault path. The raw key is no longer displayed.')

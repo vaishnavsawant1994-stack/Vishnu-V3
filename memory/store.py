@@ -119,12 +119,12 @@ class MemoryStore:
         with self.con() as con:
             if conversation_id:
                 rows = con.execute(
-                    'SELECT id,role,content FROM messages WHERE conversation_id=? ORDER BY created_at DESC LIMIT ?',
+                    'SELECT id,role,content FROM messages WHERE conversation_id=? ORDER BY created_at DESC, rowid DESC LIMIT ?',
                     (conversation_id, limit),
                 ).fetchall()
             else:
                 rows = con.execute(
-                    'SELECT id,role,content FROM messages ORDER BY created_at DESC LIMIT ?',
+                    'SELECT id,role,content FROM messages ORDER BY created_at DESC, rowid DESC LIMIT ?',
                     (limit,),
                 ).fetchall()
         output = []
@@ -287,20 +287,30 @@ class MemoryStore:
     def search(self, q, limit=20, *, active_only=False):
         limit = max(1, min(int(limit), 1000))
         active_clause = ' AND valid_to IS NULL' if active_only else ''
+        matching_ids = []
         with self.con() as con:
             rows = con.execute(
-                f'''SELECT * FROM memories WHERE {self.STORABLE_SQL} AND removed_at IS NULL{active_clause}
-                    ORDER BY updated_at DESC LIMIT ?''',
+                f'''SELECT id,subject,content FROM memories WHERE {self.STORABLE_SQL} AND removed_at IS NULL{active_clause}
+                    ORDER BY updated_at DESC, rowid DESC LIMIT ?''',
                 (self.SEARCH_SCAN_LIMIT,),
             ).fetchall()
-        output = []
         for row in rows:
-            item = self._decrypt_row('memories', row)
-            if self._contains(item, q):
-                output.append(item)
-                if len(output) >= limit:
+            memory_id = str(row['id'])
+            subject = self.cipher.decrypt('memories', memory_id, 'subject', row['subject'])
+            content = self.cipher.decrypt('memories', memory_id, 'content', row['content'])
+            if self._contains({'subject': subject, 'content': content}, q):
+                matching_ids.append(memory_id)
+                if len(matching_ids) >= limit:
                     break
-        return output
+        if not matching_ids:
+            return []
+        placeholders = ','.join('?' for _ in matching_ids)
+        with self.con() as con:
+            full_rows = con.execute(
+                f'SELECT * FROM memories WHERE id IN ({placeholders})', matching_ids,
+            ).fetchall()
+        by_id = {str(row['id']): self._decrypt_row('memories', row) for row in full_rows}
+        return [by_id[memory_id] for memory_id in matching_ids if memory_id in by_id]
 
     def active_subject(self, type: str, subject: str, limit=20):
         subject_hash = self.cipher.blind_index(subject)
@@ -428,6 +438,50 @@ class MemoryStore:
                 if row['source_id'] in allowed and row['target_id'] in allowed
             ]
             return {'nodes': nodes, 'edges': edges}
+
+    def graph_for(self, memory_ids):
+        """Read only graph rows adjacent to the supplied memory IDs."""
+        ids = list(dict.fromkeys(str(value) for value in memory_ids if value))[:500]
+        if not ids:
+            return {'nodes': [], 'edges': []}
+        marks = ','.join('?' for _ in ids)
+        with self.con() as con:
+            edges = [
+                dict(row)
+                for row in con.execute(
+                    f'SELECT * FROM relations WHERE source_id IN ({marks}) OR target_id IN ({marks})',
+                    (*ids, *ids),
+                ).fetchall()
+            ]
+            node_ids = set(ids)
+            for edge in edges:
+                node_ids.add(str(edge['source_id']))
+                node_ids.add(str(edge['target_id']))
+            if not node_ids:
+                return {'nodes': [], 'edges': []}
+            node_ids = list(node_ids)
+            node_marks = ','.join('?' for _ in node_ids)
+            rows = con.execute(
+                f'SELECT * FROM memories WHERE id IN ({node_marks}) AND {self.STORABLE_SQL} AND removed_at IS NULL',
+                node_ids,
+            ).fetchall()
+            nodes = [self._decrypt_row('memories', row) for row in rows]
+            return {'nodes': nodes, 'edges': edges}
+
+    def conflicts_for(self, memory_ids, limit=1000):
+        """Read bounded conflicts touching a candidate set without scanning the ledger."""
+        ids = list(dict.fromkeys(str(value) for value in memory_ids if value))[:500]
+        if not ids:
+            return []
+        marks = ','.join('?' for _ in ids)
+        bounded_limit = max(1, min(int(limit), 1000))
+        with self.con() as con:
+            rows = con.execute(
+                f'''SELECT * FROM memory_conflicts WHERE older_id IN ({marks}) OR newer_id IN ({marks})
+                    ORDER BY created_at DESC, id DESC LIMIT ?''',
+                (*ids, *ids, bounded_limit),
+            ).fetchall()
+        return [self._decrypt_row('memory_conflicts', row) for row in rows]
 
     def tree(self):
         """Return parent/child memory structure without changing graph semantics."""

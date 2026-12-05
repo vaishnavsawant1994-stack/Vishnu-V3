@@ -13,6 +13,21 @@ _ACTIVE_STATUSES = {
 }
 _ATTENTION_STATUSES = {"WAITING_APPROVAL", "BLOCKED", "UNCERTAIN", "RECOVERY_REQUIRED"}
 _TERMINAL_STATUSES = {"COMPLETED", "FAILED", "CANCELLED"}
+_CURRENT_WORK_STATUSES = _ACTIVE_STATUSES | _ATTENTION_STATUSES
+_CONTEXT_PRIORITY = {
+    "WAITING_APPROVAL": 0,
+    "UNCERTAIN": 1,
+    "RECOVERY_REQUIRED": 1,
+    "RECOVERING": 2,
+    "BLOCKED": 3,
+    "VERIFYING": 4,
+    "REVIEWING": 5,
+    "REPLANNING": 6,
+    "RETRYING": 7,
+    "RUNNING": 8,
+    "WAITING": 9,
+    "COMPLETED": 10,
+}
 
 
 def _count(mapping: Mapping[str, Any] | None, key: str) -> int:
@@ -33,7 +48,7 @@ class LivingAgentWorkProjection:
 
     @staticmethod
     def _current_context(work: Mapping[str, Any], attention: Mapping[str, Any]) -> dict[str, Any]:
-        items = list(attention.get("items") or [])
+        items = attention.get("items") or ()
         if items:
             first = items[0]
             return {
@@ -42,31 +57,17 @@ class LivingAgentWorkProjection:
                 "worker_type": first.get("worker_type"),
             }
 
-        priority = {
-            "WAITING_APPROVAL": 0,
-            "UNCERTAIN": 1,
-            "RECOVERY_REQUIRED": 1,
-            "RECOVERING": 2,
-            "BLOCKED": 3,
-            "VERIFYING": 4,
-            "REVIEWING": 5,
-            "REPLANNING": 6,
-            "RETRYING": 7,
-            "RUNNING": 8,
-            "WAITING": 9,
-            "COMPLETED": 10,
-        }
-        orders = list(work.get("work_orders") or [])
-        orders.sort(
-            key=lambda row: (
-                priority.get(str(row.get("status") or "").upper(), 99),
-                str(row.get("project_name") or "").lower(),
-                str(row.get("title") or "").lower(),
-            )
-        )
+        orders = work.get("work_orders") or ()
         if not orders:
             return {"project_name": None, "work_order_title": None, "worker_type": None}
-        first = orders[0]
+        first = min(
+            orders,
+            key=lambda row: (
+                _CONTEXT_PRIORITY.get(str(row.get("status") or "").upper(), 99),
+                str(row.get("project_name") or "").lower(),
+                str(row.get("title") or "").lower(),
+            ),
+        )
         return {
             "project_name": first.get("project_name"),
             "work_order_title": first.get("title") or first.get("objective"),
@@ -88,9 +89,50 @@ class LivingAgentWorkProjection:
     def project(cls, work: Mapping[str, Any], attention: Mapping[str, Any]) -> dict[str, Any]:
         task_counts = work.get("task_counts") or {}
         attention_counts = attention.get("counts") or {}
-        items = list(attention.get("items") or [])
-        orders = list(work.get("work_orders") or [])
-        context = cls._current_context(work, attention)
+        items = attention.get("items") or ()
+        orders = work.get("work_orders") or ()
+        context = None
+        context_items = attention.get("items") or ()
+        if context_items:
+            first = context_items[0]
+            context = {
+                "project_name": first.get("project_name"),
+                "work_order_title": first.get("work_order_title") or first.get("summary"),
+                "worker_type": first.get("worker_type"),
+            }
+
+        active_worker_types: set[str] = set()
+        active_projects: set[str] = set()
+        best_context_key = None
+        best_context_order = None
+        for order in orders:
+            status = str(order.get("status") or "").upper()
+            worker_type = str(order.get("worker_type") or "").strip()
+            project_id = str(order.get("project_id") or "")
+            if status in _CURRENT_WORK_STATUSES:
+                if worker_type:
+                    active_worker_types.add(worker_type)
+                if project_id:
+                    active_projects.add(project_id)
+            if context is None:
+                key = (
+                    _CONTEXT_PRIORITY.get(status, 99),
+                    str(order.get("project_name") or "").lower(),
+                    str(order.get("title") or "").lower(),
+                )
+                if best_context_key is None or key < best_context_key:
+                    best_context_key = key
+                    best_context_order = order
+        if context is None:
+            context = (
+                {
+                    "project_name": best_context_order.get("project_name"),
+                    "work_order_title": best_context_order.get("title") or best_context_order.get("objective"),
+                    "worker_type": best_context_order.get("worker_type"),
+                }
+                if best_context_order is not None
+                else {"project_name": None, "work_order_title": None, "worker_type": None}
+            )
 
         attention_total = _count(attention_counts, "total")
         approval_count = _count(attention_counts, "approval")
@@ -178,21 +220,6 @@ class LivingAgentWorkProjection:
                     0.0,
                 )
 
-        active_worker_types = sorted(
-            {
-                str(order.get("worker_type") or "").strip()
-                for order in orders
-                if str(order.get("status") or "").upper() in (_ACTIVE_STATUSES | _ATTENTION_STATUSES)
-                and str(order.get("worker_type") or "").strip()
-            }
-        )
-        active_projects = {
-            str(order.get("project_id") or "")
-            for order in orders
-            if str(order.get("status") or "").upper() in (_ACTIVE_STATUSES | _ATTENTION_STATUSES)
-            and str(order.get("project_id") or "")
-        }
-
         return {
             "authority": "presentation_only",
             "source": "canonical_work_attention",
@@ -200,7 +227,7 @@ class LivingAgentWorkProjection:
             "activity": activity,
             "intensity": intensity,
             "workers_active": len(active_worker_types),
-            "active_worker_types": active_worker_types,
+            "active_worker_types": sorted(active_worker_types),
             "projects_active": max(len(active_projects), _count(work, "active_projects")),
             "needs_attention": attention_total > 0,
             "attention_count": attention_total,

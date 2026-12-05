@@ -2,7 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleDisplayName</key><string>Vishnu</string>
-<key>VishnuCapabilityHost</key><string></string>
+<key>VishnuCapabilityHost</key><string>$(VISHNU_CAPABILITY_HOST)</string>
+<key>VishnuDirectHomeURL</key><string>$(VISHNU_DIRECT_HOME_URL)</string>
 <key>VishnuPasskeyDomain</key><string>$(VISHNU_PASSKEY_DOMAIN)</string>
 <key>NSCameraUsageDescription</key><string>Vishnu uses the camera only for connection-code scanning and owner-approved Vision, document, pose, and spatial Sensorium sessions while the app is visibly active.</string>
 <key>NSMicrophoneUsageDescription</key><string>Vishnu uses the microphone only for owner-approved voice or temporary environmental-audio Sensorium sessions. Environmental sensing keeps local features, not continuous raw audio.</string>

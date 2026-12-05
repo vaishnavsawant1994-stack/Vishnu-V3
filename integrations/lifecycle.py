@@ -9,7 +9,7 @@ class ConnectorLifecycleAudit:
     def append(self,event_type,*,connector_id=None,owner_id='owner',device_id=None,session_id=None,correlation_id=None,payload=None):
         safe={k:v for k,v in dict(payload or {}).items() if str(k).lower() not in DROP_KEYS}
         return self.audit.append('connector',str(event_type),redact_audit_value({'connector_id':connector_id,'owner_id':owner_id,'device_id':device_id,'session_id':session_id,'correlation_id':correlation_id,**safe}))
-    def entries(self,limit=200):return [x for x in self.audit.entries(limit) if x.get('category')=='connector']
+    def entries(self,limit=200):return self.audit.entries(limit,category='connector')
     def verify(self):return self.audit.verify_chain()
 class ConnectorHealthStore:
     def __init__(self,path,audit):self.path=Path(path);self.audit=audit

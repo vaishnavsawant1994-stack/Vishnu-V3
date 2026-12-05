@@ -352,30 +352,34 @@ class WorkAttentionService:
         device_id: str | None = None,
         session_id: str | None = None,
         limit: int = 100,
+        offset: int = 0,
     ) -> dict[str, Any]:
-        limit = max(1, min(int(limit), 200))
-        work = self.work_service.summary(work_order_limit=500)
+        limit = max(1, min(int(limit), 1000))
+        offset = max(0, min(int(offset), 10000))
+        work = self.work_service.summary(project_limit=100, work_order_limit=500)
         work_orders = self._enrich_work_orders(work)
         approval_items, mapped = self._approval_items(
             work_orders,
             owner_id=owner_id,
             device_id=device_id,
             session_id=session_id,
-            limit=limit,
+            limit=min(limit, 100),
         )
         items = approval_items + self._work_items(
             work_orders,
             approval_bound_work_orders=mapped,
         )
         items.sort(key=self._sort_key)
-        items = items[:limit]
+        total_count = len(items)
+        page = items[offset:offset + limit]
+        source_truncated = bool(work.get("source_truncated")) or len(approval_items) >= 100
         counts = {
-            "total": len(items),
-            "approval": sum(item.kind == "approval_required" for item in items),
-            "recovery": sum(item.kind in {"recovery_required", "uncertain_effect"} for item in items),
-            "review": sum(item.kind in {"verification_failed", "review_failed", "claim_unsupported"} for item in items),
-            "blocked": sum(item.kind == "blocked" for item in items),
-            "urgent": sum(item.severity in {"critical", "urgent"} for item in items),
+            "total": len(page),
+            "approval": sum(item.kind == "approval_required" for item in page),
+            "recovery": sum(item.kind in {"recovery_required", "uncertain_effect"} for item in page),
+            "review": sum(item.kind in {"verification_failed", "review_failed", "claim_unsupported"} for item in page),
+            "blocked": sum(item.kind == "blocked" for item in page),
+            "urgent": sum(item.severity in {"critical", "urgent"} for item in page),
         }
         return {
             "authority": "read_only_projection",
@@ -385,8 +389,12 @@ class WorkAttentionService:
                 "recovery": "recovery_authority",
             },
             "updated_at": _now(),
+            "offset": offset,
+            "total_count": total_count,
+            "next_offset": offset + limit if offset + limit < total_count else None,
+            "count_is_lower_bound": source_truncated,
             "counts": counts,
-            "items": [item.to_dict() for item in items],
+            "items": [item.to_dict() for item in page],
         }
 
     def detail(

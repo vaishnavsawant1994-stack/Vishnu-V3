@@ -8,7 +8,7 @@
   const stamp = value => {
     if (!value) return 'Date unavailable';
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? 'Date unavailable' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+    return Number.isNaN(date.getTime()) ? 'Date unavailable' : typeof window.formatUserDateTime==='function'?window.formatUserDateTime(date):new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
   };
   const title = row => row?.subject || row?.title || row?.label || 'Untitled memory';
   const content = row => row?.content || row?.summary || row?.description || '';
@@ -44,7 +44,7 @@
       let previous = '';
       return `<div class="p3m-timeline" aria-label="Memory timeline">${result.map(row => {
         const dateValue = row.occurred_at || row.updated_at || row.created_at;
-        const day = dateValue ? new Intl.DateTimeFormat(undefined, { dateStyle: 'full' }).format(new Date(dateValue)) : 'Date unavailable';
+        const day = dateValue ? typeof window.formatUserDate==='function'?window.formatUserDate(new Date(dateValue),{weekday:'long',year:'numeric',month:'long',day:'numeric'}):new Intl.DateTimeFormat(undefined, { dateStyle: 'full' }).format(new Date(dateValue)) : 'Date unavailable';
         const group = day !== previous ? `<h2 class="p3m-day">${esc(day)}</h2>` : '';
         previous = day;
         const id = row.memory_id || row.id;

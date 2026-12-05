@@ -24,6 +24,8 @@ def test_work_attention_router_is_get_only():
     assert ("/iphone/api/work/attention", ("GET",)) in routes
     assert ("/iphone/api/work/attention/{attention_id}", ("GET",)) in routes
     assert all(set(methods) <= {"GET"} for _, methods in routes)
+    list_route = next(route for route in router.routes if route.path == "/iphone/api/work/attention")
+    assert {parameter.name for parameter in list_route.dependant.query_params} == {"limit", "offset"}
 
 
 def test_work_attention_router_exposes_no_mutation_paths():

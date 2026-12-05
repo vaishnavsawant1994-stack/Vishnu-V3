@@ -29,7 +29,10 @@ def work_attention_router(runtime: dict, store) -> APIRouter:
         return context
 
     @router.get("")
-    def attention_list(limit: int = Query(default=100, ge=1, le=200)):
+    def attention_list(
+        limit: int = Query(default=100, ge=1, le=200),
+        offset: int = Query(default=0, ge=0, le=10000),
+    ):
         context = require_owner()
         try:
             snapshot = service.summary(
@@ -37,6 +40,7 @@ def work_attention_router(runtime: dict, store) -> APIRouter:
                 device_id=context.device_id,
                 session_id=context.session_id,
                 limit=limit,
+                offset=offset,
             )
             work_snapshot = service.work_service.summary(work_order_limit=500)
             canonical_living = LivingAgentWorkProjection.project(work_snapshot, snapshot)

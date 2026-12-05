@@ -23,14 +23,15 @@
 
   async function render(){
     if(!currentProductId)return;
-    const body=$('#detailBody');if(!body)return;
+    const productId=currentProductId,body=$('#detailBody');if(!body)return;
     body.innerHTML='<p class="muted">Loading distribution settings…</p>';
     try{
       const [statusResponse,licensesResponse,productResponse]=await Promise.all([
-        api(`/${encodeURIComponent(currentProductId)}/distribution/status`),
-        api(`/${encodeURIComponent(currentProductId)}/licenses`),
-        api(`/${encodeURIComponent(currentProductId)}`),
+        api(`/${encodeURIComponent(productId)}/distribution/status`),
+        api(`/${encodeURIComponent(productId)}/licenses`),
+        api(`/${encodeURIComponent(productId)}`),
       ]);
+      if(currentProductId!==productId||body!==$('#detailBody')||!document.querySelector('[data-distribution-tab]')?.classList.contains('active'))return;
       const product=productResponse.product||{};
       const licenses=licensesResponse.licenses||[];
       const signing=statusResponse.signing_configured;
@@ -62,12 +63,14 @@
         <h3>Licenses</h3>
         <div data-license-list>${licenses.length?licenses.map(record=>licenseRow(record)).join(''):'<p class="muted">No licenses issued yet.</p>'}</div>
       </div>`;
-    }catch(error){body.innerHTML=`<div class="message error">${esc(error.message)}</div>`}
+    }catch(error){if(currentProductId!==productId||body!==$('#detailBody')||!document.querySelector('[data-distribution-tab]')?.classList.contains('active'))return;body.innerHTML=`<div class="message error">${esc(error.message)}</div>`}
   }
 
   function licenseRow(record){
     return `<div class="build-row"><div><b>${esc(record.client_name)}</b><div class="muted">${esc(record.license_id)} · ${esc(record.license_type)} · ${esc(record.status)}${record.expires_at?` · expires ${esc(record.expires_at)}`:''}</div></div><div style="display:flex;gap:6px"><button class="button secondary" data-license-download="${esc(record.license_id)}">Download</button>${record.status!=='revoked'?`<button class="button secondary" data-license-revoke="${esc(record.license_id)}">Revoke</button>`:''}</div></div>`;
   }
+
+  window.refreshProductDistribution=()=>render();
 
   document.addEventListener('click',event=>{
     const card=event.target.closest?.('[data-product-id]');
@@ -82,7 +85,9 @@
       distributionTab.classList.add('active');await render();return;
     }
     if(event.target.closest?.('#detailTabs [data-tab]')){
-      document.querySelector('[data-distribution-tab]')?.classList.remove('active');return;
+      const distributionTab=document.querySelector('[data-distribution-tab]');
+      if(distributionTab?.classList.contains('active')){distributionTab.classList.remove('active');window.refreshOurProductDetail?.()}
+      return;
     }
     if(!currentProductId)return;
     if(event.target.closest?.('[data-download-production]')){

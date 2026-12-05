@@ -13,6 +13,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 import pytest
+from tls_fixture_cert import create_localhost_certificate
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -217,14 +218,8 @@ def test_mcp_streamable_http_initialize_session_and_call(monkeypatch):
 
 def test_live_https_bridges_approve_execute_audit_and_revoke(tmp_path, monkeypatch):
     """Run both actual bridges over TLS sockets against the isolated local fixture."""
-    if not shutil.which("openssl"):
-        pytest.skip("openssl is required for isolated HTTPS bridge qualification")
     cert, key = tmp_path / "fixture-cert.pem", tmp_path / "fixture-key.pem"
-    subprocess.run([
-        "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key),
-        "-out", str(cert), "-days", "1", "-subj", "/CN=localhost",
-        "-addext", "subjectAltName=DNS:localhost",
-    ], check=True, capture_output=True, timeout=20)
+    create_localhost_certificate(cert, key)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]

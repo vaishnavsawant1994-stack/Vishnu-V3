@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, time as dt_time, timezone
+from datetime import date, datetime, time as dt_time, timedelta, timezone
+import calendar
 import json
 import re
 import sqlite3
@@ -37,6 +38,7 @@ class EverydayIntelligence:
     ACTIVE_STATES = {'created', 'scheduled', 'due', 'surfaced', 'snoozed'}
     TERMINAL_STATES = {'completed', 'dismissed', 'cancelled', 'superseded'}
     DATE_ONLY = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+    RECURRENCES = {'daily', 'weekly', 'monthly'}
     TRANSITION_FIELDS = frozenset({
         'status', 'updated_at', 'due_at', 'timezone', 'snoozed_until', 'surfaced_at',
         'completed_at', 'dismissed_at', 'cancelled_at', 'superseded_by', 'last_surface_key',
@@ -107,6 +109,8 @@ class EverydayIntelligence:
                 'evidence_json': "TEXT NOT NULL DEFAULT '[]'",
                 'surface_count': 'INTEGER NOT NULL DEFAULT 0',
                 'last_surface_key': 'TEXT',
+                'recurrence': 'TEXT',
+                'recurrence_anchor_day': 'INTEGER',
             }
             for name, definition in additions.items():
                 if name not in columns:
@@ -215,6 +219,7 @@ class EverydayIntelligence:
         timezone_name: str | None = None,
         related_memory_ids: Iterable[str] | None = None,
         evidence: list | None = None,
+        recurrence: str | None = None,
         now=None,
     ):
         kind = str(kind or '').strip().lower()
@@ -224,6 +229,12 @@ class EverydayIntelligence:
         if not title:
             raise ValueError('title required')
         tz_name = self._validate_timezone(timezone_name or self.timezone_name)
+        recurrence = str(recurrence or '').strip().lower() or None
+        if recurrence not in self.RECURRENCES | {None}:
+            raise ValueError('recurrence must be daily, weekly, monthly, or omitted')
+        if recurrence and not due_at:
+            raise ValueError('recurring items require a due date')
+        anchor_day = self._parse_due(due_at, tz_name)[0].astimezone(ZoneInfo(tz_name)).day if recurrence == 'monthly' else None
         if due_at:
             self._parse_due(due_at, tz_name)
             status = 'scheduled'
@@ -237,12 +248,12 @@ class EverydayIntelligence:
                 '''INSERT INTO everyday_items(
                     id,kind,title,status,priority,due_at,context,source,created_at,updated_at,timezone,
                     snoozed_until,surfaced_at,completed_at,dismissed_at,cancelled_at,superseded_by,
-                    related_memory_ids_json,evidence_json,surface_count,last_surface_key)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                    related_memory_ids_json,evidence_json,surface_count,last_surface_key,recurrence,recurrence_anchor_day)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
                 (
                     item_id, kind, title, status, max(0.0, min(float(priority), 1.0)),
                     str(due_at) if due_at else None, str(context or ''), str(source or 'user'), stamp, stamp, tz_name,
-                    None, None, None, None, None, None, json.dumps(related), json.dumps(evidence or [], default=str), 0, None,
+                    None, None, None, None, None, None, json.dumps(related), json.dumps(evidence or [], default=str), 0, None, recurrence, anchor_day,
                 ),
             )
         self._audit(item_id, 'created', None, status, {'kind': kind, 'has_due': bool(due_at)}, now=now)
@@ -353,7 +364,11 @@ class EverydayIntelligence:
                 continue
             self._audit(item['id'], 'surfaced', 'due', 'surfaced', {'kind': item['kind'], 'surface_key': surface_key}, now=now_dt)
             if self.events:
-                self.events.emit('everyday.item.surfaced', item_id=item['id'], kind=item['kind'], overdue=item['overdue'])
+                self.events.emit(
+                    'everyday.item.surfaced',
+                    event_id=f"{item['id']}:{surface_key}",
+                    item_id=item['id'], kind=item['kind'], overdue=item['overdue'],
+                )
             surfaced.append(self.get(item['id']))
         return surfaced
 
@@ -395,6 +410,52 @@ class EverydayIntelligence:
         return self._transition(item_id, 'scheduled', action='rescheduled', now=now, extra_updates={'due_at': str(due_at), 'timezone': tz_name, 'snoozed_until': None, 'surfaced_at': None, 'last_surface_key': None}, allowed_from=self.ACTIVE_STATES)
 
     def complete(self, item_id: str, *, now=None):
+        item = self.get(item_id)
+        if item and item.get('recurrence') and item.get('status') in self.ACTIVE_STATES:
+            now_dt = self._now_dt(now)
+            tz_name = self._validate_timezone(item.get('timezone') or self.timezone_name)
+            tz = ZoneInfo(tz_name)
+            raw = item.get('due_at')
+            due_dt, date_only = self._parse_due(raw, tz_name)
+            is_current_occurrence_due = (
+                now_dt.astimezone(tz).date() >= date.fromisoformat(str(raw))
+                if date_only else now_dt >= due_dt
+            )
+            if not is_current_occurrence_due:
+                return False
+            local = due_dt.astimezone(tz)
+            step = item['recurrence']
+            def advance(value):
+                if step == 'daily':
+                    return value + timedelta(days=1)
+                if step == 'weekly':
+                    return value + timedelta(days=7)
+                anchor_day = int(item.get('recurrence_anchor_day') or value.day)
+                month_index = value.year * 12 + value.month
+                year, month0 = divmod(month_index, 12)
+                month = month0 + 1
+                return value.replace(year=year, month=month, day=min(anchor_day, calendar.monthrange(year, month)[1]))
+            for _ in range(10000):
+                local = advance(local)
+                candidate = local.astimezone(timezone.utc)
+                is_due = (candidate.astimezone(tz).date() <= now_dt.astimezone(tz).date()) if date_only else candidate <= now_dt
+                if not is_due:
+                    break
+            else:
+                raise ValueError('could not determine next recurrence')
+            next_due = candidate.astimezone(tz).date().isoformat() if date_only else candidate.isoformat()
+            stamp = self._iso(now_dt)
+            with self._con() as c:
+                changed = c.execute(
+                    """UPDATE everyday_items SET status='scheduled',due_at=?,snoozed_until=NULL,
+                       surfaced_at=NULL,completed_at=?,last_surface_key=NULL,updated_at=?
+                       WHERE id=? AND status IN ('created','scheduled','due','surfaced','snoozed')""",
+                    (next_due, stamp, stamp, item_id),
+                ).rowcount
+            if changed:
+                self._audit(item_id, 'recurrence_advanced', item['status'], 'scheduled', {'recurrence': step}, now=now_dt)
+                return True
+            return False
         stamp = self._iso(self._now_dt(now))
         return self._transition(item_id, 'completed', action='completed', now=stamp, extra_updates={'completed_at': stamp}, allowed_from=self.ACTIVE_STATES)
 

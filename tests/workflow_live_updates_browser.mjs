@@ -12,14 +12,16 @@ try{
  const page=await browser.newPage();
  await page.setContent('<main id="moduleBody"></main>');
  await page.evaluate(loader=>{
-  window.activeModule='workflows';window.workflowPageFilter='all';window.status='running';window.reads=0;window.rendered=[];window.notices=[];window.pendingResolve=null;window.deferRead=false;
+  window.activeModule='workflows';window.workflowPageFilter='all';window.status='running';window.reads=0;window.schedulerReads=0;window.schedulerStates=[];window.rendered=[];window.notices=[];window.pendingResolve=null;window.deferRead=false;
   window.$=id=>document.getElementById(id);window.showToast=message=>window.notices.push(message);
-  window.renderWorkflowPage=(workflows,runs)=>window.rendered.push(runs.map(run=>run.status));
-  window.api=async path=>{if(path!=='/workflows')throw Error('unexpected API route');window.reads++;if(window.deferRead)return new Promise(resolve=>{window.pendingResolve=()=>{window.pendingResolve=null;resolve({workflows:[],runs:[{id:'run-1',status:window.status}]})}});return {workflows:[],runs:[{id:'run-1',status:window.status}]}};
+  window.renderWorkflowPage=(workflows,runs,scheduler)=>{window.rendered.push(runs.map(run=>run.status));window.schedulerStates.push(scheduler?.state)};
+  window.api=async path=>{if(path==='/automation-visibility/scheduler'){window.schedulerReads++;return {scheduler:{state:'running'}}}if(path!=='/workflows')throw Error('unexpected API route');window.reads++;if(window.deferRead)return new Promise(resolve=>{window.pendingResolve=()=>{window.pendingResolve=null;resolve({workflows:[],runs:[{id:'run-1',status:window.status}]})}});return {workflows:[],runs:[{id:'run-1',status:window.status}]}};
   window.workflowLoader=new Function(loader+';return {loadWorkflows,scheduleWorkflowRefresh,stopWorkflowRefresh,generation:()=>workflowRefreshGeneration,timer:()=>workflowRefreshTimer}')();
  },loader);
  await page.evaluate(()=>workflowLoader.loadWorkflows());
  assert.equal(await page.evaluate(()=>reads),1,'the initial Workflows load should read current run status');
+ assert.equal(await page.evaluate(()=>schedulerReads),1,'the Workflows page should request scheduler health');
+ assert.equal(await page.evaluate(()=>schedulerStates.at(-1)),'running','the loader should pass scheduler health to the page renderer');
  assert.notEqual(await page.evaluate(()=>workflowLoader.timer()),null,'an active background run should schedule a refresh');
  await page.evaluate(()=>{status='completed';workflowLoader.scheduleWorkflowRefresh(workflowLoader.generation(),0)});
  await page.waitForFunction(()=>window.reads===2);

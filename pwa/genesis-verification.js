@@ -61,9 +61,9 @@ function markup(mode,options){
        <label class="v8-browse">${folder}<span>Browse</span>
         <input type="file" accept=".vdr,application/octet-stream" id="v8Archive" aria-label="Choose encrypted backup archive"/></label>
       </div>
-      <div class="v8-file-line v8-key-file"><span>${key}<span data-v8-key-name>Select Separate Recovery Key (.vrk)</span></span>
+      <div class="v8-file-line v8-key-file"><span>${key}<span data-v8-key-name>Select Separate Recovery Key (.vrk or .vdr.key)</span></span>
        <label class="v8-browse">${folder}<span>Browse</span>
-        <input type="file" accept=".vrk,application/octet-stream" id="v8KeyFile" aria-label="Choose separate encrypted recovery key"/></label>
+        <input type="file" accept=".vrk,.vdr.key,application/octet-stream" id="v8KeyFile" aria-label="Choose separate encrypted recovery key (.vrk or .vdr.key)"/></label>
       </div>
       <div class="v8-password-line">${key}<input id="v8Passphrase" type="password" placeholder="Recovery key passphrase" autocomplete="off"
          aria-label="Recovery key passphrase" /><button type="button" data-v8-visible aria-label="Show passphrase">${eyeOff}</button></div>
@@ -72,7 +72,7 @@ function markup(mode,options){
       <p class="v8-method-limit" data-v8-backup-limit>${backupAvailable?
         'The archive, separate recovery key and passphrase are all required. Vishnu verifies them before scheduling restoration.':
         'Encrypted restoration is available only on an eligible uninitialized Vishnu runtime. No files will be sent here.'}</p>
-      <p class="v8-method-limit">Trusted-device data transfer is not supported in this PWA.</p>
+      <p class="v8-method-limit">Move the encrypted recovery package and key from Vishnu Desktop to this device. Keep the recovery passphrase separate. Direct device-to-device transfer is not available.</p>
      </div>
     </section>
    </div>
@@ -112,7 +112,7 @@ export function mountRecoveryVerificationScreen(root,mode,options,{onBack,onVeri
    // Release browser-held File references when switching away from backup.
    $('#v8Archive').value='';$('#v8KeyFile').value='';
    $('[data-v8-archive-name]').textContent='Select Backup File (.vdr)';
-   $('[data-v8-key-name]').textContent='Select Separate Recovery Key (.vrk)';
+   $('[data-v8-key-name]').textContent='Select Separate Recovery Key (.vrk or .vdr.key)';
   }
   selected=method;update();say('');
   if(method==='code')groups[0].focus();else $('#v8Archive').focus();
@@ -146,8 +146,10 @@ export function mountRecoveryVerificationScreen(root,mode,options,{onBack,onVeri
   input.addEventListener('change',()=>{
    select('backup');
    const chosen=input.files?.[0];
-   $(textSelector).textContent=chosen?formatName(chosen.name):'Select '+(ext==='vdr'?'Backup File (.vdr)':'Separate Recovery Key (.vrk)');
-   if(chosen&&!chosen.name.toLowerCase().endsWith('.'+ext))say('Select a valid .'+ext+' file.',true);
+   $(textSelector).textContent=chosen?formatName(chosen.name):'Select '+(ext==='vdr'?'Backup File (.vdr)':'Separate Recovery Key (.vrk or .vdr.key)');
+   const name=chosen?.name.toLowerCase()||'';
+   const valid=ext==='vrk'?(name.endsWith('.vrk')||name.endsWith('.vdr.key')):name.endsWith('.'+ext);
+   if(chosen&&!valid)say(ext==='vrk'?'Select a valid .vrk or .vdr.key recovery file.':'Select a valid .vdr file.',true);
    else say('');
   });
  };
@@ -176,8 +178,9 @@ export function mountRecoveryVerificationScreen(root,mode,options,{onBack,onVeri
   }else{
    if(!backupAvailable){say('Encrypted restore requires a new, eligible Vishnu runtime. No backup has been uploaded.',true);return;}
    const f=archive.files?.[0],k=keyFile.files?.[0];
-   if(!f||!k||!f.name.toLowerCase().endsWith('.vdr')||!k.name.toLowerCase().endsWith('.vrk')){
-    say('Choose a .vdr backup and its matching .vrk recovery key.',true);return;
+   const keyName=k?.name.toLowerCase()||'';
+   if(!f||!k||!f.name.toLowerCase().endsWith('.vdr')||!(keyName.endsWith('.vrk')||keyName.endsWith('.vdr.key'))){
+    say('Choose a .vdr backup and its matching .vrk or .vdr.key recovery key.',true);return;
    }
    const secret=passphrase.value,bootstrap=$('#v8Bootstrap')?.value||'';
    if(secret.length<12){say('Enter the recovery-key passphrase (at least 12 characters).',true);return;}

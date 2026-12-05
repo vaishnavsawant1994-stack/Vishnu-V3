@@ -9,6 +9,7 @@ from future_intelligence.work_orchestration.p10_runtime import install as instal
 from future_intelligence.work_orchestration.versioned_replanning import install as install_versioned_replanning
 from projects.store import ProjectStore
 from server.project_work_api import ProjectWorkService
+from server.work_order_detail_api import WorkOrderDetailService
 
 
 class _Gate:
@@ -168,6 +169,93 @@ def test_live_work_execute_uses_existing_p10_path_and_updates_snapshot(tmp_path)
     assert snapshot["live_work"]["state"] == "COMPLETED"
     assert snapshot["live_work"]["task_counts"]["COMPLETED"] == 1
     assert snapshot["p10_plan"]["tasks"][0]["result_ref"] == "read-only-orchestration"
+
+
+def test_completed_project_task_opens_canonical_work_order_for_read_only_review(tmp_path):
+    service, store, autonomy = _service(tmp_path)
+    project = _project(store)
+    created = service.create_plan(project["id"])
+    plan_id = created["p10_plan"]["id"]
+
+    snapshot = service.execute_task(
+        project["id"],
+        plan_id,
+        "research",
+        device_id="device-1",
+        session_id="session-1",
+        reauthenticated_at=None,
+    )
+    detail = WorkOrderDetailService(
+        {"advanced_autonomy": autonomy}, store
+    ).detail(project["id"], plan_id, "research")
+
+    canonical_order = snapshot["work_plan"]["work_orders"][0]
+    assert snapshot["live_work"]["state"] == "COMPLETED"
+    assert detail["work_order_id"] == canonical_order["id"]
+    assert detail["execution_status"] == "COMPLETED"
+    assert detail["read_only"] is True
+
+
+def test_p6_gate_block_is_reported_as_blocked_without_dispatching(tmp_path):
+    service, store, autonomy = _service(tmp_path)
+    project = _project(store)
+    created = service.create_plan(project["id"])
+    plan_id = created["p10_plan"]["id"]
+    plan = autonomy.plan(plan_id, owner_id="owner")
+    task = plan["tasks"][0]
+    task["requested_tool"] = "system_info"
+    autonomy._save_plan(plan)
+
+    class _BlockedOperations:
+        def __init__(self):
+            self.execute_count = 0
+
+        def create_plan(self, *_args, **_kwargs):
+            return {"id": "blocked-operation-plan"}
+
+        def execute(self, *_args, **_kwargs):
+            self.execute_count += 1
+            if self.execute_count == 1:
+                return {"started": False, "blocked": True, "reason": "P6 qualification required"}
+            return {
+                "started": True,
+                "operation": {
+                    "status": "verified",
+                    "outcome_state": "VERIFIED",
+                    "operation_id": "op-verified-after-resume",
+                },
+            }
+
+    operations = _BlockedOperations()
+    autonomy.operations = operations
+    snapshot = service.execute_task(
+        project["id"], plan_id, "research", device_id="device-1",
+        session_id="session-1", reauthenticated_at=None,
+    )
+    work_order = snapshot["work_plan"]["work_orders"][0]
+    attempt = autonomy._work_bridge.work.list_attempts(work_order["id"])[-1]
+
+    assert operations.execute_count == 1
+    assert snapshot["p10_plan"]["tasks"][0]["status"] == "BLOCKED"
+    assert snapshot["p10_plan"]["tasks"][0]["block_reason"] == "P6 qualification required"
+    assert snapshot["live_work"]["blocked_task_ids"] == ["research"]
+    assert work_order["status"] == "blocked"
+    assert attempt.status.value == "blocked"
+    assert attempt.metadata["block_reason"] == "P6 qualification required"
+
+    resumed = service.resume(project["id"], plan_id)
+    assert resumed["live_work"]["ready_task_ids"] == ["research"]
+    assert resumed["p10_plan"]["tasks"][0]["status"] == "WAITING"
+
+    completed = service.execute_task(
+        project["id"], plan_id, "research", device_id="device-1",
+        session_id="session-1", reauthenticated_at=None,
+    )
+    attempts = autonomy._work_bridge.work.list_attempts(work_order["id"])
+    assert operations.execute_count == 2
+    assert completed["live_work"]["state"] == "COMPLETED"
+    assert [item.status.value for item in attempts] == ["cancelled", "succeeded"]
+    assert attempts[0].metadata["block_reason"] == "P6 qualification required"
 
 
 def test_project_live_controls_pause_resume_and_cancel_existing_p10_plan(tmp_path):

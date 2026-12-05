@@ -28,6 +28,8 @@ test-results/
 .vishnu/
 first-run-state.json
 vault.json
+.local-dev-root-key.dpapi
 preferences.json
 telemetry.json
 artifacts/genesis-*/
+.local-models/

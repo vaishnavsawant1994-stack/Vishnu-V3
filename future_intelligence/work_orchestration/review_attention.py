@@ -27,7 +27,7 @@ class ReviewAwareWorkAttentionService(RecoveryAwareWorkAttentionService):
         return sanitize_sensitive_text(str(value or ""))[:500]
 
     def _work_map(self) -> dict[str, dict[str, Any]]:
-        work = self.work_service.summary(work_order_limit=500)
+        work = self.work_service.summary(project_limit=100, work_order_limit=500)
         rows = self._enrich_work_orders(work)
         return {
             str(row.get("work_order_id")): row
@@ -197,7 +197,12 @@ class ReviewAwareWorkAttentionService(RecoveryAwareWorkAttentionService):
         )
 
     def summary(self, **kwargs) -> dict[str, Any]:
-        snapshot = super().summary(**kwargs)
+        limit = max(1, min(int(kwargs.get("limit", 100)), 200))
+        offset = max(0, min(int(kwargs.get("offset", 0)), 10000))
+        base_kwargs = dict(kwargs)
+        # Page only after Work and review rows have been merged and sorted.
+        base_kwargs.update(limit=700, offset=0)
+        snapshot = super().summary(**base_kwargs)
         bridge = self._bridge()
         work_map = self._work_map()
         extras = (
@@ -209,16 +214,19 @@ class ReviewAwareWorkAttentionService(RecoveryAwareWorkAttentionService):
         for item in extras:
             by_id.setdefault(item.id, item.to_dict())
         items = sorted(by_id.values(), key=self._dict_sort_key)
-        limit = max(1, min(int(kwargs.get("limit", 100)), 200))
-        items = items[:limit]
-        snapshot["items"] = items
+        total_count = len(items)
+        page = items[offset:offset + limit]
+        snapshot["offset"] = offset
+        snapshot["total_count"] = total_count
+        snapshot["next_offset"] = offset + limit if offset + limit < total_count else None
+        snapshot["items"] = page
         snapshot["counts"] = {
-            "total": len(items),
-            "approval": sum(item.get("kind") == "approval_required" for item in items),
-            "recovery": sum(item.get("kind") in {"recovery_required", "uncertain_effect"} for item in items),
-            "review": sum(item.get("kind") in {"verification_failed", "review_failed", "claim_unsupported"} for item in items),
-            "blocked": sum(item.get("kind") == "blocked" for item in items),
-            "urgent": sum(item.get("severity") in {"critical", "urgent"} for item in items),
+            "total": len(page),
+            "approval": sum(item.get("kind") == "approval_required" for item in page),
+            "recovery": sum(item.get("kind") in {"recovery_required", "uncertain_effect"} for item in page),
+            "review": sum(item.get("kind") in {"verification_failed", "review_failed", "claim_unsupported"} for item in page),
+            "blocked": sum(item.get("kind") == "blocked" for item in page),
+            "urgent": sum(item.get("severity") in {"critical", "urgent"} for item in page),
         }
         snapshot["decision_authorities"].update(
             {

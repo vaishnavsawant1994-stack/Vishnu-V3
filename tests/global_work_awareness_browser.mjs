@@ -46,7 +46,7 @@ const html=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewpor
 <div class="home-wrap"><div class="state"><strong id="stateLabel">Active</strong><span id="status">Vishnu is ready.</span></div><section id="homeProjectsSection"></section></div>
 <div class="today-wrap"><button class="today-tab" data-today-filter="all">All</button><button class="today-tab" data-today-filter="meetings">Meetings</button><div id="todayTasksSection" class="today-section"><div class="today-section-head"><h2>Tasks</h2></div></div></div>
 <script>
-var stateName='active';var todayScreenFilter='all';window.__opened=[];window.__modules=[];window.__approvalReviews=0;window.__approvalClicked=0;
+var stateName='active';var todayScreenFilter='all';window.__opened=[];window.__modules=[];window.__openedWorkDetails=[];window.__vishnuCanonicalProjectWork={openWorkOrderDetail:async(projectId,taskId)=>{window.__openedWorkDetails.push({projectId,taskId});return true}};window.__approvalReviews=0;window.__approvalClicked=0;
 window.openModule=id=>window.__modules.push(id);
 window.openProject=async(id,tab)=>{window.__opened.push({id,tab});const marker=document.createElement('div');marker.dataset.workOrderId=tab==='plan'?'wo-verify':(id==='p2'?'wo-recover':'wo-publish');marker.textContent='canonical WorkOrder';document.body.append(marker)};
 window.openProjectApprovalReview=async()=>{window.__approvalReviews+=1;const button=document.createElement('button');button.dataset.approvalOpen='ap1';button.onclick=()=>window.__approvalClicked+=1;document.body.append(button)};
@@ -113,6 +113,7 @@ try{
     assert.equal(recoveryDeepResult,true);
     await page.waitForTimeout(180);
     assert.deepEqual(await page.evaluate(()=>window.__opened.at(-1)),{id:'p2',tab:'live'});
+    assert.deepEqual(await page.evaluate(()=>window.__openedWorkDetails.at(-1)),{projectId:'p2',taskId:'recover'},'a WorkOrder attention link should open the canonical detail for its task');
     assert.equal(await page.evaluate(()=>window.__modules.at(-1)),'projects');
     assert.match(await page.evaluate(()=>location.search),/project=p2/);
     assert.match(await page.evaluate(()=>location.search),/work_order=wo-recover/);
@@ -121,6 +122,7 @@ try{
     assert.equal(reviewDeepResult,true);
     await page.waitForTimeout(180);
     assert.deepEqual(await page.evaluate(()=>window.__opened.at(-1)),{id:'p1',tab:'plan'});
+    assert.deepEqual(await page.evaluate(()=>window.__openedWorkDetails.at(-1)),{projectId:'p1',taskId:'verify'},'a WorkOrder review link should open the canonical detail for its task');
     assert.match(await page.evaluate(()=>location.search),/section=work-plan/);
     assert.match(await page.evaluate(()=>location.search),/work_order=wo-verify/);
 

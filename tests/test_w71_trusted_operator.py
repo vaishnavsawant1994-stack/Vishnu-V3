@@ -59,8 +59,8 @@ def trusted():
     return {'owner_id':'owner','device_id':'device-1','session_id':'session-1','security_epoch':9,'conversation_id':'conversation-1','workflow_id':'workflow-1'}
 
 
-def computer(tmp_path, *, verified=True, stopped=None):
-    ctl=Controller(); c=ComputerIntelligence(Models(),tmp_path,controller=ctl,emergency_stop=(stopped or (lambda:False)),browser_session=Browser(),application_observer=ApplicationObserver())
+def computer(tmp_path, *, verified=True, stopped=None, control_enabled=None):
+    ctl=Controller(); c=ComputerIntelligence(Models(),tmp_path,controller=ctl,emergency_stop=(stopped or (lambda:False)),control_enabled=(control_enabled or (lambda:True)),browser_session=Browser(),application_observer=ApplicationObserver())
     c.screen=Screen(verified=verified)
     return c,ctl
 
@@ -117,6 +117,26 @@ def test_emergency_stop_blocks_before_first_dispatch(tmp_path):
     assert c.operator_transactions.transaction(params['_operator_transaction_id'])['state']=='cancelled'
 
 
+def test_disabling_computer_control_during_execution_blocks_the_next_step(tmp_path):
+    enabled={'value':True}
+    c,ctl=computer(tmp_path,control_enabled=lambda:enabled['value'])
+    original_click=ctl.click
+    def click_and_disable(*args,**kwargs):
+        result=original_click(*args,**kwargs)
+        enabled['value']=False
+        return result
+    ctl.click=click_and_disable
+    params=prepare(c,_operator_plan={'summary':'two bounded test clicks','steps':[
+        {'kind':'click','params':{'x':10,'y':20},'reason':'first test click','verify':'the first test click is visible'},
+        {'kind':'click','params':{'x':30,'y':40},'reason':'second test click','verify':'the second test click is visible'},
+    ]})
+    with pytest.raises(PermissionError,match='computer control is disabled'):
+        c.execute_prepared(params)
+    tx=c.operator_transactions.transaction(params['_operator_transaction_id'])
+    assert ctl.clicks==1,'The second click must not dispatch after the per-computer setting is disabled.'
+    assert tx['state']=='cancelled' and tx['error_code']=='computer_control_disabled'
+
+
 def test_unprepared_or_wrong_binding_execution_fails_closed(tmp_path):
     c,_=computer(tmp_path)
     with pytest.raises(PermissionError,match='prepared and approved'):
@@ -129,6 +149,8 @@ def test_unprepared_or_wrong_binding_execution_fails_closed(tmp_path):
 def test_tool_registry_prepares_exact_plan_under_trusted_request_context(tmp_path):
     settings=SimpleNamespace(data_dir=tmp_path,autonomy_mode='ask')
     registry=ToolRegistry(settings); registry._persistent_browser=Browser(); comp=register_computer(registry,Models(),settings); comp.screen=Screen(); comp.controller=Controller(); comp.transactions.controller=comp.controller; comp.application_observer=ApplicationObserver()
+    registry.device_registry=SimpleNamespace(authorize=lambda device_id,scope: device_id=='device-1' and scope=='computer:control')
+    registry.computer_control_enabled=True
     tool=registry.get('computer_execute')
     assert tool.requires_trusted_context is True and tool.requires_reauth is True and tool.verification_required is True
     params={'goal':'click the safe test button','max_steps':4,'monitor':1}

@@ -21,17 +21,100 @@ struct ConnectOnboardingView: View {
     @State private var recoverySaved = false
     @State private var showRecoveryExport = false
     @State private var privacyMode = "local_only"
-    @State private var dataPolicy = "device_only"
+    @State private var dataPolicy = NativeDataPolicy.progressOnly.rawValue
     @State private var genesisStep = 1
     @State private var modelProvider = "skip"
     @State private var modelName = ""
     @State private var providerKey = ""
     @State private var setupWorking = false
     @State private var setupMessage = ""
+#if DEBUG
+    @State private var directHomeStatus = "Checking the local Vishnu runtime…"
+    @State private var directHomeChecking = false
+    @State private var directHomeLaunchAttempted = false
+#endif
 
     private enum StartChoice: Equatable { case create, join, restore }
 
+    private var selectedDataPolicy: NativeDataPolicy {
+        NativeDataPolicy(rawValue: dataPolicy) ?? .progressOnly
+    }
+
+    private var dataPolicyRuntimeLocation: String {
+        URLComponents(string: store.baseURL.trimmingCharacters(in: .whitespacesAndNewlines))?.host
+            ?? "the selected Vishnu runtime"
+    }
+
     var body: some View {
+#if DEBUG
+        if LocalDirectHomeLaunch.isOptedIn {
+            localDirectHomeView
+                .task {
+                    guard !directHomeLaunchAttempted else { return }
+                    directHomeLaunchAttempted = true
+                    await openLocalDirectHome()
+                }
+        } else {
+            onboardingView
+        }
+#else
+        onboardingView
+#endif
+    }
+
+#if DEBUG
+    private var localDirectHomeView: some View {
+        NavigationStack {
+            ZStack {
+                VishnuGenesisBackground()
+                VStack(spacing: 18) {
+                    VishnuGenesisWordmark()
+                    VishnuGenesisCore(state: "local development", size: 190)
+                    Text("Local Direct Home")
+                        .font(.largeTitle.weight(.light))
+                    Text(directHomeStatus)
+                        .font(PersonalAITheme.Typography.body)
+                        .foregroundStyle(PersonalAITheme.ColorToken.secondaryText)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("localDirectHomeStatus")
+                    Button {
+                        Task { await openLocalDirectHome() }
+                    } label: {
+                        Label(directHomeChecking ? "Checking local runtime…" : "Retry local connection", systemImage: "arrow.clockwise")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(VishnuGenesisButtonStyle(primary: true))
+                    .disabled(directHomeChecking)
+                }
+                .padding(24)
+                .frame(maxWidth: 560)
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    @MainActor
+    private func openLocalDirectHome() async {
+        guard !directHomeChecking else { return }
+        directHomeChecking = true
+        defer { directHomeChecking = false }
+        guard let homeURL = LocalDirectHomeLaunch.configuredURL else {
+            directHomeStatus = "The Direct Home URL is invalid. Use only http://127.0.0.1:<port>/web/ or http://localhost:<port>/web/ in the debug build setting."
+            return
+        }
+        guard await LocalDirectHomeLaunch.serverConfirmsDirectHome(at: homeURL) else {
+            directHomeStatus = "The local server did not confirm Direct Home mode. Start Vishnu with the loopback-only Direct Home launcher, then retry."
+            return
+        }
+        UIApplication.shared.open(homeURL, options: [:]) { opened in
+            directHomeStatus = opened
+                ? "Vishnu Home opened in your browser."
+                : "No browser is available to open local Vishnu Home."
+        }
+    }
+#endif
+
+    private var onboardingView: some View {
         NavigationStack {
             ZStack {
                 VishnuGenesisBackground()
@@ -169,7 +252,7 @@ struct ConnectOnboardingView: View {
                 .buttonStyle(VishnuGenesisButtonStyle(primary: true))
                 .disabled(setupWorking)
             } else {
-                genesisHeading("Save Your Recovery Codes", "These one-time codes regain owner access. They are not a data backup.")
+                genesisHeading("Save Your Recovery Codes & Review", "Confirm your recovery codes, privacy and autonomy choices, and the default for new data. Existing data will not be moved.")
                 Text(recoveryCodes.isEmpty ? "Awaiting the authorized recovery codes…" : recoveryCodes.joined(separator: "\n"))
                     .font(.system(.body, design: .monospaced))
                     .textSelection(.enabled)
@@ -193,11 +276,34 @@ struct ConnectOnboardingView: View {
                 .disabled(recoveryCodes.isEmpty)
                 Toggle("I have saved these codes privately", isOn: $recoverySaved)
                 VStack(alignment: .leading, spacing: 8) {
+                    Text("Where should Vishnu keep your data?")
+                        .font(.headline)
+                    Text("Vishnu runtime: \(dataPolicyRuntimeLocation)")
+                        .font(.subheadline)
+                        .foregroundStyle(PersonalAITheme.ColorToken.secondaryText)
+                    Picker("Data placement policy", selection: $dataPolicy) {
+                        ForEach(NativeDataPolicy.allCases) { policy in
+                            Text(policy.title).tag(policy.rawValue)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityLabel("Where Vishnu stores data")
+                    .accessibilityHint("Choose the default data policy for your Vishnu runtime.")
+                    Text(selectedDataPolicy.explanation(runtimeLocation: dataPolicyRuntimeLocation))
+                        .font(.footnote)
+                        .foregroundStyle(PersonalAITheme.ColorToken.secondaryText)
+                    Text("Cloud storage is optional and requires a separately configured provider. This choice alone does not enable a cloud provider.")
+                        .font(.footnote)
+                        .foregroundStyle(PersonalAITheme.ColorToken.secondaryText)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .vishnuGenesisCard()
+                VStack(alignment: .leading, spacing: 8) {
                     Text("Quick review").font(.headline)
                     Text("Owner: \(displayName.isEmpty ? firstName : displayName)")
                     Text("Sign-in: owner password")
                     Text("First device: \(deviceName)")
-                    Text("Data: local to the selected Vishnu runtime (no automatic sync)")
+                    Text("Data placement: \(selectedDataPolicy.title)")
                     Text("AI providers: configure later in Settings")
                     Text("Privacy: local-only by default; ask before important actions")
                 }

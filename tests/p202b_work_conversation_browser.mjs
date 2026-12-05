@@ -6,7 +6,7 @@ import {mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const screenshotDir=process.env.P202B_SCREENSHOT_DIR||'artifacts/p202b';
 await mkdir(screenshotDir,{recursive:true});
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH}:{})});
 const base=process.env.PWA_PREVIEW_URL||'http://127.0.0.1:4173';
 const errors=[];
 const createdAt=new Date().toISOString();
@@ -172,6 +172,14 @@ try{
  await page.waitForFunction(()=>!document.body.classList.contains('p202-work-chat'));
  await page.evaluate(()=>document.querySelector('#vContextChip span').textContent='General chat · No project context');
  await page.waitForFunction(()=>document.body.classList.contains('p202-work-chat'));
+ await page.locator('.p202b-more').click();
+ await page.locator('dialog[open]').getByRole('button',{name:'Vishnu AI'}).click();
+ await page.locator('dialog[open]').getByRole('button',{name:'AI Settings'}).click();
+ await page.getByText('Models & Intelligence',{exact:true}).waitFor();
+ assert.equal(await page.locator('#moduleBody').getByText('Models & Intelligence',{exact:true}).count(),1,
+   'Work conversation AI Settings opens canonical Settings → Models & Intelligence');
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.body.classList.contains('p202-work-chat'),null,{timeout:20000});
  await page.evaluate(()=>window.__vishnuP202B.newChat());
  assert.equal(active.conversation.id,'c-work-2','New Work Chat reuses canonical creation');
  assert.deepEqual(active.events,[],'new Work Chat opens its persisted empty transcript');

@@ -1,11 +1,17 @@
 import time
+from types import SimpleNamespace
 
+from data_plane.runtime import get_data_plane
+import pytest
+from security.request_context import TrustedRequestContext
 from memory.governance import GovernedMemory
 from memory.second_brain import MemoryCandidate, SecondBrain
 from memory.store import MemoryStore
+from devices.continuity import ContinuityService
 from projects.store import ProjectStore
 from security.request_context import TrustedRequestContext, reset_trusted_request, set_trusted_request
 from server.memory_ambient_api import memory_ambient_router
+from server.memory_governance_api import memory_governance_router
 
 
 def make_governed(tmp_path):
@@ -34,6 +40,66 @@ def test_ambient_chat_candidate_is_pending_even_if_global_review_is_disabled(tmp
     assert candidate_id
     assert governed.candidates(status="pending")[0]["id"] == candidate_id
     assert store.search("concise") == []
+
+
+def test_owner_approval_registers_new_canonical_memory_with_default_policy(tmp_path):
+    store, governed = make_governed(tmp_path)
+    candidate_id = governed.remember(candidate(), owner_id='owner', request_id='new-candidate', force_review=True)
+
+    class Registry:
+        def is_active(self, _device_id): return True
+        def authorize(self, _device_id, _scope): return True
+
+    runtime = {
+        'device_registry': Registry(), 'second_brain': governed, 'memory': store,
+        'settings': SimpleNamespace(data_dir=tmp_path / 'runtime'),
+    }
+    data_plane = get_data_plane(runtime)
+    data_plane.update_settings(
+        default_policy='device_only',
+        entity_type_policies={'memory': 'sync_everywhere'},
+    )
+    router = memory_governance_router(runtime)
+    endpoint = next(route.endpoint for route in router.routes if route.path.endswith('/{candidate_id}/approve'))
+    token = set_trusted_request(TrustedRequestContext('device-1', 'owner-session'))
+    try:
+        result = endpoint(candidate_id)
+    finally:
+        reset_trusted_request(token)
+
+    assert result['ok'] is True
+    item = data_plane.item(f"memory:{result['memory_id']}")
+    assert item['storage_policy'] == 'sync_everywhere'
+    assert item['primary_device_id'] == 'device-1'
+    assert item['metadata'] == {'record_kind': 'memory'}
+
+
+def test_approving_duplicate_memory_does_not_backfill_older_record(tmp_path):
+    store, governed = make_governed(tmp_path)
+    brain = governed._brain
+    prior_memory_id = brain.remember(candidate())
+    candidate_id = governed.remember(candidate(), owner_id='owner', request_id='duplicate-candidate', force_review=True)
+
+    class Registry:
+        def is_active(self, _device_id): return True
+        def authorize(self, _device_id, _scope): return True
+
+    runtime = {
+        'device_registry': Registry(), 'second_brain': governed, 'memory': store,
+        'settings': SimpleNamespace(data_dir=tmp_path / 'runtime'),
+    }
+    data_plane = get_data_plane(runtime)
+    router = memory_governance_router(runtime)
+    endpoint = next(route.endpoint for route in router.routes if route.path.endswith('/{candidate_id}/approve'))
+    token = set_trusted_request(TrustedRequestContext('device-1', 'owner-session'))
+    try:
+        result = endpoint(candidate_id)
+    finally:
+        reset_trusted_request(token)
+
+    assert result['memory_id'] == prior_memory_id
+    with pytest.raises(KeyError):
+        data_plane.item(f'memory:{prior_memory_id}')
 
 
 def test_ambient_pause_and_chat_exclusion_stop_new_capture(tmp_path):
@@ -190,8 +256,60 @@ def test_owner_scan_generates_review_only_project_and_indexed_file_candidates(tm
         reset_trusted_request(token)
 
     candidates = governed.candidates(status="pending")
-    assert result == {"candidates_created": 2, "projects_scanned": 1, "files_scanned": 1, "requires_owner_review": True}
+    assert result == {"candidates_created": 2, "projects_scanned": 1, "files_scanned": 1, "chats_scanned": 0, "requires_owner_review": True}
     assert len(candidates) == 2
     assert {item["candidate"]["metadata"]["ambient_source"] for item in candidates} == {"projects", "files"}
     assert all(item["candidate"]["metadata"]["project_id"] == project["id"] for item in candidates)
     assert store.search("calm") == []
+
+
+
+def test_owner_scan_includes_opted_in_personal_chats_and_honors_exclusions(tmp_path):
+    class Extractor:
+        def __init__(self):
+            self.prompts = []
+        def eligible_providers(self, *_args):
+            return ["test"]
+        def json(self, prompt, **kwargs):
+            assert kwargs.get("sensitivity") == "sensitive"
+            self.prompts.append(prompt)
+            return {"memories": [{"type": "preference", "subject": "Preferred response", "content": "The owner prefers concise answers.", "confidence": .8}]}
+
+    class Registry:
+        def is_active(self, device_id): return device_id == "owner-device"
+        def authorize(self, device_id, scope): return True
+
+    store = MemoryStore(tmp_path / "memory.sqlite3")
+    extractor = Extractor()
+    governed = GovernedMemory(SecondBrain(store, models=extractor), tmp_path / "governance.sqlite3")
+    governed.update_ambient_settings({"sources": {"chats": True, "projects": False, "files": False}})
+    continuity = ContinuityService(tmp_path / "continuity.sqlite3")
+    included = continuity.create_thread("Preferences", context={"conversation_kind": "personal"})
+    continuity.append(included, device_id="owner-device", kind="user_message", payload={"text": "I prefer concise answers."})
+    continuity.append(included, device_id="owner-device", kind="assistant_message", payload={"text": "I will remember this preference."})
+    excluded = continuity.create_thread("Private topic", context={"conversation_kind": "personal"})
+    continuity.append(excluded, device_id="owner-device", kind="user_message", payload={"text": "Never scan this private topic."})
+    governed.exclude_conversation(excluded)
+    work = continuity.create_thread("Work topic", context={"conversation_kind": "work"})
+    continuity.append(work, device_id="owner-device", kind="user_message", payload={"text": "This work thread is out of scope."})
+    router = memory_ambient_router({"device_registry": Registry(), "second_brain": governed,
+        "memory": store, "continuity": continuity, "project_store": None})
+    endpoint = next(route.endpoint for route in router.routes if route.path.endswith("/scan"))
+    token = set_trusted_request(TrustedRequestContext("owner-device", "owner-session"))
+    try:
+        result = endpoint()
+    finally:
+        reset_trusted_request(token)
+
+    candidates = governed.candidates(status="pending")
+    assert result == {"candidates_created": 1, "chats_scanned": 1, "projects_scanned": 0,
+        "files_scanned": 0, "requires_owner_review": True}
+    assert len(extractor.prompts) == 1
+    assert "I prefer concise answers." in extractor.prompts[0]
+    assert "Never scan" not in extractor.prompts[0]
+    assert "I will remember" not in extractor.prompts[0]
+    assert "out of scope" not in extractor.prompts[0]
+    metadata = candidates[0]["candidate"]["metadata"]
+    assert metadata["ambient_source"] == "chats"
+    assert metadata["conversation_id"] == included
+    assert store.search("concise") == []

@@ -66,6 +66,18 @@ class InvalidModelResponse(ModelError):
     user_message = 'The AI model returned an invalid response. Please try again.'
 
 
+class StreamingInterrupted(ModelError):
+    code = 'model_stream_interrupted'
+    status_code = 502
+    user_message = 'The reply stream stopped after a partial response. Please review it before retrying.'
+
+
+class _StreamCallbackError(Exception):
+    def __init__(self, original):
+        super().__init__('stream callback failed')
+        self.original = original
+
+
 @dataclass(frozen=True)
 class Provider:
     id: str
@@ -408,9 +420,97 @@ class ModelRouter:
                 self._record('model.error', provider=provider.id, capability=capability, error_code=exc.code)
         raise last_error or ModelUnavailable(provider=self.primary)
 
-    def chat(self, prompt: str, *, system: str = 'You are a helpful Vishnu assistant.', history: list[dict] | None = None, temperature: float = .3, sensitivity: str = 'internal') -> str:
+    def chat(self, prompt: str, *, system: str = 'You are a helpful Vishnu assistant.', history: list[dict] | None = None, temperature: float = .3, sensitivity: str = 'internal', max_tokens: int | None = None) -> str:
         messages = [{'role': 'system', 'content': system}, *(history or []), {'role': 'user', 'content': prompt}]
-        return self._run('chat', lambda provider: self._chat_call(provider, messages, temperature), sensitivity=sensitivity)
+        def call(provider):
+            if max_tokens is None:
+                return self._chat_call(provider, messages, temperature)
+            return self._chat_call(provider, messages, temperature, max_tokens=max_tokens)
+        return self._run('chat', call, sensitivity=sensitivity)
+
+    def chat_stream(self, prompt: str, *, system: str = 'You are a helpful Vishnu assistant.', history: list[dict] | None = None, temperature: float = .3, sensitivity: str = 'internal', on_delta) -> str:
+        """Stream provider text through the regular privacy and failover policy."""
+        messages = [{'role': 'system', 'content': system}, *(history or []), {'role': 'user', 'content': prompt}]
+        return self._run('chat', lambda provider: self._stream_chat_call(provider, messages, temperature, on_delta), sensitivity=sensitivity)
+
+    def _stream_chat_call(self, provider: Provider, messages, temperature, on_delta):
+        response = self._request(
+            provider, 'POST', '/chat/completions',
+            json={'model': provider.model, 'messages': messages, 'temperature': temperature,
+                  'stream': True, 'stream_options': {'include_usage': True}},
+            headers={'Accept': 'text/event-stream'}, stream_response=True,
+        )
+        pieces = []
+        visible = False
+        total_bytes = 0
+        usage = {}
+        try:
+            for raw_line in response.iter_lines(decode_unicode=False):
+                if not raw_line:
+                    continue
+                if isinstance(raw_line, bytes):
+                    total_bytes += len(raw_line)
+                    if total_bytes > self.max_response_bytes:
+                        raise InvalidModelResponse('Model provider response exceeded the configured size limit', provider=provider.id)
+                    try:
+                        line = raw_line.decode('utf-8')
+                    except UnicodeDecodeError as exc:
+                        raise InvalidModelResponse('Invalid streaming response encoding', provider=provider.id) from exc
+                else:
+                    line = str(raw_line)
+                    total_bytes += len(line.encode('utf-8', errors='replace'))
+                    if total_bytes > self.max_response_bytes:
+                        raise InvalidModelResponse('Model provider response exceeded the configured size limit', provider=provider.id)
+                line = line.strip()
+                if not line.startswith('data:'):
+                    continue
+                data = line[5:].strip()
+                if data == '[DONE]':
+                    break
+                try:
+                    payload = json.loads(data)
+                except (TypeError, json.JSONDecodeError) as exc:
+                    raise InvalidModelResponse('Invalid streaming response payload', provider=provider.id) from exc
+                if isinstance(payload, dict) and isinstance(payload.get('usage'), dict):
+                    usage = payload['usage']
+                if isinstance(payload, dict) and payload.get('error'):
+                    raise ModelUnavailable('Streaming provider returned an error', provider=provider.id)
+                choices = payload.get('choices') if isinstance(payload, dict) else None
+                for choice in choices or []:
+                    delta = choice.get('delta') if isinstance(choice, dict) else None
+                    content = delta.get('content') if isinstance(delta, dict) else None
+                    if isinstance(content, str) and content:
+                        pieces.append(content)
+                        visible = True
+                        try:
+                            on_delta(content)
+                        except Exception as exc:
+                            raise _StreamCallbackError(exc) from exc
+        except _StreamCallbackError as exc:
+            raise exc.original
+        except (ModelError, requests.Timeout, requests.ConnectionError, requests.RequestException, InvalidModelResponse) as exc:
+            if visible:
+                raise StreamingInterrupted('The response stream ended after partial text was delivered.', provider=provider.id) from exc
+            if isinstance(exc, ModelError):
+                raise
+            if isinstance(exc, requests.Timeout):
+                raise ModelTimeout(provider=provider.id) from exc
+            if isinstance(exc, requests.ConnectionError):
+                raise ModelUnavailable(provider=provider.id) from exc
+            raise ModelError(provider=provider.id) from exc
+        except Exception as exc:
+            if visible:
+                raise StreamingInterrupted('The response stream ended after partial text was delivered.', provider=provider.id) from exc
+            raise InvalidModelResponse('Invalid streaming response', provider=provider.id) from exc
+        finally:
+            self._close_response(response)
+        content = ''.join(pieces).strip()
+        if not content:
+            raise InvalidModelResponse('Model provider returned an empty streaming response', provider=provider.id)
+        usage_setter = getattr(self, '_usage_local', None)
+        if usage_setter is not None:
+            usage_setter.value = self._safe_usage({'usage': usage})
+        return content
 
     def json(self, prompt: str, *, system: str = 'Return valid JSON only.', sensitivity: str = 'internal') -> dict:
         raw = self.chat(prompt, system=system, temperature=.1, sensitivity=sensitivity).strip()
@@ -513,8 +613,14 @@ class ModelRouter:
         result['last_check'] = dict(self._last)
         return result
 
-    def _chat_call(self, provider: Provider, messages, temperature):
-        response = self._request(provider, 'POST', '/chat/completions', json={'model': provider.model, 'messages': messages, 'temperature': temperature})
+    def _chat_call(self, provider: Provider, messages, temperature, *, max_tokens: int | None = None):
+        payload = {'model': provider.model, 'messages': messages, 'temperature': temperature}
+        if max_tokens is not None:
+            limit = int(max_tokens)
+            if limit < 1:
+                raise ValueError('max_tokens must be a positive integer')
+            payload['max_tokens'] = limit
+        response = self._request(provider, 'POST', '/chat/completions', json=payload)
         try:
             content = response.json()['choices'][0]['message']['content']
             if not isinstance(content, str) or not content.strip():
@@ -575,6 +681,7 @@ class ModelRouter:
 
     def _request(self, provider: Provider, method: str, path: str, *, timeout: float | None = None, **kwargs):
         headers = dict(kwargs.pop('headers', {}) or {})
+        stream_response = bool(kwargs.pop('stream_response', False))
         kwargs.pop('stream', None)
         if 'json' in kwargs:
             headers.setdefault('Content-Type', 'application/json')
@@ -619,7 +726,7 @@ class ModelRouter:
         if response.status_code >= 400:
             self._close_response(response)
             raise ModelError(f'Provider returned HTTP {response.status_code}', provider=provider.id)
-        return self._bounded_response(response, provider)
+        return response if stream_response else self._bounded_response(response, provider)
 
     @staticmethod
     def _response_error_code(response) -> str:

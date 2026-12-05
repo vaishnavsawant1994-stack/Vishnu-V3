@@ -21,20 +21,25 @@ def validate_request_id(value: str) -> str:
     return request_id.lower()
 
 
+class LogicalTextAttachment(BaseModel):
+    """Bounded untrusted text reference accepted on a canonical chat turn."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    name: str = Field(min_length=1, max_length=180)
+    text: str = Field(min_length=1, max_length=12000)
+
+
 class LogicalTurnBody(BaseModel):
-    # Security-sensitive identity belongs to the trusted server bridge. Unknown
-    # client fields are rejected instead of silently accepting fake authority.
-    # Stage 3 intentionally preserves this qualified Stage 1 body shape; input
-    # modality is non-authoritative transport metadata carried separately.
+    # Identity remains separate from caller-supplied authority. Attachments are
+    # bounded untrusted reference text; unknown fields are rejected.
     model_config = ConfigDict(extra='forbid')
 
     request_id: str = Field(min_length=36, max_length=64)
     transcript: str = Field(min_length=1, max_length=8000)
     conversation_id: str | None = Field(default=None, max_length=80)
-    # P2-02D: association is only advisory until the trusted voice router checks
-    # both the saved thread context and the canonical WorkspaceStore record.
-    # Accept the field on the wire; do not derive authorization from it.
     workspace_id: str | None = Field(default=None, min_length=1, max_length=80)
+    attachment: LogicalTextAttachment | None = None
 
     @field_validator('request_id')
     @classmethod

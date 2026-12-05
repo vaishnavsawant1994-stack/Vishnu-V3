@@ -48,6 +48,9 @@ try {
   }, { projectId: otherProject.id, name: unrelatedProjectName });
 
   await page.locator('.p2-tile-spaces').click();
+  const osLibrary = page.locator('#vishnuOs1620');
+  await osLibrary.getByRole('heading', { name: 'Workspaces', exact: true }).waitFor();
+  await osLibrary.getByRole('button', { name: 'Open classic library' }).click();
   await page.locator('#moduleBody .ws-page').waitFor();
   await page.locator('[data-workspace-new]').first().click();
   await page.locator('[data-workspace-template="research"]').click();
@@ -62,6 +65,19 @@ try {
   }, workspaceName);
   assert.ok(workspace, 'the created Workspace should be persisted in the canonical API');
   assert.equal(workspace.workspace_type, 'research', 'the selected template should set the Workspace type');
+
+  await page.locator('[data-workspace-conversation]').click();
+  const workspaceChat = page.locator('.p202d-root');
+  await workspaceChat.waitFor();
+  await page.getByText(`Welcome to ${workspaceName}`, { exact: false }).waitFor();
+  const createChat = page.waitForResponse(response => response.url().includes(`/api/workspaces/${workspace.id}/conversations`) && response.request().method() === 'POST');
+  await workspaceChat.getByRole('button', { name: '＋ New Chat', exact: true }).click();
+  const chatResponse = await createChat;
+  assert.equal(chatResponse.status(), 201, 'Workspace Chat should create its conversation through the canonical Workspace API');
+  const chatBody = await chatResponse.json();
+  assert.equal(chatBody.conversation.context.workspace_id, workspace.id, 'new chat must remain scoped to its Workspace');
+  await workspaceChat.getByRole('button', { name: `${workspaceName} ⌄` }).click();
+  await page.locator(`[data-workspace-card="${workspace.id}"]`).click();
 
   await page.locator('[data-workspace-link-project]').click();
   const linkDialog = page.locator('.ws-project-dialog');

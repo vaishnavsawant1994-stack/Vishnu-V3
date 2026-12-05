@@ -22,6 +22,8 @@ async function fixture(viewport){
  await page.route('http://127.0.0.1:4173/**',route=>{
   const path=new URL(route.request().url()).pathname;
   if(assets.has(path))return route.fulfill({status:200,body:assets.get(path),contentType:path.endsWith('.css')?'text/css':'text/javascript'});
+  if(path==='/iphone/api/first-run/restore/archive')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({session_id:'recovery-session-1234567890123456'})});
+  if(path==='/iphone/api/first-run/restore/key')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true})});
   if(path==='/iphone/'||path==='/')return route.fulfill({status:200,contentType:'text/html',body:`
  <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
  html,body{margin:0;background:#020508}.hidden{display:none!important}
@@ -33,6 +35,7 @@ async function fixture(viewport){
  window.check=async()=>window.__session?{ok:true,device_id:'new-recovery-device'}:null;
  window.api=async(path,opts={})=>{
   window.__calls.push({path,body:opts.body});
+   if(path==='/first-run/restore/schedule')return {status:'restart_required'};
   if(path==='/access/recovery/login'){
    const body=JSON.parse(opts.body||'{}');window.__code=body.code;
    if(window.__fail)throw Error('Invalid or already used recovery code');
@@ -125,13 +128,23 @@ try{
  await replacement.waitForFunction(()=>window.__verified===true);
  assert.equal(await replacement.evaluate(()=>window.__session),true);
  await replacement.close();
- const {page:backup}=await fixture({width:1536,height:1024});
+ const {page:backup,errors:backupErrors}=await fixture({width:1536,height:1024});
  await backup.evaluate(()=>{window.vishnuFirstRun.state.options.restore_available=true;window.vishnuFirstRun.showRecoveryVerification('restore_data');});
  await backup.getByRole('heading',{name:'Recovery Verification'}).waitFor();
  await backup.locator('#v8Archive').waitFor({state:'attached'});
  assert.equal(await backup.locator('#v8KeyFile').count(),1);
+  assert.match(await backup.locator('#v8KeyFile').getAttribute('accept'),/\.vdr\.key/,
+    'The PWA must accept the separate key file exported by Vishnu Desktop');
  assert.equal(await backup.locator('#v8Passphrase').count(),1);
  assert.equal(await backup.evaluate(()=>window.__calls.some(x=>x.path==='/access/recovery/login')),false);
+  await backup.locator('#v8Archive').setInputFiles({name:'portable.vdr',mimeType:'application/octet-stream',buffer:Buffer.from('encrypted archive')});
+  await backup.locator('#v8KeyFile').setInputFiles({name:'portable.vdr.key',mimeType:'application/octet-stream',buffer:Buffer.from('encrypted key')});
+  await backup.locator('#v8Passphrase').fill('correct horse battery staple');
+  await backup.locator('#v8Bootstrap').fill('x'.repeat(32));
+  await backup.locator('[data-v8-submit]').click();
+  await backup.getByText(/Encrypted package authenticated/).waitFor();
+  assert.equal(await backup.locator('#v8Status').getAttribute('data-error'),'false');
+  assert.deepEqual(backupErrors,[],backupErrors.join('; '));
  await backup.close();
  console.log('P1-07/P1-08 visual desktop/mobile, recovery routing, real code consumption, encrypted-backup gating: PASS');
 }finally{await browser.close();}

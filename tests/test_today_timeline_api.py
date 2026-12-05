@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from future_intelligence.everyday import EverydayIntelligence
 from server.everyday_intelligence_api import everyday_intelligence_router
 
 
@@ -92,6 +93,49 @@ def test_today_plan_uses_existing_durable_goal_record_without_new_store():
         {'due_at': '2026-10-07', 'context': 'personal-ai:today:plan',
          'source': 'today_ui', 'timezone_name': 'Asia/Kolkata'},
     )]
+
+
+def test_today_item_accepts_only_supported_recurrence_for_trusted_owner():
+    client, _, everyday = client_for_today()
+    response = client.post('/iphone/api/everyday/items', cookies=auth(), json={
+        'category': 'task', 'title': 'Daily review', 'due_at': '2026-10-07',
+        'timezone': 'Asia/Kolkata', 'recurrence': 'daily',
+    })
+    assert response.status_code == 201, response.text
+    assert everyday.calls[0][2]['recurrence'] == 'daily'
+    invalid = client.post('/iphone/api/everyday/items', cookies=auth(), json={
+        'category': 'task', 'title': 'Unsupported repeat', 'due_at': '2026-10-07',
+        'timezone': 'Asia/Kolkata', 'recurrence': 'hourly',
+    })
+    assert invalid.status_code == 422
+
+
+def test_authenticated_today_recurring_item_advances_in_real_everyday_store(tmp_path):
+    from datetime import datetime, timezone
+
+    class Clock:
+        def __call__(self):
+            return datetime(2026, 10, 7, 12, 0, tzinfo=timezone.utc)
+
+    engine = EverydayIntelligence(tmp_path / 'everyday.sqlite3', clock=Clock())
+    app = FastAPI()
+    app.include_router(everyday_intelligence_router({
+        'device_registry': Registry(), 'everyday_intelligence': engine,
+    }))
+    client = TestClient(app)
+    response = client.post('/iphone/api/everyday/items', cookies=auth(), json={
+        'category': 'task', 'title': 'Weekly review', 'due_at': '2026-10-07',
+        'timezone': 'Asia/Kolkata', 'recurrence': 'weekly',
+    })
+    assert response.status_code == 201, response.text
+    item_id = response.json()['item']['id']
+    completed = client.post(f'/iphone/api/everyday/{item_id}/complete', cookies=auth())
+    assert completed.status_code == 200, completed.text
+    assert completed.json()['status'] == 'scheduled'
+    assert completed.json()['due_at'] == '2026-10-14'
+    duplicate = client.post(f'/iphone/api/everyday/{item_id}/complete', cookies=auth())
+    assert duplicate.status_code == 409
+    assert engine.get(item_id)['due_at'] == '2026-10-14'
 
 
 def test_today_rejects_untrusted_categories_malformed_dates_and_blank_titles():

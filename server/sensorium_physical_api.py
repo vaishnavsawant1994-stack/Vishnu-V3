@@ -5,6 +5,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from sensorium.physical import DesktopPhysicalSensorAdapter, MobilePhysicalSensorAdapter
 from server.sensorium_camera_api import sensorium_camera_router
 from server.sensorium_context_api import sensorium_context_router
+from server.sensorium_console_api import sensorium_console_router
 from server.sensorium_fusion_api import sensorium_fusion_router
 from server.sensorium_iot_adapter_api import sensorium_iot_adapter_router
 from server.sensorium_native_api import sensorium_native_router
@@ -105,6 +106,8 @@ def sensorium_physical_router(runtime) -> APIRouter:
     # Sensorium 2 provides permission/attention/world-state/health/privacy and
     # physical-device evidence surfaces even in model-less qualification runtimes.
     root.include_router(sensorium_context_router(runtime))
+    # Owner-session PWA controls expose policy metadata, not raw sensor streams.
+    root.include_router(sensorium_console_router(runtime))
     # Sensorium 3 is a reasoning/planning layer over already governed evidence.
     # It has no sensor-session grant, approval, execution, Computer Control,
     # Device Control, IoT action or robotics actuator authority. It needs the

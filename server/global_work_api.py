@@ -66,10 +66,19 @@ class GlobalWorkService:
             return "ready", f"{ready} WorkOrder{'s are' if ready != 1 else ' is'} ready to continue."
         return "idle", "No canonical Project Work is active right now."
 
-    def summary(self, *, project_limit: int = 50, work_order_limit: int = 250) -> dict:
+    def summary(self, *, project_limit: int = 50, work_order_limit: int = 250,
+                project_id: str | None = None) -> dict:
         autonomy = self._autonomy()
         bridge = autonomy._work_bridge
-        projects = list(self.store.list(query="", status="all", sort="recent"))[: max(1, min(int(project_limit), 100))]
+        projects = list(self.store.list(query="", status="all", sort="recent"))
+        if project_id is not None:
+            projects = [item for item in projects if str(item.get('id') or '') == str(project_id)]
+            available_projects = len(projects)
+            projects_truncated = False
+        else:
+            available_projects = len(projects)
+            projects = projects[: max(1, min(int(project_limit), 100))]
+            projects_truncated = len(projects) < available_projects
         project_rows: list[dict] = []
         work_orders: list[dict] = []
         task_counts: Counter[str] = Counter()
@@ -191,13 +200,18 @@ class GlobalWorkService:
         # the real E9 runtime reports canonical Work authority.
         execution_authority = "canonical_work" if authority else "existing_p10_p6_runtime"
         work_authority_mode = authority or "compatibility_projection"
+        work_orders_truncated = sum(task_counts.values()) > len(work_orders)
         return {
             "authority": "read_only_projection",
             "execution_authority": execution_authority,
             "work_authority_mode": work_authority_mode,
             "updated_at": _now(),
             "projects_total": len(projects),
+            "projects_available": available_projects,
             "projects_with_work": len(project_rows),
+            "projects_truncated": projects_truncated,
+            "work_orders_truncated": work_orders_truncated,
+            "source_truncated": projects_truncated or work_orders_truncated,
             "active_projects": active_projects,
             "automation_work_orders": automation_count,
             "task_counts": dict(task_counts),

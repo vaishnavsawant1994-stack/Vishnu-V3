@@ -55,6 +55,8 @@ class DeviceRegistry:
     }
     DEFAULT_SCOPES = PRE_SENSOR_DEFAULT_SCOPES | SENSORIUM_REQUEST_SCOPES
     OWNER_SCOPES = PRE_SENSOR_OWNER_SCOPES | SENSORIUM_REQUEST_SCOPES | {"sensor:biometric"}
+    OPTIONAL_OWNER_SCOPES = {"computer:control"}
+    AVAILABLE_OWNER_SCOPES = OWNER_SCOPES | OPTIONAL_OWNER_SCOPES
 
     def __init__(self, path: Path, events=None):
         self.path = Path(path)
@@ -412,7 +414,7 @@ class DeviceRegistry:
         return self.is_active(device_id) and scope in set(self.permissions(device_id)["scopes"])
 
     def set_permissions(self, device_id, scopes):
-        allowed = set(self.OWNER_SCOPES)
+        allowed = set(self.AVAILABLE_OWNER_SCOPES)
         clean = sorted({str(value).strip() for value in scopes if str(value).strip()})
         if not set(clean).issubset(allowed):
             raise ValueError("Unsupported device permission scope")

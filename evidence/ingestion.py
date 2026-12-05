@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from functools import wraps
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import StrEnum
@@ -13,6 +14,14 @@ from .deduplication import evidence_fingerprint
 from .models import Evidence, EvidenceProvenance, VerificationState
 from .redaction import redact_text
 from .store import EvidenceStore
+
+
+def _serialized(method):
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self.store._lock:
+            return method(self, *args, **kwargs)
+    return wrapper
 
 
 def _now() -> str:
@@ -86,6 +95,7 @@ class EvidenceIngestor:
             raise ValueError("source_type is required")
         return value
 
+    @_serialized
     def start_run(
         self,
         source_type: EvidenceSourceType | str,
@@ -113,6 +123,7 @@ class EvidenceIngestor:
             )
         return run_id
 
+    @_serialized
     def complete_run(
         self,
         run_id: str,
@@ -151,6 +162,7 @@ class EvidenceIngestor:
                 (str(row["source_type"]), str(row["partition_key"]), _json(dict(cursor)), now),
             )
 
+    @_serialized
     def fail_run(self, run_id: str, *, error_code: str) -> None:
         code = str(error_code or "unknown_error").strip()[:160]
         with self.connection:
@@ -166,6 +178,7 @@ class EvidenceIngestor:
                 raise ValueError("ingestion run is missing or not running")
         # Deliberately no cursor advancement on failure.
 
+    @_serialized
     def cursor(
         self,
         source_type: EvidenceSourceType | str,
@@ -182,6 +195,7 @@ class EvidenceIngestor:
         ).fetchone()
         return json.loads(row[0]) if row else None
 
+    @_serialized
     def ingest(self, record: IngestionRecord, *, actor: str = "system") -> Evidence:
         source_type = self._source_value(record.source_type)
         safe_source = redact_text(record.source)
@@ -266,6 +280,7 @@ class EvidenceIngestor:
             raise
         return evidence
 
+    @_serialized
     def lifecycle(self, evidence_id: str) -> dict[str, Any] | None:
         row = self.connection.execute(
             "SELECT * FROM evidence_lifecycle WHERE evidence_id = ?",
@@ -273,6 +288,7 @@ class EvidenceIngestor:
         ).fetchone()
         return dict(row) if row else None
 
+    @_serialized
     def set_lifecycle(
         self,
         evidence_id: str,
@@ -312,6 +328,7 @@ class EvidenceIngestor:
                 ),
             )
 
+    @_serialized
     def list_active(self, *, source_type: EvidenceSourceType | str | None = None) -> list[Evidence]:
         params: list[Any] = [EvidenceStatus.ACTIVE.value]
         sql = """
@@ -326,6 +343,7 @@ class EvidenceIngestor:
         sql += " ORDER BY e.created_at, e.id"
         return [Evidence.from_dict(json.loads(row[0])) for row in self.connection.execute(sql, tuple(params))]
 
+    @_serialized
     def record_receipt_context(
         self,
         receipt_id: str,

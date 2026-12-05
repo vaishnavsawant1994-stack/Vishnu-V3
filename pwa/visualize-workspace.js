@@ -90,7 +90,7 @@ function internalNav(){
 function workspaceMarkup(){return `<section id="visualizeWorkspace" class="vz-workspace vz-hidden" aria-label="Vishnu Visualize">${internalNav()}
   <div class="vz-page-shell">
     <header class="vz-home-topbar">
-      <div class="vz-top-left"><button id="vzMenu" class="vz-icon-btn" type="button" aria-label="Open navigation">${icons.menu}</button><div class="vz-mobile-brand">${brandMark()}<strong>VISHNU</strong></div></div>
+      <div class="vz-top-left"><button id="vzExit" class="vz-exit-btn" type="button" aria-label="Return to Vishnu Home">${icons.back}<span>Home</span></button><button id="vzMenu" class="vz-icon-btn" type="button" aria-label="Open navigation">${icons.menu}</button><div class="vz-mobile-brand">${brandMark()}<strong>VISHNU</strong></div></div>
       <label class="vz-global-search">${icons.search}<input id="vzGlobalSearch" type="search" placeholder="Search visuals, projects, or describe…" aria-label="Search visuals"></label>
       <div class="vz-top-actions"><button id="vzGallery" class="vz-text-btn" type="button">Gallery</button><button id="vzNew" class="vz-primary-btn" type="button">Create Visual</button><button class="vz-round-mini" type="button" aria-label="Notifications">♧</button><span class="vz-avatar" aria-label="Owner profile">V</span></div>
     </header>
@@ -145,7 +145,7 @@ function openTemplate(index){const item=GALLERY[index];if(!item)return;showModal
 
 async function loadVisuals(){try{const data=await api();state.visuals=Array.isArray(data.visualizations)?data.visualizations:[];if(state.screen==='home')renderRecent();}catch(error){toast(error.message);}}
 function openWorkspace(){
-  if(!workspace){const holder=document.createElement('div');holder.innerHTML=workspaceMarkup();workspace=holder.firstElementChild;document.body.append(workspace);byId('vzMenu').addEventListener('click',openNav);byId('vzNavBackdrop').addEventListener('click',closeNav);byId('vzGallery').addEventListener('click',renderGallery);byId('vzNew').addEventListener('click',()=>openSource('description'));byId('vzGlobalSearch').addEventListener('input',event=>{state.search=event.target.value.trim();state.screen==='gallery'?renderGallery():renderRecent();});workspace.querySelectorAll('[data-vz-module]').forEach(btn=>btn.addEventListener('click',()=>{const module=btn.dataset.vzModule;if(module==='visualize'){closeNav();renderHome();}else hostModule(module);}));}
+  if(!workspace){const holder=document.createElement('div');holder.innerHTML=workspaceMarkup();workspace=holder.firstElementChild;document.body.append(workspace);byId('vzExit').addEventListener('click',()=>hostModule('home'));byId('vzMenu').addEventListener('click',openNav);byId('vzNavBackdrop').addEventListener('click',closeNav);byId('vzGallery').addEventListener('click',renderGallery);byId('vzNew').addEventListener('click',()=>openSource('description'));byId('vzGlobalSearch').addEventListener('input',event=>{state.search=event.target.value.trim();state.screen==='gallery'?renderGallery():renderRecent();});workspace.querySelectorAll('[data-vz-module]').forEach(btn=>btn.addEventListener('click',()=>{const module=btn.dataset.vzModule;if(module==='visualize'){closeNav();renderHome();}else hostModule(module);}));}
   workspace.classList.remove('vz-hidden');renderHome();loadVisuals();
 }
 function closeWorkspace(){workspace?.classList.add('vz-hidden');closeNav();closeModal();}
@@ -196,6 +196,7 @@ function wireMobileDetails(){byId('vzMobileDetailsBack')?.addEventListener('clic
 function openWorkspaceFromTest(){openWorkspace();}
 function openGalleryFromTest(){openWorkspace();renderGallery();}
 async function openViewerFromTest(id){if(!state.visuals.length)await loadVisuals();const item=state.visuals.find(row=>row.id===id)||state.visuals[0];if(item)openViewer(item);}
+window.VishnuVisualizeWorkspace={close(){closeViewer();closeWorkspace();}};
 window.__VISHNU_VISUALIZE__={openWorkspace:openWorkspaceFromTest,openGallery:openGalleryFromTest,openViewer:openViewerFromTest,openNav,selectNode,openContextual,openMobileDetails,getState:()=>state};
 
 function boot(){if(!ensureNavEntry()){setTimeout(boot,250);return;}const observer=new MutationObserver(()=>ensureNavEntry());observer.observe(document.documentElement,{subtree:true,childList:true});}

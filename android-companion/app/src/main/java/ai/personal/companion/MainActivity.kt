@@ -89,11 +89,19 @@ class MainActivity : AppCompatActivity() {
         }
         val openCloud = Button(this).apply {
             text = "Open Vishnu"
-            contentDescription = "Open the secure Vishnu cloud experience"
+            contentDescription = "Open the configured Vishnu runtime to sign in or continue"
         }
         val openCapabilities = Button(this).apply {
             text = "Manage Universal Capabilities"
             contentDescription = "Sign in securely to manage Vishnu capabilities"
+        }
+        val recovery = Button(this).apply {
+            text = "Recovery & backups"
+            contentDescription = "Review recovery options and encrypted backup guidance"
+        }
+        val deviceDetails = Button(this).apply {
+            text = "Trusted device details"
+            contentDescription = "Review this Android companion's trusted-device details"
         }
         val continuity = TextView(this).apply {
             text = "Voice, Google sign-in, memory and conversations continue securely in your trusted browser."
@@ -130,11 +138,13 @@ class MainActivity : AppCompatActivity() {
         val connect = Button(this).apply { text = "Start background connection" }
         listOf(base, pairToken, code).forEach(::styleField)
         listOf(openCloud, openCapabilities, pair, connect).forEach { styleButton(it, true) }
+        styleButton(recovery, false)
+        styleButton(deviceDetails, false)
         styleButton(advanced, false)
         status.textSize = 13f
         status.setLineSpacing(dp(3).toFloat(), 1f)
         listOf(base, pairToken, code, pair, connect, status).forEach(pairingBox::addView)
-        listOf(brand, description, openCloud, openCapabilities, continuity, advanced, pairingBox).forEach(root::addView)
+        listOf(brand, description, openCloud, openCapabilities, continuity, deviceDetails, recovery, advanced, pairingBox).forEach(root::addView)
         setContentView(ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
@@ -142,6 +152,8 @@ class MainActivity : AppCompatActivity() {
         })
         openCloud.setOnClickListener { openPersonalAI() }
         openCapabilities.setOnClickListener { manageCapabilities() }
+        recovery.setOnClickListener { startActivity(Intent(this, RecoveryOverviewActivity::class.java)) }
+        deviceDetails.setOnClickListener { startActivity(Intent(this, TrustedDeviceDetailActivity::class.java)) }
         advanced.setOnClickListener {
             val show = pairingBox.visibility != View.VISIBLE
             pairingBox.visibility = if (show) View.VISIBLE else View.GONE
@@ -310,10 +322,11 @@ class MainActivity : AppCompatActivity() {
         val importOpenApi = Button(this).apply { text = "Discover OpenAPI document" }
         val addMcp = Button(this).apply { text = "Discover MCP server" }
         val renewSession = Button(this).apply { text = "Rotate native session" }
+        val manageSessions = Button(this).apply { text = "Manage owner sessions" }
         val signOut = Button(this).apply { text = "Sign out and revoke this session" }
-        listOf(refresh, importOpenApi, addMcp, renewSession, signOut).forEach { styleButton(it, true) }
+        listOf(refresh, importOpenApi, addMcp, renewSession, manageSessions, signOut).forEach { styleButton(it, true) }
         (status.parent as? android.view.ViewGroup)?.removeView(status)
-        root.addView(title); root.addView(status); root.addView(search); root.addView(refresh); root.addView(importOpenApi); root.addView(addMcp); root.addView(renewSession)
+        root.addView(title); root.addView(status); root.addView(search); root.addView(refresh); root.addView(importOpenApi); root.addView(addMcp); root.addView(renewSession); root.addView(manageSessions)
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12), 0, dp(20)) }
         root.addView(results); root.addView(signOut)
         refresh.setOnClickListener { showCapabilityList(search.text.toString()) }
@@ -348,6 +361,7 @@ class MainActivity : AppCompatActivity() {
                 status.text = "Native session rotated securely."
             }
         }
+        manageSessions.setOnClickListener { showSessionManagement() }
         signOut.setOnClickListener {
             apiRequest("POST", "/native/sessions/logout", JSONObject()) { ok, _, message ->
                 clearNativeSession(); status.text = if (ok) "Signed out. Native session revoked." else message
@@ -371,6 +385,102 @@ class MainActivity : AppCompatActivity() {
                 results.addView(button)
             }
         }
+    }
+
+    private fun showSessionManagement() {
+        root.removeAllViews()
+        val title = TextView(this).apply {
+            text = "Owner sessions"
+            textSize = 24f
+            setTextColor(PersonalAITheme.ColorToken.text)
+            setPadding(0, 0, 0, dp(16))
+        }
+        val description = TextView(this).apply {
+            text = "Review signed-in browsers and native apps. Remote sign-out requires recent owner verification and cancels work bound to that session."
+            textSize = 14f
+            setTextColor(PersonalAITheme.ColorToken.secondaryText)
+            setPadding(0, 0, 0, dp(12))
+        }
+        val back = Button(this).apply { text = "Back to capabilities" }
+        val refresh = Button(this).apply { text = "Refresh sessions" }
+        listOf(back, refresh).forEach { styleButton(it, false) }
+        (status.parent as? android.view.ViewGroup)?.removeView(status)
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(title); root.addView(description); root.addView(status); root.addView(back); root.addView(refresh); root.addView(rows)
+        back.setOnClickListener { showCapabilityList("") }
+
+        fun loadSessions() {
+            rows.removeAllViews()
+            status.text = "Loading active sessions…"
+            apiRequest("GET", "/sessions") { ok, response, message ->
+                if (!ok || response == null) { status.text = message; return@apiRequest }
+                val sessions = response.optJSONArray("sessions") ?: JSONArray()
+                status.text = if (response.optString("scope") == "all_trusted_devices") {
+                    "${sessions.length()} active sessions across trusted devices"
+                } else {
+                    "${sessions.length()} active sessions on this device. Device administration is required to manage other devices."
+                }
+                val currentId = response.optString("current_session_id")
+                for (index in 0 until sessions.length()) {
+                    val item = sessions.optJSONObject(index) ?: continue
+                    val id = item.optString("id")
+                    if (id.isBlank()) continue
+                    val current = item.optBoolean("current") || id == currentId
+                    val remote = !item.optBoolean("same_device", true)
+                    val kind = if (item.optString("kind") == "native") "Native app session" else "Browser session"
+                    val device = if (remote) "${item.optString("device_name", "Trusted device")} · ${item.optString("device_platform", "device")}" else "This device"
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), dp(10), dp(12), dp(12))
+                        background = rounded(Color.rgb(17, 27, 40), Color.rgb(44, 62, 82))
+                    }
+                    val label = TextView(this).apply {
+                        text = if (current) "$kind (current)" else kind
+                        textSize = 16f
+                        setTextColor(PersonalAITheme.ColorToken.text)
+                    }
+                    val detail = TextView(this).apply {
+                        text = "$device\nLast active ${item.optString("last_seen_at", "unknown")} · Expires ${item.optString("expires_at", "unknown")}"
+                        textSize = 12f
+                        setTextColor(PersonalAITheme.ColorToken.secondaryText)
+                    }
+                    card.addView(label); card.addView(detail)
+                    if (!current) {
+                        val revoke = Button(this).apply { text = "Sign out session"; contentDescription = "Sign out $kind on $device" }
+                        styleButton(revoke, false)
+                        revoke.setOnClickListener {
+                            AlertDialog.Builder(this)
+                                .setTitle("Sign out this session?")
+                                .setMessage("Any work bound to this session will be cancelled.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Sign out") { _, _ ->
+                                    val revokeSession = {
+                                        apiRequest("POST", "/sessions/${Uri.encode(id)}/revoke", JSONObject()) { revoked, _, revokeMessage ->
+                                            status.text = if (revoked) "Session signed out." else revokeMessage
+                                            if (revoked) loadSessions()
+                                        }
+                                    }
+                                    if (remote) reauthenticateThen("sign out a session on another trusted device", revokeSession)
+                                    else revokeSession()
+                                }.show()
+                        }
+                        card.addView(revoke)
+                    } else {
+                        card.addView(TextView(this).apply {
+                            text = "Current session stays signed in."
+                            setTextColor(PersonalAITheme.ColorToken.secondaryText)
+                        })
+                    }
+                    rows.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+                }
+                if (sessions.length() == 0) rows.addView(TextView(this).apply {
+                    text = "No active sessions were found."
+                    setTextColor(PersonalAITheme.ColorToken.secondaryText)
+                })
+            }
+        }
+        refresh.setOnClickListener { loadSessions() }
+        loadSessions()
     }
 
     private fun showCapabilityDetail(id: String) {
@@ -567,14 +677,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun reauthenticateThen(action: () -> Unit) {
+    private fun reauthenticateThen(purpose: String = "continue", action: () -> Unit) {
         val password = EditText(this).apply {
             hint = "Vishnu owner password"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         styleField(password)
         AlertDialog.Builder(this).setTitle("Verify owner")
-            .setMessage("Sensitive capability changes require recent owner verification.")
+            .setMessage("Verify your owner password to $purpose.")
             .setView(password).setNegativeButton("Cancel", null)
             .setPositiveButton("Verify") { _, _ ->
                 val body = JSONObject().put("password", password.text.toString())
@@ -631,11 +741,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openPersonalAI() {
-        if (PERSONAL_AI_CLOUD_URL.isBlank()) {
-            status.text = "The production Vishnu URL is disabled in this internal-testing build."
+        val homeUrl = VishnuWebRuntime.homeUrl(
+            configuredUrl = PERSONAL_AI_CLOUD_URL,
+            pairedBase = prefs.getString("vishnu_web_base", null) ?: prefs.getString("base", null),
+        )
+        if (homeUrl == null) {
+            status.text = "Connect this device to a Vishnu HTTPS runtime, then sign in in the secure browser."
             return
         }
-        openUrl(PERSONAL_AI_CLOUD_URL)
+        openUrl(homeUrl)
     }
 
     private fun openUrl(url: String) {

@@ -21,6 +21,28 @@ def test_pwa_direct_home_only_skips_setup_after_server_confirms_local_session() 
     assert "s.options.direct_home_dev && result" in source
 
 
+def test_pwa_hash_routes_require_a_confirmed_trusted_session() -> None:
+    source = (ROOT / "pwa" / "index.html").read_text(encoding="utf-8")
+    assert "async function openRequestedHashRoute(){if(!ownerAuthenticated)return false;" in source
+    assert "enterHomeLanding();await openRequestedHashRoute();" in source
+    assert "window.addEventListener('hashchange',()=>{if(ownerAuthenticated)openRequestedHashRoute()" in source
+
+
+def test_privacy_review_before_saving_uses_canonical_memory_preference() -> None:
+    source = (ROOT / "pwa" / "index.html").read_text(encoding="utf-8")
+    assert "sw('privacy_review_before_saving','Review before saving',reviewOn)" in source
+    assert "if(key==='privacy_review_before_saving'){await api('/memory/preferences',{method:'PATCH',body:JSON.stringify({review_before_saving:next})});return uiPreferences}" in source
+    assert "const memoryPreferences=await api('/memory/preferences')" in source
+    assert "privacy_review_before_saving:memoryPreferences.review_before_saving" in source
+
+
+def test_skills_lab_draft_removal_requires_confirmation_and_preserves_package_boundary() -> None:
+    source = (ROOT / "pwa" / "skills-lab.js").read_text(encoding="utf-8")
+    assert 'data-sl-delete="${esc(item.id)}"' in source
+    assert "Delete this saved skill draft? Any qualified package and simulation evidence will be kept." in source
+    assert "?confirm=true`,{method:'DELETE'}" in source
+
+
 def test_pwa_startup_runs_one_session_check_after_first_run_wrapper_loads() -> None:
     source = (ROOT / "pwa" / "index.html").read_text(encoding="utf-8")
     first_run = (ROOT / "pwa" / "first-run.js").read_text(encoding="utf-8")

@@ -47,11 +47,16 @@ class WorkOrderDetailService:
         return task
 
     @staticmethod
-    def _order_for(work_plan: dict, task_id: str) -> dict:
+    def _order_for(work_plan: dict, task_id: str, plan_id: str) -> dict:
         for raw in work_plan.get("work_orders") or []:
             order = dict(raw)
             meta = ((order.get("resource_scope") or {}).get("metadata") or {})
             if str(meta.get("p10_task_id") or "") == str(task_id):
+                return order
+            # Older projections created by P10WorkBridge identify their source
+            # task in the canonical WorkOrder ID (`<plan-id>:<task-id>`) instead
+            # of duplicating it in resource metadata.
+            if str(order.get("id") or "") in {str(task_id), f"{plan_id}:{task_id}"}:
                 return order
         raise KeyError("canonical WorkOrder not found")
 
@@ -108,7 +113,7 @@ class WorkOrderDetailService:
         p10_plan = autonomy.plan(plan_id, owner_id="owner")
         work_plan = autonomy.work_plan(plan_id, owner_id="owner")
         task = self._task_for(p10_plan, task_id)
-        order = self._order_for(work_plan, task_id)
+        order = self._order_for(work_plan, task_id, plan_id)
         work_order_id = str(order["id"])
         milestone = self._milestone_for(work_plan, work_order_id)
         completion = autonomy.work_order_completion(plan_id, task_id, owner_id="owner")

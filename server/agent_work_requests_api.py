@@ -109,10 +109,22 @@ def agent_work_requests_router(runtime) -> APIRouter:
         except RuntimeError as exc:
             raise HTTPException(409, str(exc)) from exc
 
-        message = (
-            f"Canonical Project Work {'created' if result.get('created') else 'updated'} for this request. "
-            "Vishnu remains execution authority; tools, approvals, Evidence and completion continue through the governed Work runtime."
-        )
+        if result.get("created"):
+            message = (
+                "Canonical Project Work created for this request. "
+                "Vishnu remains execution authority; tools, approvals, Evidence and completion continue through the governed Work runtime."
+            )
+        else:
+            review = result.get("review") if isinstance(result.get("review"), dict) else {}
+            blockers = review.get("blockers")
+            blockers = blockers if isinstance(blockers, list) else []
+            details = "; ".join(str(item).strip()[:240] for item in blockers[:4] if str(item).strip())
+            message = "Work planning is on hold."
+            if details:
+                message += f" {details}"
+            else:
+                message += " Planning needs review before a canonical WorkPlan can be created."
+            message += " No work was dispatched. Review the Project plan before retrying."
         assistant_message = None
         if conversation is not None:
             assistant_message = wf.chat_store.append(

@@ -1,4 +1,4 @@
-﻿# Local Vishnu development: Web + Windows
+# Local Vishnu development: Web + Windows
 
 Use this workflow to run Vishnu in Chrome and its Windows desktop window against one isolated local development data directory. The desktop embeds the same web application shown in Chrome, so both surfaces use the same layout and UI updates. It does not connect to production and does not use the repository's existing `.local-data` directory.
 
@@ -14,7 +14,9 @@ To skip welcome, owner setup, sign-in, passkey, device approval, and recovery sc
 npm.cmd run dev -- -DirectHome
 ```
 
-This shortcut is accepted only when the runtime is bound to loopback, insecure HTTP is enabled by the local launcher, and the connecting client is loopback with no forwarded-proxy headers. It creates a temporary local development device/session so Home APIs work; that device and its sessions are revoked on the next startup when the flag is off or the loopback safeguards do not pass. It does not create or alter an owner account, password, passkey, recovery code, or production configuration. The launchers turn this flag off by default and set it on only when `-DirectHome` is supplied. Omit the switch to return to the normal first-run/sign-in flow. Never set this flag for a hosted runtime.
+This shortcut is accepted only when the runtime is not detected as hosted, is bound to loopback, insecure HTTP is enabled by the local launcher, and the connecting client is loopback with no forwarded-proxy headers. Hosted-provider markers include Railway, Render, Vercel, Netlify, Fly.io, Heroku, Cloud Run, Azure Functions, and AWS Lambda. The server refuses to create its synthetic development device in a detected hosted runtime even if the flag is set. It creates a temporary local development device/session so Home APIs work; that device and its sessions are revoked on the next startup when the flag is off or the loopback safeguards do not pass. Direct Home does not create or alter an owner account, password, passkey, recovery code, or production configuration. It hides the first-run access screen, marks owner creation and restore unavailable, and rejects all first-run mutation APIs for requests accepted as Direct Home. Restart without `-DirectHome` to use the unchanged normal owner setup and recovery flows. The launchers turn this flag off by default and set it on only when `-DirectHome` is supplied. The public access-options response reports Direct Home only when the full startup guard accepted it, matching the session middleware. If the guard rejects startup, the normal first-run/sign-in flow stays in place even when the environment flag is set. Omit the switch to return to the normal first-run/sign-in flow. Never set this flag for a hosted runtime.
+
+Starting with `-DirectHome` also attaches the isolated Intelligence Lab in **SIMULATE** mode so Skills Lab is usable during local product development. Lab state is written under the selected development data directory in its own `intelligence-lab` folder. Simulation never invokes Core tool handlers, and any governed Core action remains subject to normal owner approval. Use `-DisableIntelligenceLab` with `-DirectHome` to keep the Lab off for a particular local run. Without Direct Home, the Lab remains off.
 
 ## Start the web app
 
@@ -55,7 +57,7 @@ The desktop app opens a native window that hosts the same local web interface. I
 
 ## What is and is not shared
 
-Chrome and the embedded desktop window connect to the same local web runtime. Screens 11â€“15 remain a web preview and do not represent native Windows or mobile-specific layouts. Android and iOS entry screens have not yet been moved to the shortened flow, and mobile builds are not qualified by the checks below.
+Chrome and the embedded desktop window connect to the same local web runtime. Screens 11â€“15 remain a web preview and do not represent native Windows or mobile-specific layouts. The Android companion has a debug-only, server-confirmed loopback Direct Home route. The iOS companion now has the same opt-in source path; it still needs an Xcode build and simulator/device qualification. Mobile builds are not qualified by the checks below.
 
 The development data directory defaults to `%TEMP%\vishnu-owner-fresh-20261023`. Both launchers use port 8771 and the same folder. The Windows app stores its trusted-browser cookies in that folder so the first-device setup can resume securely after an app restart. To use a different isolated folder, pass the same `-DataDirectory` value to both launchers. Do not point these launchers at `.local-data` or another owner-data directory.
 
@@ -69,3 +71,6 @@ From the repository root:
 node tests/campaign_demo_live_browser.mjs
 python -m pytest tests/test_web_path_compat.py tests/test_genesis_native_ui_contract.py -q
 ```
+### Local image and scanned-PDF OCR
+
+Knowledge image and scanned-PDF extraction uses an approved local OCR provider. On Windows, install Tesseract separately or point `VISHNU_TESSERACT_CMD` to its `tesseract.exe` before starting Vishnu. `TesseractOcrProvider(command=...)` takes precedence, followed by `VISHNU_TESSERACT_CMD`, then the `tesseract` executable on `PATH`. Vishnu checks that the engine and at least one language pack are usable before advertising image-upload support; if readiness fails, image upload remains unavailable and no external OCR fallback is used.

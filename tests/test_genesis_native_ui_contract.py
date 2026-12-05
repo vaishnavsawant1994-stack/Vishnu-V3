@@ -62,7 +62,7 @@ def test_android_uses_canonical_genesis_design_and_four_step_create() -> None:
     assert '.put("device_name", firstDeviceName.text.toString().trim().take(120))' in create_payload
     assert '.put("device_name", android.os.Build.MODEL' not in create_payload
     assert "CreateDocument" in activity and "Copy All Codes" in activity
-    assert 'setSelection(0)' in activity  # conservative device_only
+    assert 'setSelection(1)' in activity  # recommended progress_only
     assert '.put("data_policy"' in activity
 
 
@@ -79,7 +79,7 @@ def test_ios_uses_canonical_genesis_design_and_four_step_create() -> None:
     assert "Quick review" in view
     assert "Copy all recovery codes" in view
     assert '"data_policy": dataPolicy' in view
-    assert 'dataPolicy = "device_only"' in view
+    assert "NativeDataPolicy.progressOnly.rawValue" in view
     assert 'privacyMode = "local_only"' in view
     assert "accessibilityReduceMotion" in theme
     assert "VishnuGenesisWordmark" in view and "vishnuGenesisInput()" in view

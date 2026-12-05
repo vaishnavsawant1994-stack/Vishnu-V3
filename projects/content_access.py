@@ -33,7 +33,7 @@ class ProjectContentAccess:
                 """SELECT f.id,f.project_id,f.title,f.kind,f.knowledge_id,b.media_type,b.content,b.size_bytes
                    FROM project_files f
                    JOIN project_file_blobs b ON b.file_id=f.id
-                   WHERE f.id=? AND f.project_id=?""",
+                   WHERE f.id=? AND f.project_id=? AND f.trashed_at IS NULL""",
                 (str(file_id), str(project_id)),
             ).fetchone()
         if not row:
@@ -51,7 +51,7 @@ class ProjectContentAccess:
                           b.media_type,b.size_bytes
                    FROM project_files f
                    LEFT JOIN project_file_blobs b ON b.file_id=f.id
-                   WHERE f.project_id=? ORDER BY f.created_at,f.id""",
+                   WHERE f.project_id=? AND f.trashed_at IS NULL ORDER BY f.created_at,f.id""",
                 (str(project_id),),
             ).fetchall()
         return [dict(row) for row in rows]

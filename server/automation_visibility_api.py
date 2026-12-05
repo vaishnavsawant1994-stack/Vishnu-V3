@@ -1,13 +1,18 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
+from pydantic import BaseModel, StrictBool
 
 from automation.projection import AutomationWorkflowProjection
 from security.request_context import current_trusted_request
 
 
+class AutomationEnabledBody(BaseModel):
+    enabled: StrictBool
+
+
 def automation_visibility_router(runtime):
-    """Read-only Stage-6 transport over the canonical AutomationEngine."""
+    """Owner-protected AutomationEngine visibility and state controls."""
     router = APIRouter(prefix='/iphone/api/automation-visibility', tags=['automation-visibility'])
     registry = runtime['device_registry']
     projection = AutomationWorkflowProjection(runtime['automations'])
@@ -23,17 +28,29 @@ def automation_visibility_router(runtime):
         return context
 
     @router.get('/automations')
-    def automations(limit: int = Query(default=50, ge=1, le=100)):
+    def automations(response: Response, limit: int = Query(default=50, ge=1, le=100)):
+        response.headers['Cache-Control'] = 'no-store, private'
         require_owner()
         return {'automations': projection.automations(limit=limit)}
 
+    @router.post('/automations/{automation_id}/enabled')
+    def set_automation_enabled(automation_id: str, body: AutomationEnabledBody):
+        require_owner('workflow:write')
+        engine = runtime['automations']
+        if not any(str(item.get('id')) == str(automation_id) for item in engine.list()):
+            raise HTTPException(404, 'Automation not found')
+        engine.enable(automation_id, body.enabled)
+        return {'automation_id': str(automation_id), 'enabled': body.enabled}
+
     @router.get('/workflows')
-    def workflows(limit: int = Query(default=50, ge=1, le=100)):
+    def workflows(response: Response, limit: int = Query(default=50, ge=1, le=100)):
+        response.headers['Cache-Control'] = 'no-store, private'
         require_owner()
         return {'workflows': projection.workflows(limit=limit)}
 
     @router.get('/runs')
-    def runs(workflow_id: str | None = None, limit: int = Query(default=50, ge=1, le=100)):
+    def runs(response: Response, workflow_id: str | None = None, limit: int = Query(default=50, ge=1, le=100)):
+        response.headers['Cache-Control'] = 'no-store, private'
         context = require_owner()
         return {'runs': projection.runs(
             workflow_id=workflow_id,
@@ -42,5 +59,11 @@ def automation_visibility_router(runtime):
             session_id=context.session_id,
             limit=limit,
         )}
+
+    @router.get('/scheduler')
+    def scheduler(response: Response):
+        response.headers['Cache-Control'] = 'no-store, private'
+        require_owner()
+        return {'scheduler': runtime['automations'].scheduler_status()}
 
     return router

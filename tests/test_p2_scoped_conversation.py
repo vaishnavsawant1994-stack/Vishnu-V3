@@ -4,6 +4,7 @@ from __future__ import annotations
 from agent.executor import AgentExecutor
 from core.personal_ai_runtime import CanonicalTurnRuntime
 from devices.continuity import ContinuityService
+from models.router import InvalidModelResponse
 
 
 class StubMemory:
@@ -80,6 +81,67 @@ def test_scoped_turn_uses_only_verified_metadata_and_own_history():
     assert any(name == "conversation.assistant" for name, _ in events.rows)
 
 
+def test_scoped_turn_can_stream_only_its_final_scoped_answer():
+    class StreamingModels(GuardedModels):
+        def __init__(self):
+            super().__init__()
+            self.stream_calls = []
+
+        def chat_stream(self, text, *, on_delta, **kwargs):
+            self.stream_calls.append((text, kwargs))
+            on_delta('Scoped ')
+            on_delta('answer.')
+            return 'Scoped answer.'
+
+    memory, models, events = StubMemory(), StreamingModels(), Events()
+    executor = AgentExecutor(
+        models=models, tools=ForbiddenTools(), memory=memory, events=events,
+        knowledge=ForbiddenSources(), second_brain=ForbiddenSources(),
+        identity_context_provider=lambda: (_ for _ in ()).throw(
+            AssertionError("Global personal identity context was accessed")),
+    )
+    deltas = []
+    result = executor.chat(
+        "What is finished?", conversation_id="project-1",
+        scoped_context_only=True,
+        verified_context="Project: Verified Work\nGoal: Patient CRM",
+        on_delta=deltas.append,
+    )
+
+    assert result == 'Scoped answer.'
+    assert deltas == ['Scoped ', 'answer.']
+    assert len(models.stream_calls) == 1
+    assert models.turns == []
+    assert [row['content'] for row in memory.entries] == [
+        'What is finished?', 'Scoped answer.'
+    ]
+
+
+def test_attachment_context_forces_sensitive_model_routing():
+    class EmptySources:
+        def context(self, *args, **kwargs):
+            return []
+
+        def search(self, *args, **kwargs):
+            return []
+
+    class InvalidPlan:
+        def plan(self, *args, **kwargs):
+            raise InvalidModelResponse('invalid plan')
+
+    memory, models, events = StubMemory(), GuardedModels(), Events()
+    executor = AgentExecutor(
+        models=models, tools=ForbiddenTools(), memory=memory, events=events,
+        knowledge=EmptySources(), second_brain=EmptySources(),
+    )
+    executor.planner = InvalidPlan()
+
+    result = executor.chat('Review the attached notes.', force_sensitive_context=True)
+
+    assert result == 'Scoped answer, no external actions.'
+    assert models.turns[0][1]['sensitivity'] == 'sensitive'
+
+
 
 def test_scoped_turn_preserves_previous_assistant_history_from_canonical_runtime():
     models = GuardedModels()
@@ -108,7 +170,7 @@ def test_scoped_turn_rejects_missing_server_grounding_before_writing():
     )
     import pytest
 
-    with pytest.raises(ValueError, match="verified server context"):
+    with pytest.raises(ValueError, match="verified canonical context"):
         executor.chat("Hello", conversation_id="x", scoped_context_only=True)
     assert memory.entries == []
 

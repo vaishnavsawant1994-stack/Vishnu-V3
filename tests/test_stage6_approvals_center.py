@@ -40,6 +40,15 @@ def test_pending_is_bounded_and_contains_no_parameter_hash(tmp_path):
     rows=ApprovalsProjection(m).pending(device_id='d',session_id='s',limit=1000)
     assert len(rows)==100 and 'parameter_hash' not in str(rows) and 'secret' not in str(rows)
 
+def test_pending_projection_redacts_destination_credentials_and_unsafe_schemes(tmp_path):
+    m=manager(tmp_path)
+    credentialed=m.create('e1','tool',{},destination='https://example.test/path?api_key=SHOULD_NOT_LEAK')
+    unsafe=m.create('e2','tool',{},destination='javascript:alert(1)')
+    rows={row['approval_id']:row for row in ApprovalsProjection(m).pending()}
+    assert rows[credentialed.id]['destination']=='https://example.test/path?api_key=[redacted]'
+    assert rows[unsafe.id]['destination']=='[redacted]'
+    assert 'SHOULD_NOT_LEAK' not in str(rows)
+
 def make_client(tmp_path, devices, context=True):
     m=manager(tmp_path);agent=SimpleNamespace(approvals=m)
     app=FastAPI()
@@ -76,6 +85,11 @@ def test_read_api_exposes_no_decision_or_dispatch_route(tmp_path):
 def test_approval_projection_redacts_generic_tokens_headers_prompts_and_unsafe_destination(tmp_path):
     m=manager(tmp_path)
     t=m.create('e1','tool',{},device_id='d',session_id='s',destination='javascript:alert(1)')
+    safe=ApprovalsProjection(m).detail(t.id,device_id='d',session_id='s')
+    assert safe['execution_id']=='e1'
+    assert safe['max_uses']==1
+    assert safe['device_bound'] is True and safe['session_bound'] is True
+    assert 'parameter_hash' not in safe
     m.approve(t.id,'e1','tool',{},device_id='d',session_id='s')
     m.begin_dispatch(t.id)
     m.complete_dispatch(t.id,{'token':'secret','headers':{'Authorization':'Bearer x'},'raw_prompt':'hidden','safe':'ok'})

@@ -12,10 +12,12 @@ from file_intelligence import (
     FasterWhisperProvider,
     FileIntelligenceEngine,
     LocalContentIndex,
+    LocalMediaDecoder,
     MediaProbe,
     MediaUnavailable,
     WhisperCppProvider,
     detect_content,
+    discover_local_speech_provider,
     read_subtitles,
 )
 
@@ -181,3 +183,73 @@ def test_media_timestamp_survives_local_index_and_citation(tmp_path: Path):
     assert results[0]["citation"]["source"]["timestamp_end"] == 3.5
     state = index.state(document_id=document.document_id, scope_type="project", scope_id="project-1")
     assert state["metadata"]["media_version"] == document.media_version
+
+
+def test_faster_whisper_discovery_uses_configured_local_cpu_settings(tmp_path, monkeypatch):
+    model = tmp_path / "local-model"
+    model.mkdir()
+    monkeypatch.setenv("VISHNU_WHISPER_MODEL", str(model))
+    monkeypatch.setenv("VISHNU_WHISPER_BACKEND", "faster-whisper")
+    monkeypatch.delenv("VISHNU_WHISPER_DEVICE", raising=False)
+    monkeypatch.delenv("VISHNU_WHISPER_COMPUTE_TYPE", raising=False)
+
+    provider = discover_local_speech_provider()
+
+    assert isinstance(provider, FasterWhisperProvider)
+    assert provider.model_path == model.resolve()
+    assert provider.device == "cpu"
+    assert provider.compute_type == "int8"
+
+
+def test_pyav_decodes_and_normalizes_audio_and_video_without_ffmpeg():
+    av = pytest.importorskip("av")
+    np = pytest.importorskip("numpy")
+    decoder = LocalMediaDecoder(ffmpeg="vishnu-missing-ffmpeg", ffprobe="vishnu-missing-ffprobe")
+
+    source = io.BytesIO()
+    with wave.open(source, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(22050)
+        audio.writeframes(np.zeros(22050, dtype=np.int16).tobytes())
+    normalized = decoder.to_wav(source.getvalue(), filename="speech.wav")
+    with wave.open(io.BytesIO(normalized), "rb") as audio:
+        assert audio.getframerate() == 16000
+        assert audio.getnchannels() == 1
+        assert audio.getsampwidth() == 2
+        assert audio.getnframes() == 16000
+
+    video_bytes = io.BytesIO()
+    container = av.open(video_bytes, mode="w", format="avi")
+    stream = container.add_stream("mpeg4", rate=2)
+    stream.width = 160
+    stream.height = 120
+    stream.pix_fmt = "yuv420p"
+    for value in (0, 50, 100, 150):
+        frame = av.VideoFrame.from_ndarray(np.full((120, 160, 3), value, dtype=np.uint8), format="rgb24")
+        for packet in stream.encode(frame):
+            container.mux(packet)
+    for packet in stream.encode():
+        container.mux(packet)
+    container.close()
+
+    probe = decoder.probe(video_bytes.getvalue(), filename="sample.avi")
+    frames = decoder.keyframes(video_bytes.getvalue(), filename="sample.avi", duration=probe.duration)
+
+    assert probe.has_video
+    assert probe.duration == 2.0
+    assert frames and frames[0][1].startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_faster_whisper_availability_requires_local_model_files_and_package(tmp_path, monkeypatch):
+    import sys
+    from types import ModuleType
+
+    model=tmp_path / "local-model"
+    model.mkdir()
+    provider=FasterWhisperProvider(model_path=model)
+    monkeypatch.setitem(sys.modules,"faster_whisper",ModuleType("faster_whisper"))
+    assert provider.available() is False
+    for name in ("config.json","model.bin","tokenizer.json","vocabulary.txt"):
+        (model/name).write_bytes(b"local")
+    assert provider.available() is True

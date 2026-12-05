@@ -2,7 +2,11 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import sqlite3
 import time
+from zoneinfo import ZoneInfo
+
+import pytest
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -89,6 +93,63 @@ def test_date_only_due_uses_item_timezone_without_flaky_wall_clock(tmp_path):
     clock.set(datetime(2026, 9, 15, 22, 5, tzinfo=timezone.utc))
     due = engine.due_items(include_surfaced=True)
     assert due[0]['overdue'] is True
+
+
+def test_recurring_date_only_items_advance_by_local_calendar_and_survive_restart(tmp_path):
+    clock = Clock(datetime(2026, 3, 28, 12, 0, tzinfo=timezone.utc))
+    path = tmp_path / 'everyday.sqlite3'
+    engine = EverydayIntelligence(path, clock=clock, timezone_name='Europe/Berlin')
+    daily = engine.add('reminder', 'Daily', due_at='2026-03-28', recurrence='daily', timezone_name='Europe/Berlin')
+    weekly = engine.add('task', 'Weekly', due_at='2026-03-28', recurrence='weekly', timezone_name='Europe/Berlin')
+    monthly = engine.add('goal', 'Monthly', due_at='2026-01-31', recurrence='monthly', timezone_name='Europe/Berlin')
+
+    assert engine.complete(daily)
+    assert engine.get(daily)['status'] == 'scheduled'
+    assert engine.get(daily)['due_at'] == '2026-03-29'
+    assert engine.get(daily)['completed_at']
+    assert engine.history(daily)[0]['action'] == 'recurrence_advanced'
+    assert EverydayIntelligence(path).get(daily)['recurrence'] == 'daily'
+    assert not engine.complete(daily), 'the next future occurrence must not be advanced twice'
+    assert engine.get(daily)['due_at'] == '2026-03-29'
+
+    assert engine.complete(weekly)
+    assert engine.get(weekly)['due_at'] == '2026-04-04'
+    assert engine.complete(monthly)
+    assert engine.get(monthly)['due_at'] == '2026-03-31'
+
+
+def test_recurring_timed_item_advances_past_missed_occurrences_preserving_wall_time(tmp_path):
+    clock = Clock(datetime(2026, 3, 30, 12, 0, tzinfo=timezone.utc))
+    engine = EverydayIntelligence(tmp_path / 'everyday.sqlite3', clock=clock)
+    item_id = engine.add('reminder', 'Morning', due_at='2026-03-27T09:00:00', recurrence='daily', timezone_name='Europe/Berlin')
+    assert engine.complete(item_id)
+    next_due = datetime.fromisoformat(engine.get(item_id)['due_at'])
+    assert next_due.astimezone(ZoneInfo('Europe/Berlin')).isoformat().startswith('2026-03-31T09:00:00')
+    assert engine.get(item_id)['status'] == 'scheduled'
+
+
+def test_recurrence_requires_due_date_and_known_frequency(tmp_path):
+    engine = EverydayIntelligence(tmp_path / 'everyday.sqlite3')
+    with pytest.raises(ValueError):
+        engine.add('task', 'No date', recurrence='daily')
+    with pytest.raises(ValueError):
+        engine.add('task', 'Unknown frequency', due_at='2026-01-01', recurrence='hourly')
+
+
+def test_recurring_fields_migrate_existing_everyday_database_without_changing_rows(tmp_path):
+    path = tmp_path / 'legacy-everyday.sqlite3'
+    with sqlite3.connect(path) as con:
+        con.execute('''CREATE TABLE everyday_items(
+            id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,status TEXT NOT NULL,
+            priority REAL NOT NULL,due_at TEXT,context TEXT NOT NULL,source TEXT NOT NULL,
+            created_at TEXT NOT NULL,updated_at TEXT NOT NULL)''')
+        con.execute('''INSERT INTO everyday_items VALUES(
+            'old-1','task','Existing task','scheduled',0.5,'2026-12-01','legacy','user','2026-01-01','2026-01-01')''')
+    engine = EverydayIntelligence(path)
+    item = engine.get('old-1')
+    assert item['title'] == 'Existing task'
+    assert item['recurrence'] is None
+    assert item['recurrence_anchor_day'] is None
 
 
 def test_followup_context_uses_only_existing_authorized_memories(tmp_path):
@@ -210,9 +271,15 @@ def test_owner_everyday_api_requires_trust_and_filters_sensitive_related_context
     app.include_router(everyday_intelligence_router({'device_registry': Registry(), 'everyday_intelligence': engine}))
     client = TestClient(app)
     assert client.get('/iphone/api/everyday/active').status_code == 401
+    dismiss_id = engine.add('reminder', 'Dismiss through owner API')
+    assert client.post(f'/iphone/api/everyday/{dismiss_id}/dismiss').status_code == 401
     client.cookies.set('pa_device', 'dev-1')
     client.cookies.set('pa_token', 'token-1')
     assert client.get('/iphone/api/everyday/active').status_code == 200
+    dismissed = client.post(f'/iphone/api/everyday/{dismiss_id}/dismiss')
+    assert dismissed.status_code == 200
+    assert dismissed.json()['status'] == 'dismissed'
+    assert client.post(f'/iphone/api/everyday/{dismiss_id}/dismiss').status_code == 409
     context = client.get(f'/iphone/api/everyday/{item_id}/context')
     assert context.status_code == 200
     payload = json.dumps(context.json())

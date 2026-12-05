@@ -23,9 +23,19 @@ try {
   await missionControl.click();
 
   await page.waitForFunction(() => document.querySelector('#modulePanel')?.dataset.surface === 'dashboard', { timeout: 15000 });
-  await page.getByText('Dashboard stays separate from Home').waitFor();
+  const dashboard = page.locator('#moduleBody');
+  await dashboard.getByRole('heading', { name: 'Operational health' }).waitFor();
+  await dashboard.getByRole('heading', { name: 'Alerts & actions' }).waitFor();
+  assert.equal(await dashboard.locator('[data-dashboard-module]').count(), 9,
+    'Mission Control must show the live status cards for its supported destinations');
+  const refresh = page.waitForResponse(response =>
+    response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/system/status'),
+  );
+  await dashboard.locator('[data-dashboard-refresh]').click();
+  assert.equal((await refresh).status(), 200, 'Refresh overview must reload the canonical system status');
+  await dashboard.getByRole('heading', { name: 'Operational health' }).waitFor();
   assert.deepEqual(errors, [], 'Mobile Direct Home navigation should not produce browser errors');
-  console.log('Direct Home mobile navigation passed: More opens Mission Control from the real Home route.');
+  console.log('Direct Home mobile navigation passed: More opens Mission Control, all nine status destinations render, and Refresh reloads canonical system status.');
 } finally {
   await browser.close();
 }

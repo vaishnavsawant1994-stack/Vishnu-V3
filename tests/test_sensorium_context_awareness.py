@@ -2,9 +2,16 @@ from __future__ import annotations
 
 import asyncio
 import time
+from types import SimpleNamespace
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 import pytest
 
+from data_plane.runtime import get_data_plane
+from devices.registry import DeviceRegistry
+from memory.store import MemoryStore
 from sensorium.attention import AttentionManager
 from sensorium.context_service import MobileContextService
 from sensorium.episodic_memory import EpisodicMemoryManager
@@ -16,6 +23,7 @@ from sensorium.proactive import ProactivePhysicalAssistant
 from sensorium.sensor_health import SensorHealthMonitor
 from sensorium.sensor_permissions import SensorPermissionStore
 from sensorium.world_model import TemporalWorldModel
+from server.sensorium_context_api import sensorium_context_router
 
 
 class FakeVault:
@@ -104,6 +112,36 @@ def test_sensor_permissions_are_session_only_audited_and_restart_invalidates(tmp
     restarted = SensorPermissionStore(path)
     assert restarted.permission("phone", "location")["mode"] == "ask"
     assert restarted.allows("phone", "location", session_id="location-session-123") is False
+
+
+def test_sensorium_episode_memory_is_device_only_under_any_default_policy(tmp_path):
+    registry = DeviceRegistry(tmp_path / 'devices.sqlite3')
+    device, token = registry.enroll('Owner phone', 'pytest')
+    registry.set_permissions(device['id'], registry.OWNER_SCOPES)
+    runtime = {
+        'device_registry': registry,
+        'settings': SimpleNamespace(data_dir=tmp_path / 'runtime'),
+        'memory': MemoryStore(tmp_path / 'memory.sqlite3'),
+    }
+    app = FastAPI()
+    app.include_router(sensorium_context_router(runtime))
+    client = TestClient(app)
+    data_plane = get_data_plane(runtime)
+    data_plane.update_settings(default_policy='sync_everywhere')
+
+    response = client.post('/sensorium/v2/episodes', headers={
+        'Authorization': f'Bearer {token}', 'X-Device-ID': device['id'],
+    }, json={
+        'mode': 'event', 'summary': 'A privacy-processed sensor event',
+        'modalities': ['location'], 'event': {'area': 'coarse-zone'},
+    })
+    assert response.status_code == 200, response.text
+    memory_id = response.json()['memory_id']
+    item = data_plane.item(f'memory:{memory_id}')
+    assert item['entity_type'] == 'sensorium_episode'
+    assert item['storage_policy'] == 'device_only'
+    assert not item['remote_access_allowed']
+    assert item['metadata'] == {'status': 'active'}
 
 
 def test_revoke_all_removes_every_active_sensor_session(tmp_path):

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 import zipfile
 
 import pytest
@@ -30,6 +31,7 @@ def test_web_builder_generates_verified_secret_free_artifact(tmp_path):
     product = store.create(
         name="ACME Research Employee",
         product_type="ai_employee",
+        source_project_id="internal-project-client-secret",
         targets=["web"],
     )
     store.set_ai_policy(
@@ -65,6 +67,8 @@ def test_web_builder_generates_verified_secret_free_artifact(tmp_path):
         assert {"index.html", "runtime.js", "runtime.css", "manifest.json"} <= names
         manifest_text = archive.read("manifest.json").decode("utf-8")
         manifest = json.loads(manifest_text)
+        assert "source_project_id" not in manifest
+        assert "internal-project-client-secret" not in manifest_text
         assert "vault://owner/acme/openai" not in manifest_text
         assert "secret_ref" not in manifest_text
         assert manifest["ai_policy"]["credentials"] == "runtime-provisioned"
@@ -76,6 +80,22 @@ def test_web_builder_generates_verified_secret_free_artifact(tmp_path):
     # Execution is idempotent once verified evidence exists.
     again = builder.execute(product["id"], request["id"])
     assert again["checksum"] == completed["checksum"]
+
+
+def test_concurrent_web_build_attempts_use_isolated_temporary_files(tmp_path):
+    store, _lifecycle, builder = _runtime(tmp_path)
+    product = store.create(name="Concurrent Build", targets=["web"])
+    store.create_version(product["id"], version="0.1.0")
+    request = _build(store, product["id"], "web")
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        results = list(workers.map(lambda _index: builder.execute(product["id"], request["id"]), range(2)))
+
+    assert all(result["status"] == "succeeded" for result in results)
+    assert all(result["metadata"]["artifact_ready"] is True for result in results)
+    artifact, verified = builder.resolve_artifact(product["id"], request["id"])
+    assert artifact.is_file()
+    assert verified["checksum"] == results[-1]["checksum"]
+    assert list(artifact.parent.glob("*.partial")) == []
 
 
 def test_pwa_builder_contains_installable_shell(tmp_path):

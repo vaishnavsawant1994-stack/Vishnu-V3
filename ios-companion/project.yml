@@ -9,6 +9,8 @@ settings:
     MARKETING_VERSION: 0.6.0
     CURRENT_PROJECT_VERSION: 1
     VISHNU_PASSKEY_DOMAIN: passkeys.invalid
+    VISHNU_CAPABILITY_HOST: ""
+    VISHNU_DIRECT_HOME_URL: ""
 targets:
   PersonalAICompanion:
     type: application

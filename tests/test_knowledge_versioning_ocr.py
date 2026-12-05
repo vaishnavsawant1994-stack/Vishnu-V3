@@ -6,6 +6,8 @@ import zipfile
 import pytest
 from PIL import Image
 from reportlab.pdfgen import canvas
+from docx import Document
+from openpyxl import Workbook
 
 from knowledge.store import KnowledgeError, KnowledgeOcrUnavailable, KnowledgeStore
 
@@ -24,6 +26,14 @@ class FakeLocalOcr:
 class FakeExternalOcr(FakeLocalOcr):
     external = True
     name = 'fake-external'
+
+
+class FakeEmptyOcr:
+    external = False
+    name = 'fake-empty-local'
+
+    def extract(self, data: bytes, *, filename: str, access_class: str):
+        return [{'text': '   ', 'page': 1}]
 
 
 def store(tmp_path, **kwargs):
@@ -45,6 +55,50 @@ def image_bytes(size=(120, 80), fmt='PNG'):
     output = io.BytesIO()
     image.save(output, format=fmt)
     return output.getvalue()
+
+
+def docx_bytes(text):
+    output = io.BytesIO()
+    document = Document()
+    document.add_paragraph(text)
+    document.save(output)
+    return output.getvalue()
+
+
+def xlsx_bytes(text):
+    output = io.BytesIO()
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = 'Billing'
+    sheet.append(['reference', 'amount'])
+    sheet.append([text, 42])
+    workbook.save(output)
+    return output.getvalue()
+
+
+@pytest.mark.parametrize(('filename', 'data', 'needle'), [
+    ('guide.txt', b'TextFormatNeedle123 is searchable.', 'TextFormatNeedle123'),
+    ('guide.md', b'MarkdownFormatNeedle123 is searchable.', 'MarkdownFormatNeedle123'),
+    ('guide.markdown', b'LongMarkdownFormatNeedle123 is searchable.', 'LongMarkdownFormatNeedle123'),
+    ('records.csv', b'key,value\nCsvFormatNeedle123,42', 'CsvFormatNeedle123'),
+    ('records.json', b'{"key":"JsonFormatNeedle123","value":42}', 'JsonFormatNeedle123'),
+    ('guide.docx', docx_bytes('DocxFormatNeedle123 is searchable.'), 'DocxFormatNeedle123'),
+    ('records.xlsx', xlsx_bytes('XlsxFormatNeedle123'), 'XlsxFormatNeedle123'),
+], ids=['txt', 'md', 'markdown', 'csv', 'json', 'docx', 'xlsx'])
+def test_supported_text_and_office_formats_are_searchable_with_citations(tmp_path, filename, data, needle):
+    knowledge = store(tmp_path)
+    document = knowledge.ingest(filename=filename, data=data, source='format-matrix', access_class='owner')
+
+    hits = knowledge.search(needle, access_classes={'owner'})
+
+    assert hits, f'{filename} content should be extracted into the Knowledge search index'
+    citation = hits[0]['citation']
+    assert citation['document_id'] == document['id']
+    assert citation['lineage_id'] == document['lineage_id']
+    assert citation['version'] == 1
+    assert citation['source'] == 'format-matrix'
+    if filename.endswith('.xlsx'):
+        assert citation['location']['sheet'] == 'Billing'
 
 
 def test_changed_document_creates_immutable_version_lineage_and_current_search(tmp_path):
@@ -127,6 +181,15 @@ def test_ocr_unavailable_and_private_external_ocr_fail_closed(tmp_path):
     external = store(tmp_path / 'external', ocr_provider=FakeExternalOcr())
     with pytest.raises(KnowledgeOcrUnavailable, match='private images'):
         external.ingest(filename='private.png', data=image_bytes(), access_class='private')
+
+
+def test_image_with_no_readable_ocr_text_is_rejected_without_creating_record(tmp_path):
+    knowledge = store(tmp_path, ocr_provider=FakeEmptyOcr())
+
+    with pytest.raises(KnowledgeError, match='No readable text'):
+        knowledge.ingest(filename='blank-scan.png', data=image_bytes(), access_class='owner')
+
+    assert knowledge.list() == []
 
 
 def test_malformed_and_oversized_pixel_images_are_rejected_deterministically(tmp_path):

@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PATH = ROOT / "docs" / "ui" / "ui_truth.json"
 PAGE_SPEC = ROOT / "docs" / "ui" / "PAGE_SPECIFICATIONS.md"
+SCREEN_MATRIX = ROOT / "docs" / "ui" / "CURRENT_REQUIRED_SCREEN_MATRIX.md"
 ALLOWED_STATUS = {"complete", "partial", "experimental", "blocked", "missing", "orphaned", "disconnected", "placeholder", "internal"}
 ALLOWED_PLATFORM = {"complete", "partial", "experimental", "blocked", "missing", "not_verified", "n/a"}
 REQUIRED_FIELDS = {
@@ -20,7 +21,7 @@ CANONICAL_IDS = (
     "AUTH-001","AUTH-002","AUTH-003","HOME-001","CHAT-001","CHAT-002","MEM-001","MEM-002",
     "KNW-001","KNW-002","ACT-001","ATT-001","ACT-002","WRK-001","WRK-002","WRK-003",
     "AUT-001","AUT-002","PRJ-001","PRJ-002","PRD-001","PRD-002","APP-001","APP-002",
-    "CAP-001","CAP-002","CAP-003","DEV-001","DEV-002","DAT-001","DAT-002","MOD-001","MOD-002",
+    "CAP-001","CAP-002","CAP-003","INT-001","DEV-001","DEV-002","DAT-001","DAT-002","MOD-001","MOD-002",
     "VOC-001","VOC-002","VOC-003","SEN-001","SEN-002","CTL-001","SEC-001","SEC-002","SEC-003",
     "APR-001","PRI-001","REC-001","NOT-001","SYS-001","SYS-002","SYS-003","SYS-004",
     "SET-001","SET-002","SET-003","SET-004","SET-005",
@@ -70,17 +71,43 @@ def main() -> int:
     if absent_from_specs:
         raise SystemExit(f"PAGE_SPECIFICATIONS.md missing canonical IDs: {absent_from_specs}")
 
+    matrix_text = SCREEN_MATRIX.read_text(encoding="utf-8")
+    platform_labels = {
+        "complete": "C", "partial": "P", "experimental": "E", "blocked": "B",
+        "missing": "M", "not_verified": "NV", "n/a": "N/A",
+    }
+    expected_rows = []
+    for screen in screens:
+        values = [
+            screen["id"], screen["name"], "Yes" if screen["required"] else "No",
+            "Yes" if screen["exists"] else "No", "Yes" if screen["reachable"] else "No",
+            platform_labels.get(screen["backend_connected"], str(screen["backend_connected"]).upper()),
+            *(platform_labels.get(screen[key], str(screen[key]).upper()) for key in ("desktop", "pwa", "android", "ios")),
+            "V" if screen["visual_verified"] else "NV", "V" if screen["a11y_verified"] else "NV",
+            screen["status"].upper(),
+        ]
+        expected_rows.append("| " + " | ".join(values) + " |")
+    matrix_rows = [
+        line for line in matrix_text.splitlines()
+        if re.match(r"^\| [A-Z]{3,4}-\d{3} \|", line)
+    ]
+    if matrix_rows != expected_rows:
+        raise SystemExit("CURRENT_REQUIRED_SCREEN_MATRIX.md rows drifted from ui_truth.json")
+
     summary = data.get("summary") or {}
     expected = {
-        "canonical_required": 63,
+        "canonical_required": 64,
         "implemented_canonical": sum(bool(item["exists"]) for item in screens),
         "complete": sum(item["status"] == "complete" for item in screens),
         "partial": sum(item["status"] == "partial" for item in screens),
         "experimental": sum(item["status"] == "experimental" for item in screens),
         "missing": sum(item["status"] == "missing" for item in screens),
         "visual_verified": sum(bool(item["visual_verified"]) for item in screens),
-        "platform_slots_classified": 252,
-        "source_proven_platform_instances": sum(
+        "platform_slots_classified": 256,
+        # This count validates inventory classifications only. It does not
+        # inspect platform source or runtime reachability; those require the
+        # separate route and behavior audits.
+        "classified_platform_instances": sum(
             item[platform] in {"complete", "partial", "experimental", "blocked"}
             for item in screens for platform in ("desktop", "pwa", "android", "ios")
         ),
@@ -90,8 +117,9 @@ def main() -> int:
             raise SystemExit(f"summary.{key}={summary.get(key)!r}, expected {value!r}")
 
     print(
-        f"UI truth valid: 63 canonical screens; exact ID set and page specifications covered; "
-        f"{expected['source_proven_platform_instances']} source-proven platform implementations"
+        f"UI truth valid: 64 canonical screens; exact ID set and page specifications covered; "
+        f"{expected['classified_platform_instances']} platform implementation classifications "
+        f"(counts only; source presence and runtime reachability are audited separately)"
     )
     return 0
 

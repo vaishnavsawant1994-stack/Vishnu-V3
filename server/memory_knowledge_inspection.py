@@ -98,6 +98,11 @@ def memory_knowledge_inspection_router(runtime):
         authenticate(pa_device, pa_token, 'knowledge:read')
         return knowledge.ocr_status()
 
+    @router.get('/knowledge/media/status')
+    def knowledge_media_status(pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
+        authenticate(pa_device, pa_token, 'knowledge:read')
+        return knowledge.media_status
+
     @router.get('/knowledge/{document_id}/versions')
     def knowledge_versions(document_id: str, pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
         device_id = authenticate(pa_device, pa_token, 'knowledge:read')

@@ -63,6 +63,32 @@ def test_owner_cancellation_stops_active_workflow_cooperatively(tmp_path):
     assert engine.runs()[0]['status'] == 'cancelled'
 
 
+def test_second_engine_startup_preserves_a_live_run_lease(tmp_path):
+    path = tmp_path / 'shared-workflows.sqlite3'
+    executor = BlockingExecutor()
+    first = AutomationEngine(path, executor=executor)
+    workflow_id = first.create_workflow('Live owner', {'type': 'manual'}, [
+        {'kind': 'prompt', 'prompt': 'wait', 'retries': 0},
+    ])
+    run_id = first.run_workflow(workflow_id, background=True)
+    assert executor.started.wait(2)
+
+    second = AutomationEngine(path, executor=ImmediateExecutor())
+    live = second._run(run_id)
+    assert live['status'] == 'running'
+    assert live['worker_instance_id'] == first._instance_id
+    assert live['worker_lease_until'] > time.time()
+
+    first.cancel_run(run_id)
+    for _ in range(100):
+        if first._run(run_id)['status'] == 'cancelled':
+            break
+        time.sleep(.01)
+    assert first._run(run_id)['status'] == 'cancelled'
+    first.stop()
+    second.stop()
+
+
 def test_cancelled_run_cannot_be_overwritten_as_completed(tmp_path):
     class SlowReturnExecutor:
         def __init__(self): self.started = threading.Event(); self.release = threading.Event()
@@ -135,6 +161,37 @@ def test_workflow_recurring_weekday_schedule_uses_timezone_and_weekdays_only():
     after = datetime.fromisoformat('2026-10-09T03:00:00+00:00')  # Friday, 8:30 AM IST
     next_run = datetime.fromisoformat(AutomationEngine._next_recurring_run(trigger, after))
     assert next_run.astimezone(timezone.utc).isoformat() == '2026-10-12T02:30:00+00:00'
+
+
+def test_recurring_schedule_moves_nonexistent_spring_time_forward_by_dst_gap():
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+
+    trigger = {
+        'type': 'schedule', 'repeat': 'weekly', 'weekday': 6,
+        'timezone': 'Europe/Berlin', 'local_time': '02:30',
+    }
+    after = datetime.fromisoformat('2026-03-28T12:00:00+01:00')
+    next_run = datetime.fromisoformat(AutomationEngine._next_recurring_run(trigger, after))
+    local = next_run.astimezone(ZoneInfo('Europe/Berlin'))
+    assert local.isoformat() == '2026-03-29T03:30:00+02:00'
+    assert next_run.astimezone(timezone.utc).isoformat() == '2026-03-29T01:30:00+00:00'
+
+
+def test_recurring_schedule_uses_first_fall_back_occurrence_and_does_not_duplicate():
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+
+    trigger = {
+        'type': 'schedule', 'repeat': 'weekly', 'weekday': 6,
+        'timezone': 'Europe/Berlin', 'local_time': '02:30',
+    }
+    before_fallback = datetime.fromisoformat('2026-10-24T12:00:00+02:00')
+    first = datetime.fromisoformat(AutomationEngine._next_recurring_run(trigger, before_fallback))
+    assert first.astimezone(ZoneInfo('Europe/Berlin')).isoformat() == '2026-10-25T02:30:00+02:00'
+    after_second_fold_begins = datetime.fromisoformat('2026-10-25T01:15:00+00:00')
+    following = datetime.fromisoformat(AutomationEngine._next_recurring_run(trigger, after_second_fold_begins))
+    assert following.astimezone(timezone.utc).isoformat() == '2026-11-01T01:30:00+00:00'
 
 
 def test_workflow_update_persists_review_policy(tmp_path):

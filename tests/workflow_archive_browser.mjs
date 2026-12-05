@@ -27,7 +27,7 @@ try{
    if(options.method==='POST'&&path.endsWith('/restore')){const item=window.saved.find(workflow=>workflow.id==='wf-1');item.archived_at=null;item.enabled=item.archived_enabled;item.paused=item.archived_paused;return item}
    return {workflows:path.includes('include_archived=true')?window.saved:window.saved.filter(workflow=>!workflow.archived_at),runs:window.runs};
   };
-  window.workflowPageFilter='all';window.workflowPageQuery='';window.renderWorkflowPage=eval('('+render+')');
+  window.workflowPageFilter='all';window.workflowPageQuery='';window.workflowSchedulerStatus=null;window.workflowScheduleSummary=()=> 'Manual workflow';window.renderWorkflowPage=eval('('+render+')');
   window.loadWorkflows=async()=>{const data=await api('/workflows'+(window.workflowPageFilter==='archived'?'?include_archived=true':''));window.renderWorkflowPage(data.workflows||[],data.runs||[])};
   window.renderWorkflowPage(window.saved,window.runs);
  },render);

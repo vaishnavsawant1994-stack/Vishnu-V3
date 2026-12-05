@@ -3,7 +3,7 @@
   const sections = [
     ['overview', 'Overview', 'shield'], ['providers', 'AI Providers', 'brain'],
     ['services', 'Connected Services', 'link'], ['permissions', 'Permissions', 'lock'],
-    ['security', 'Security', 'shield'], ['backups', 'Data & Backups', 'database'],
+    ['security', 'Security', 'shield'], ['recovery', 'Recovery', 'check'], ['backups', 'Data & Backups', 'database'],
     ['audit', 'Audit Log', 'activity'],
   ];
   const appNav = [
@@ -31,7 +31,7 @@
   const icon = (name, cls='') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[name] || paths.activity}</g></svg>`;
   const call = (path, options) => window.api(path, options);
   const title = key => sections.find(item => item[0]===key)?.[1] || 'Owner Controls';
-  const time = value => { if (!value) return 'Unavailable'; const d=new Date(value); return Number.isNaN(d.getTime())?'Unavailable':new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(d); };
+  const time = value => { if (!value) return 'Unavailable'; const d=new Date(value); return Number.isNaN(d.getTime())?'Unavailable':(typeof window.formatUserDateTime==='function'?window.formatUserDateTime(d):new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(d)); };
   const since = value => { if (!value) return 'No recorded sync'; const seconds=Math.max(0,(Date.now()-new Date(value).getTime())/1000); if (!Number.isFinite(seconds)) return 'Unavailable'; if(seconds<60)return 'Just now'; if(seconds<3600)return `${Math.floor(seconds/60)} min ago`; if(seconds<86400)return `${Math.floor(seconds/3600)} hr ago`; return `${Math.floor(seconds/86400)} days ago`; };
   const button = (text, action, cls='oc-button') => `<button type="button" class="${cls}" data-oc-action="${action}">${text}</button>`;
   const status = (label, tone='neutral') => `<span class="oc-status ${tone}"><i aria-hidden="true"></i>${esc(label)}</span>`;
@@ -59,6 +59,7 @@
     if(section==='services')return `${heroSkeleton}${skeleton('oc-skel-section')}${skeleton('oc-skel-toolbar')}${Array.from({length:6},()=>panelRows(1)).join('')}`;
     if(section==='permissions')return `${heroSkeleton}${skeleton('oc-skel-section')}${Array.from({length:8},()=>panelRows(1)).join('')}${panelRows(4)}${panelRows(3)}`;
     if(section==='security')return `${heroSkeleton}${panelRows(4)}${panelRows(5)}${panelRows(4)}${panelRows(4)}`;
+    if(section==='recovery')return `${heroSkeleton}<div class="oc-metric-grid">${Array.from({length:3},()=>panelRows(1)).join('')}</div><div class="oc-two-col">${panelRows(4)}${panelRows(4)}${panelRows(3)}</div>`;
     if(section==='backups')return `${heroSkeleton}<div class="oc-metric-grid">${Array.from({length:4},()=>panelRows(1)).join('')}</div><div class="oc-two-col">${panelRows(4)}${panelRows(4)}${panelRows(4)}${panelRows(4)}</div>${panelRows(5)}`;
     return `${heroSkeleton}${skeleton('oc-skel-toolbar')}${panelRows(10)}`;
   }
@@ -121,7 +122,7 @@
       </main>
     </div>`;
   }
-  function pageSubtitle(key) { return ({overview:'Manage how Vishnu works for you, what it can access, and keep your data safe.',providers:'Manage the AI models and providers used by Vishnu.',services:'Connect and manage the external services Vishnu can use for you.',permissions:'Control what Vishnu can do, access, and when to ask for your approval.',security:'Keep Vishnu and your data secure with advanced protection and control.',backups:'Keep your data safe, backed up and under your control.',audit:'Track important activity, changes and access across your account.'})[key]; }
+  function pageSubtitle(key) { return ({overview:'Manage how Vishnu works for you, what it can access, and keep your data safe.',providers:'Manage the AI models and providers used by Vishnu.',services:'Connect and manage the external services Vishnu can use for you.',permissions:'Control what Vishnu can do, access, and when to ask for your approval.',security:'Keep Vishnu and your data secure with advanced protection and control.',recovery:'Check your owner recovery methods, encrypted backups, and lost-device options.',backups:'Keep your data safe, backed up and under your control.',audit:'Track important activity, changes and access across your account.'})[key]; }
   function hero(heading,copy,checks,asideTitle,asideRows) {
     return `<section class="oc-hero"><div class="oc-hero-copy"><h2>${esc(heading)}</h2><p>${esc(copy)}</p><div class="oc-trust">${checks.map(text=>`<span>${icon('check')} ${esc(text)}</span>`).join('')}</div></div><div class="oc-sphere-wrap"><span class="settings-orb oc-sphere-slot" aria-hidden="true"></span></div><aside class="oc-hero-status"><h3>${esc(asideTitle)}</h3>${asideRows.map(([text,tone='good'])=>`<div>${icon(tone==='good'?'check':tone==='warn'?'warning':'activity')}<span>${esc(text)}</span>${icon('chevron')}</div>`).join('')}</aside></section>`;
   }
@@ -214,6 +215,24 @@
       <div class="oc-note">This app exposes owner password, passkeys, recovery codes, and trusted devices. It does not report 2FA, session timeout, location restrictions, or encryption state, so those controls are not represented as enabled.</div>`;
   }
   function settingRow(label,value,action,tone) { return `<div class="oc-setting-row"><div><strong>${esc(label)}</strong><small>${esc(value)}</small></div>${status(value,tone)}<button type="button" class="oc-text-button" data-oc-action="${action}">Manage</button></div>`; }
+  function recoveryPage() {
+    const sec=state.data.security||{},backupData=state.data.backups||{},rows=safeArray(backupData,'backups'),devices=activeDevices(),restoreStatus=backupData.restore_status||null,restoreAvailable=backupData.restore_at_restart_available===true;
+    const backupUnavailable=Boolean(state.errors.backups)||backupData.available===false;
+    const codes=Number.isInteger(sec.recovery_codes_remaining)?sec.recovery_codes_remaining:null;
+    const verified=rows.find(item=>item.status==='verified'&&item.encrypted===true);
+    const ownerRecovery=codes===null?'Status unavailable':codes>0?`${codes} unused recovery code${codes===1?'':'s'}`:'No unused recovery codes';
+    const backupRecovery=backupUnavailable?'Encrypted backup status unavailable':verified?`Verified backup · ${since(verified.created_at)}`:rows.length?'Backup stored · integrity check required':'No encrypted backup yet';
+    const bothAvailable=codes!==null&&codes>0&&Boolean(verified);
+    return `${hero('Know how to recover Vishnu','Review owner-access recovery, verified encrypted backups, and lost-device steps. Restore remains coordinated through the documented offline recovery process.',['Recovery codes are never shown here','Backups remain encrypted'],'Recovery readiness',[[ownerRecovery,codes>0?'good':'warn'],[backupRecovery,verified?'good':backupUnavailable?'warn':'neutral'],[`${devices.length} active trusted device${devices.length===1?'':'s'}`,devices.length?'neutral':'warn']])}
+      <div class="oc-metric-grid"><article><span class="oc-card-icon ${codes>0?'green':'amber'}">${icon('lock')}</span><strong>${esc(codes===null?'Unknown':String(codes))}</strong><small>Unused recovery codes</small></article><article><span class="oc-card-icon ${verified?'green':'amber'}">${icon('database')}</span><strong>${esc(backupUnavailable?'Unavailable':verified?'Verified':rows.length?'Needs verification':'None')}</strong><small>Latest encrypted backup</small></article><article><span class="oc-card-icon blue">${icon('activity')}</span><strong>${devices.length}</strong><small>Active trusted devices</small></article></div>
+      ${state.errors.security?`<div class="oc-inline-warning" role="alert">Owner recovery-code status could not be loaded. ${button('Retry','recovery-refresh','oc-text-button')}</div>`:''}
+      ${state.errors.backups?`<div class="oc-inline-warning" role="alert">Encrypted backup status could not be loaded. ${button('Retry','recovery-refresh','oc-text-button')}</div>`:''}
+      <div class="oc-two-col"><section class="oc-panel"><div class="oc-panel-title"><span class="oc-card-icon purple">${icon('lock')}</span><div><h3>Recover owner access</h3><p>One-time codes restore owner access only; they do not restore encrypted backup data.</p></div></div><div class="oc-setting-row"><div><strong>Recovery codes</strong><small>${esc(ownerRecovery)}</small></div>${status(codes>0?'Available':codes===null?'Unavailable':'Action required',codes>0?'good':'warn')}</div>${button('Manage sign-in and recovery codes','security','oc-button')}</section>
+      <section class="oc-panel"><div class="oc-panel-title"><span class="oc-card-icon blue">${icon('database')}</span><div><h3>Recover saved data</h3><p>${esc(backupRecovery)}. A stored file must pass integrity verification before you rely on it.</p></div></div>${verified?`<div class="oc-backup-row"><div><strong>${esc(time(verified.created_at))}</strong><small>${esc(((Number(verified.size_bytes)||0)/1024/1024).toFixed(2))} MB · encrypted</small></div>${status('Verified','good')}<button type="button" class="oc-text-button" data-oc-backup-download="${esc(verified.id)}">Download</button></div>`:rows.length?`<div class="oc-backup-row"><div><strong>${esc(time(rows[0].created_at))}</strong><small>Integrity verification is required before relying on it.</small></div><button type="button" class="oc-text-button" data-oc-backup-verify="${esc(rows[0].id)}">Verify</button><button type="button" class="oc-text-button" data-oc-backup-download="${esc(rows[0].id)}">Download encrypted copy</button></div>`:'<div class="oc-empty compact">Create an encrypted backup so this installation has a recoverable data copy.</div>'}${backupData.can_create===true?button('Create encrypted backup','backup-create','oc-button primary'):''}<p class="oc-muted-copy">Export a portable encrypted recovery package for setup on an eligible new Vishnu runtime. The key file is passphrase-protected; the passphrase is never included.</p>${button('Export portable recovery','portable-recovery-export','oc-button')}${button('Review backup history','recovery-backups','oc-button')}</section>
+      <section class="oc-panel"><div class="oc-panel-title"><span class="oc-card-icon amber">${icon('warning')}</span><div><h3>If a device is lost</h3><p>Revoke access for a lost device from the trusted-device list. Recovery codes do not revoke sessions.</p></div></div><div class="oc-setting-row"><div><strong>Active trusted devices</strong><small>${devices.length} currently active</small></div>${status(devices.length?'Review recommended':'None reported',devices.length?'neutral':'warn')}</div>${button('Review trusted devices','devices','oc-button')}</section></div>
+      <section class="oc-panel"><div class="oc-panel-title"><span class="oc-card-icon amber">${icon('warning')}</span><div><h3>Restore data</h3><p>Restore runs only after the local Direct Home launcher restarts, before it opens Vishnu's databases.</p></div></div>${restoreStatus?.status==='applied'?'<p class="oc-inline-warning" role="status">The queued restore completed before this runtime opened its databases. Existing device credentials, sessions, and security policy were preserved.</p>':restoreStatus?.status==='failed'?`<p class="oc-inline-warning" role="alert">${esc(restoreStatus.message||'The queued restore failed. The prior data was rolled back.')}</p>`:''}${restoreStatus?.status==='restart_required'?`<p class="oc-inline-warning" role="status">Restore of ${esc(restoreStatus.backup_id)} is queued. Stop and restart this local Direct Home launcher to apply it.</p>`:restoreStatus?.status==='interrupted'?'<p class="oc-inline-warning" role="alert">A prior restore was interrupted. Preserve this data directory and use offline recovery before restarting Vishnu.</p>':restoreAvailable?verified?`<button type="button" class="oc-button primary" data-oc-backup-restore="${esc(verified.id)}">Restore from verified backup</button><small class="oc-muted-copy">Your active data remains unchanged until you stop and restart the local Direct Home launcher.</small>`:`<p class="oc-muted-copy">Verify an encrypted backup in Backup history before scheduling a restore.</p>${button('Review backup history','recovery-backups','oc-button')}`:'<p class="oc-muted-copy">Live restore scheduling is available only in an explicitly enabled, unproxied loopback Direct Home session.</p><button type="button" class="oc-button" disabled aria-describedby="ocRecoveryRestoreUnavailable">Restore from backup</button><small id="ocRecoveryRestoreUnavailable" class="oc-muted-copy">Production restore requires an operator-managed maintenance window.</small>'}</section>
+      <div class="oc-note">${bothAvailable?'Owner access and encrypted data recovery methods are both available.':'Recovery readiness is partial; review the statuses above and create or verify a backup where needed.'} Recovery codes, credentials, backup contents, and encryption keys are not displayed on this page.</div>`;
+  }
   function backupsPage() {
     const backupData=state.data.backups||{},rows=safeArray(backupData,'backups'),unavailable=Boolean(state.errors.backups)||backupData.available===false,canCreate=backupData.can_create===true,bytes=Number(backupData.total_size_bytes)||0,latest=rows[0];
     const size=bytes?`${(bytes/1024/1024/1024).toFixed(2)} GB`:'0 GB';
@@ -226,8 +245,8 @@
       <section class="oc-panel"><div class="oc-panel-title"><span class="oc-card-icon green">${icon('check')}</span><div><h3>Restore data</h3><p>Restore from a previous verified backup.</p></div></div><p class="oc-muted-copy">The engine supports verified recovery, but the running app has no maintenance gate to coordinate database replacement safely. Restore is unavailable in this live interface.</p><button type="button" class="oc-button" disabled aria-describedby="ocRestoreUnavailable">Restore data</button><small id="ocRestoreUnavailable" class="oc-muted-copy">Use the documented offline recovery process until coordinated restore jobs are available.</small></section>
       <section class="oc-panel"><div class="oc-panel-title"><span class="oc-card-icon blue">${icon('cloud')}</span><div><h3>Export your data</h3><p>Download a copy of your available owner data.</p></div></div><p class="oc-muted-copy">Exports include available conversations, preferences, memories and Knowledge. Provider credentials and recovery secrets are not included.</p>${button('Create JSON export','export','oc-button primary')}</section>
       <section class="oc-panel"><div class="oc-panel-title"><span class="oc-card-icon red">${icon('warning')}</span><div><h3>Delete data</h3><p>Review supported deletion controls without affecting external service data.</p></div></div><p class="oc-muted-copy">The existing Privacy & data screen provides supported conversation and account deletion flows. A separate all-data-and-backups deletion workflow is not available here.</p>${button('Open Privacy & data','settings-data','oc-button')}</section></div>
-      <section class="oc-panel oc-backup-history"><div class="oc-panel-title"><span class="oc-card-icon blue">${icon('activity')}</span><div><h3>Backup history</h3><p>Each entry is a real encrypted backup artifact from this installation.</p></div></div>${rows.length?rows.map(item=>`<article class="oc-backup-row"><div><strong>${esc(time(item.created_at))}</strong><small>${esc(((Number(item.size_bytes)||0)/1024/1024).toFixed(2))} MB · ${esc(item.encrypted?'Encrypted':'Encryption status unavailable')}</small></div>${status(item.status==='verified'?'Verified':'Stored · unverified',item.status==='verified'?'good':'warn')}<button type="button" class="oc-text-button" data-oc-backup-verify="${esc(item.id)}">Verify</button><button type="button" class="oc-text-button" data-oc-backup-download="${esc(item.id)}">Download</button></article>`).join(''):'<div class="oc-empty compact">No backup created yet.</div>'}</section>
-      <div class="oc-note">This installation does not expose a durable scheduler, remote storage, region selection, restore-job coordination, or retention controls. Restore is not offered while the live application databases are open; this avoids replacing active data files unsafely.</div>`;
+      <section class="oc-panel oc-backup-history"><div class="oc-panel-title"><span class="oc-card-icon blue">${icon('activity')}</span><div><h3>Backup history</h3><p>Each entry is a real encrypted backup artifact from this installation.</p></div></div>${rows.length?rows.map(item=>`<article class="oc-backup-row"><div><strong>${esc(time(item.created_at))}</strong><small>${esc(((Number(item.size_bytes)||0)/1024/1024).toFixed(2))} MB · ${esc(item.encrypted?'Encrypted':'Encryption status unavailable')}</small></div>${status(item.status==='verified'?'Verified':'Stored · unverified',item.status==='verified'?'good':'warn')}<button type="button" class="oc-text-button" data-oc-backup-verify="${esc(item.id)}">Verify</button><button type="button" class="oc-text-button" data-oc-backup-download="${esc(item.id)}">Download</button>${backupData.restore_at_restart_available===true&&item.status==='verified'&&item.encrypted===true?`<button type="button" class="oc-text-button" data-oc-backup-restore="${esc(item.id)}">Restore on restart</button>`:''}</article>`).join(''):'<div class="oc-empty compact">No backup created yet.</div>'}</section>
+      <div class="oc-note">This installation does not expose a durable scheduler, remote storage, region selection, or retention controls. In local Direct Home, a verified encrypted backup can be queued for the next launcher startup; the live database files are never replaced while the app is running.</div>`;
   }
   function auditPage() {
     const all=auditRows();
@@ -246,7 +265,7 @@
       <section class="oc-panel oc-audit-list"><div class="oc-table-head"><span>Time</span><span>Action</span><span>Category</span><span>Service</span><span>Result</span><span>IP / Device</span><span>Actions</span></div>${visibleRows.length?visibleRows.map(item=>{const detail=safeAuditDetails(item.details||{}),action=item.action||item.label||item.kind||'Activity',description=detail.summary||detail.description||detail.target||'',device=[detail.ip_address,typeof detail.device==='string'?detail.device:'',detail.browser,detail.operating_system].filter(value=>typeof value==='string'&&value).join(' · ')||'Not recorded';return `<article class="oc-audit-row"><time>${esc(time(item.created_at))}</time><div><strong>${esc(String(action).replace(/[._-]+/g,' '))}</strong><small>${esc(description||'Details were not provided.')}</small></div><span class="oc-category">${esc(item.label||item.kind||'Activity')}</span><span>${esc(detail.service||detail.resource||'Vishnu')}</span>${status(item.status||'Recorded',/error|blocked|denied/i.test(item.status||'')?'bad':/pending|approval|warning/i.test(item.status||'')?'warn':'good')}<small class="oc-audit-device">${esc(device)}</small><button type="button" class="oc-detail-button" data-oc-audit-detail="${esc(item.id||'')}">Details</button></article>`}).join(''):`<div class="oc-empty"><strong>${rows.length?'No matching activity.':'No activity yet.'}</strong><p>${rows.length?'Change the filters to view other events.':'Important actions will appear when the audit service records them.'}</p></div>`}</section><div class="oc-pagination"><span>Showing ${rows.length?`${(state.auditPage-1)*pageSize+1}–${Math.min(state.auditPage*pageSize,rows.length)} of ${rows.length} recent events`:'0 events'}</span><div><button type="button" data-audit-page="prev" aria-label="Previous page" ${state.auditPage<=1?'disabled':''}>‹</button><span>${state.auditPage} / ${pageCount}</span><button type="button" data-audit-page="next" aria-label="Next page" ${state.auditPage>=pageCount?'disabled':''}>›</button></div></div><div class="oc-note">${state.data.activities?.has_more?'Showing the first 1,000 records available from the canonical audit projection.':'Showing persisted events from Vishnu’s canonical, redacted audit projection.'} “Export log” downloads the events currently returned and filtered here.</div>`;
   }
   function renderPage() {
-    const output=({overview,providers:providersPage,services:servicesPage,permissions:permissionsPage,security:securityPage,backups:backupsPage,audit:auditPage})[state.section]();
+    const output=({overview,providers:providersPage,services:servicesPage,permissions:permissionsPage,security:securityPage,recovery:recoveryPage,backups:backupsPage,audit:auditPage})[state.section]();
     return output;
   }
   function render() {
@@ -292,6 +311,7 @@
     document.querySelectorAll('[data-oc-action]:not([data-oc-action="audit-export"])').forEach(el=>el.addEventListener('click',()=>handleAction(el.dataset.ocAction)));
     document.querySelectorAll('[data-oc-backup-verify]').forEach(el=>el.addEventListener('click',()=>verifyBackup(el.dataset.ocBackupVerify)));
     document.querySelectorAll('[data-oc-backup-download]').forEach(el=>el.addEventListener('click',()=>downloadBackup(el.dataset.ocBackupDownload)));
+    document.querySelectorAll('[data-oc-backup-restore]').forEach(el=>el.addEventListener('click',()=>queueBackupRestore(el.dataset.ocBackupRestore)));
     document.querySelectorAll('[data-oc-provider-default]').forEach(el=>el.addEventListener('click',()=>setDefaultProvider(el.dataset.ocProviderDefault,el)));
     document.querySelectorAll('[data-oc-provider-disconnect]').forEach(el=>el.addEventListener('click',()=>disconnectProvider(el.dataset.ocProviderDisconnect)));
     document.querySelectorAll('[data-oc-provider-model]').forEach(el=>el.addEventListener('click',()=>changeProviderModel(el.dataset.ocProviderModel)));
@@ -370,10 +390,27 @@
   async function handleAction(action) {
     if(action==='models')return window.openModule('settings').then(()=>window.renderSettings('models'));
     if(action==='tools')return window.openModule('tools');
-    if(action==='backup-refresh'||action==='permissions-refresh'){await loadData();render();return}
+    if(action==='backup-refresh'||action==='recovery-refresh'||action==='permissions-refresh'){await loadData();render();return}
     if(action==='backup-create'){
       const buttonEl=document.querySelector('[data-oc-action="backup-create"]');if(buttonEl)buttonEl.disabled=true;
       try{const result=await call('/owner/backups',{method:'POST',body:'{}'});await loadData();render();window.showToast(result.backup?.status==='verified'?'Encrypted backup created and verified.':'Backup created; verify its integrity before relying on it.')}catch(error){if(buttonEl)buttonEl.disabled=false;window.showToast(error.message||'Backup creation failed.')}return;
+    }
+    if(action==='portable-recovery-export'){
+      let passphrase='',confirmation='';
+      try{
+        await window.verifyOwnerForModelChange('export portable recovery data');
+        passphrase=await window.requestText('Create a recovery passphrase of at least 12 characters. Keep it separate from the downloaded files.','',{type:'password',autocomplete:'new-password'});
+        if(passphrase===null)return;
+        if(passphrase.length<12)throw new Error('Recovery passphrase must contain at least 12 characters.');
+        confirmation=await window.requestText('Enter the recovery passphrase again.','',{type:'password',autocomplete:'new-password'});
+        if(confirmation===null)return;
+        if(passphrase!==confirmation)throw new Error('Recovery passphrases did not match.');
+        if(!await window.requestConfirmation('Create a portable recovery package? The download contains an encrypted .vdr archive and a separate passphrase-protected .vrk key. Keep the passphrase separate.'))return;
+        const response=await fetch('/iphone/api/owner/recovery/export',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Accept':'application/zip'},body:JSON.stringify({passphrase})});
+        if(!response.ok){let message='Portable recovery export failed.';try{const payload=await response.json();message=payload.detail?.message||payload.detail||payload.error||message}catch{}throw new Error(message)}
+        const blob=await response.blob(),url=URL.createObjectURL(blob),anchor=document.createElement('a');anchor.href=url;anchor.download=`vishnu-recovery-${new Date().toISOString().slice(0,10)}.zip`;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);window.showToast('Portable encrypted recovery package downloaded. Store the passphrase separately.');
+      }catch(error){window.showToast(error?.message||'Portable recovery export failed.')}finally{passphrase='';confirmation=''}
+      return;
     }
     if(action==='emergency-stop'){
       if(!await window.requestConfirmation?.('Pause Vishnu tool actions and cancel currently running tool execution? Chat remains available.'))return;
@@ -390,6 +427,7 @@
     }
     if(action==='approvals')return window.openModule('settings').then(()=>window.renderSettings('approvals'));
     if(action==='security'||action==='security-settings')return window.openModule('settings').then(()=>window.renderSettings('security'));
+    if(action==='recovery-backups')return go('backups');
     if(action==='settings-data')return window.openModule('settings').then(()=>window.renderSettings('data'));
     if(action==='settings-notifications')return window.openModule('settings').then(()=>window.renderSettings('notifications'));
     if(action==='devices')return window.openModule('devices');
@@ -404,6 +442,13 @@
   }
   async function verifyBackup(id) {
     try{const result=await call(`/owner/backups/${encodeURIComponent(id)}/verify`,{method:'POST',body:'{}'});await loadData();render();window.showToast(result.ok?'Backup integrity verified.':'Backup verification failed.')}catch(error){window.showToast(error.message||'Backup could not be verified.')}
+  }
+  async function queueBackupRestore(id) {
+    if(!window.confirm('Queue this verified encrypted backup for the next local Direct Home launcher startup? Current data stays active until you stop and restart Vishnu.'))return;
+    try{
+      const result=await call(`/owner/backups/${encodeURIComponent(id)}/restore`,{method:'POST',body:JSON.stringify({confirm:'RESTORE'})});
+      await loadData();render();window.showToast(result.message||'Restore queued for the next local launcher startup.');
+    }catch(error){window.showToast(error.message||'Restore could not be queued.')}
   }
   async function downloadBackup(id) {
     try{const response=await fetch(`/iphone/api/owner/backups/${encodeURIComponent(id)}/download`,{credentials:'same-origin'});if(!response.ok)throw new Error('Backup download failed.');const blob=await response.blob(),url=URL.createObjectURL(blob),anchor=document.createElement('a');anchor.href=url;anchor.download=id;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(error){window.showToast(error.message||'Backup download failed.')}
@@ -422,7 +467,7 @@
   }
   async function loadOwnerControlsPage() {
     document.body.classList.add('owner-controls-mode');
-    const fromHash=location.hash.match(/^#owner-controls\/(overview|providers|services|permissions|security|backups|audit)$/)?.[1];
+    const fromHash=location.hash.match(/^#owner-controls\/(overview|providers|services|permissions|security|recovery|backups|audit)$/)?.[1];
     state.section=fromHash||state.section||'overview';
     document.getElementById('moduleTitle').textContent='Owner Controls';
     document.getElementById('moduleText').textContent=pageSubtitle(state.section);

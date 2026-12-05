@@ -84,6 +84,7 @@
 
   async function openEditor(note = null, options = {}) {
     if (window.sectionPreviewMode?.() || document.querySelector('.rp-page[data-rp-page="knowledge"] .rp-demo-notice')) return window.showToast('Preview only — notes are not saved.');
+    const routeGenerationAtOpen = Number(window.vishnuRouteGeneration) || 0;
     const dialog = document.createElement('dialog');
     dialog.className = 'knowledge-note-dialog';
     dialog.setAttribute('aria-labelledby', 'knowledgeNoteTitle');
@@ -130,11 +131,21 @@
         const saved = note ? await window.api(`/knowledge/notes/${encodeURIComponent(noteId)}`, { method: 'PUT', body: JSON.stringify(payload) })
                            : await window.api('/knowledge/notes', { method: 'POST', body: JSON.stringify(payload) });
         baseline = values(); dialog.close(); dialog.remove();
+        let expectedPostSaveGeneration = routeGenerationAtOpen;
         if (typeof options.onSaved === 'function') await options.onSaved(saved);
-        if (document.querySelector('.rp-page[data-rp-page="knowledge"]')) await window.openModule('knowledge');
-        else await window.loadKnowledge(window.knowledgePageQuery || '');
+        else if ((Number(window.vishnuRouteGeneration) || 0) === routeGenerationAtOpen) {
+          if (document.querySelector('.rp-page[data-rp-page="knowledge"]')) {
+            const navigation = window.openModule('knowledge');
+            expectedPostSaveGeneration = Number(window.vishnuRouteGeneration) || 0;
+            await navigation;
+          }
+          else await window.loadKnowledge(window.knowledgePageQuery || '');
+        }
         window.showToast(note ? 'Note saved as a new version.' : 'Markdown note created.');
-        if (!note && saved?.id && typeof options.onSaved !== 'function') await window.openKnowledgeDetail(saved.id);
+        if (!note && saved?.id && typeof options.onSaved !== 'function' &&
+            (Number(window.vishnuRouteGeneration) || 0) === expectedPostSaveGeneration) {
+          await window.openKnowledgeDetail(saved.id);
+        }
       } catch (error) {
         if (dialog.isConnected) { dialog.querySelector('#kn-status').textContent = error.message || 'The note could not be saved.'; save.disabled = false; }
         else window.showToast(error.message || 'The note was saved, but its Workspace action could not finish.');
@@ -163,7 +174,7 @@
     } else { grid.prepend(create); grid.append(importButton, portable); }
     create.onclick = () => openEditor();
     if (input) {
-      input.multiple = true; input.accept = '.md,.markdown,.txt,.csv,.json,.pdf,.docx,.xlsx,.png,.jpg,.jpeg,.webp,.tif,.tiff,.zip';
+      input.multiple = true; input.accept = '.txt,.md,.markdown,.log,.ini,.toml,.yaml,.yml,.csv,.json,.jsonl,.xml,.html,.htm,.ics,.vcf,.srt,.vtt,.eml,.rtf,.epub,.pdf,.docx,.xlsx,.pptx,.py,.pyi,.js,.jsx,.ts,.tsx,.java,.kt,.kts,.swift,.go,.rs,.c,.h,.cc,.cpp,.hpp,.cs,.php,.rb,.sh,.bash,.zsh,.fish,.ps1,.sql,.graphql,.gql,.vue,.svelte,.png,.jpg,.jpeg,.webp,.tif,.tiff,.zip';
       input.onchange = async event => {
         const files = Array.from(event.target.files || []);
         if (!files.length) return;

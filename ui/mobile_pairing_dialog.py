@@ -19,7 +19,7 @@ from PyQt6.QtWidgets import (
 from core.security import PairingManager
 from devices.local_gateway import get_local_device_gateway
 from devices.pairing_payload import build_zero_config_pairing_uri, normalize_vishnu_origin
-from ui.design_tokens import fit_window_to_screen, stylesheet as design_system_stylesheet
+from ui.design_tokens import fit_window_to_screen, stylesheet_for_preferences
 
 
 class MobilePairingDialog(QDialog):
@@ -38,7 +38,7 @@ class MobilePairingDialog(QDialog):
 
         self.setWindowTitle('Connect phone or device')
         fit_window_to_screen(self, preferred=(620, 780), minimum=(520, 640))
-        self.setStyleSheet(design_system_stylesheet())
+        self.setStyleSheet(stylesheet_for_preferences(self.preferences))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 26, 28, 26)

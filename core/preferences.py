@@ -15,11 +15,27 @@ DEFAULTS={
     'show_memory_hints':True,
     'reduce_motion':False,
     'high_contrast':False,
+    'appearance_accent':'blue',
+    'appearance_density':'comfortable',
+    'appearance_text_size':'default',
+    'locale_app_language':'en',
+    'locale_region':'IN',
+    'locale_time_zone':'Asia/Kolkata',
+    'locale_use_device_time_zone':False,
+    'locale_date_format':'day_month_year',
+    'locale_time_format':'24h',
+    'locale_week_start':'monday',
+    'locale_number_format':'indian',
+    'locale_temperature':'celsius',
+    'locale_measurement':'metric',
     'autonomy_mode':'ask',
     'model_privacy_mode':'local_preferred',
     'memory_enabled':True,
     'review_memory_before_saving':True,
     'share_anonymous_usage_data':False,
+    # Personal conversation history is retained unless the owner chooses an
+    # automatic expiry period in the authenticated Privacy settings.
+    'privacy_retention':'until_deleted',
     'notifications_preferences':{},
     # Optional adaptive intelligence. STANDARD + disabled preserves the
     # historical single-route Vishnu behavior. Training capture is ON by

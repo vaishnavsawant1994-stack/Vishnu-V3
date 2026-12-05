@@ -16,7 +16,7 @@ const state={query:'',category:'all',sort:'relevance',time:'all',dateFrom:'',dat
  pending:0,detailPending:0,navPending:0,timer:0,recent:[],abort:null,initialized:false,live:false,actionBusy:false,summary:''};
 const active=()=>state.live&&document.body.classList.contains('global-search-mode');
 const message=text=>{if($('gsNotice'))$('gsNotice').textContent=text||''};
-const format=t=>{if(!t)return '';const d=new Date(t);return Number.isNaN(d.valueOf())?'':new Intl.DateTimeFormat(undefined,{dateStyle:'medium'}).format(d)};
+const format=t=>{if(!t)return '';const d=new Date(t);return Number.isNaN(d.valueOf())?'':(typeof window.formatUserDate==='function'?window.formatUserDate(d,{day:'numeric',month:'short',year:'numeric'}):new Intl.DateTimeFormat(undefined,{dateStyle:'medium'}).format(d))};
 const icon=type=>Object.fromEntries(types.map(x=>[x[0],x[2]]))[type]||'⌕';
 const label=type=>Object.fromEntries(types.map(x=>[x[0],x[1]]))[type]||type;
 function setRecent(query){const q=String(query||'').trim();if(q.length<2||q.length>100)return;state.recent=[q,...state.recent.filter(x=>x!==q)].slice(0,7);renderRecent()}
@@ -142,6 +142,7 @@ async function navigate(item){
 async function action(kind){
  const item=state.detail?.result||state.selected;
  if(kind==='retry')return search({remember:false});
+  if(kind==='retry-filters')return loadFilters();
  if(kind==='clear'){state.query='';$('globalSearchQuery').value='';clearTimeout(state.timer);return search()}
  if(kind==='clear-recent'){state.recent=[];renderRecent();return}
  if(kind==='more')return search({append:true});
@@ -274,10 +275,12 @@ async function loadFilters(){
  const token=++state.navPending;
  try{const [w,p]=await Promise.allSettled([window.api('/workspaces?status=active'),window.api('/projects?status=all&sort=recent')]);
   if(token!==state.navPending||!active())return;
-  const fill=(id,items,selected)=>{const el=$(id);if(!el)return;for(const x of items)el.add(new Option(x.name,x.id));el.value=selected};
-  if(w.status==='fulfilled')fill('gsWorkspace',w.value.workspaces||[],state.workspace);
-  if(p.status==='fulfilled')fill('gsProject',p.value.projects||[],state.project);
- }catch{}
+  const fill=(id,items,selected,key)=>{const el=$(id);if(!el)return;el.replaceChildren(new Option(id==='gsWorkspace'?'All workspaces':'All projects',''));for(const x of items)el.add(new Option(x.name,x.id));if([...el.options].some(option=>option.value===selected))el.value=selected;else{el.value='';state[key]=''}};
+  if(w.status==='fulfilled')fill('gsWorkspace',w.value.workspaces||[],state.workspace,'workspace');
+  if(p.status==='fulfilled')fill('gsProject',p.value.projects||[],state.project,'project');
+  const failed=[w.status==='rejected'?'Workspace':null,p.status==='rejected'?'Project':null].filter(Boolean),notice=$('gsFilterNotice');
+  if(notice){notice.hidden=!failed.length;notice.replaceChildren();if(failed.length){const text=document.createElement('span');text.textContent=failed.join(' and ')+' filter list'+(failed.length===1?' is':'s are')+' unavailable. Search still works without these filters.';const retry=document.createElement('button');retry.type='button';retry.dataset.gsAction='retry-filters';retry.textContent='Retry filters';notice.append(text,retry)}}
+ }catch{if(token!==state.navPending||!active())return;const notice=$('gsFilterNotice');if(notice){notice.hidden=false;notice.replaceChildren();const text=document.createElement('span');text.textContent='Workspace and Project filter lists are unavailable. Search still works without them.';const retry=document.createElement('button');retry.type='button';retry.dataset.gsAction='retry-filters';retry.textContent='Retry filters';notice.append(text,retry)}}
 }
 function mount(focus=false){
  const root=$('moduleBody');if(!root)return;
@@ -286,7 +289,7 @@ function mount(focus=false){
  '<button type="button" data-gs-action="clear" aria-label="Clear search">×</button><button class="gs-search-submit" type="submit" aria-label="Run search">⌕</button></form>'+
  '<div id="gsScopes" class="gs-scopes" role="group" aria-label="Search categories"></div>'+
  '<div class="gs-mobile-filters"><button type="button" data-gs-action="filters">☷ Filters</button></div><div id="gsAdvanced" class="gs-advanced"></div>'+
- '<div id="gsCoverage" class="gs-coverage" role="status" tabindex="0"></div><div class="gs-main"><div class="gs-result-panel" id="globalSearchResults"></div><section class="gs-detail" id="gsDetail" aria-label="Selected result"></section><aside class="gs-meta" id="gsMeta" aria-label="Result metadata"></aside></div>'+
+ '<div id="gsFilterNotice" class="gs-filter-notice" role="status" aria-live="polite" hidden></div><div id="gsCoverage" class="gs-coverage" role="status" tabindex="0"></div><div class="gs-main"><div class="gs-result-panel" id="globalSearchResults"></div><section class="gs-detail" id="gsDetail" aria-label="Selected result"></section><aside class="gs-meta" id="gsMeta" aria-label="Result metadata"></aside></div>'+
  '<div id="gsRecent" class="gs-recent"></div><div id="gsNotice" class="gs-notice" role="status" aria-live="polite"></div></div>';
  root.querySelector('#gsForm').onsubmit=e=>{e.preventDefault();clearTimeout(state.timer);search({remember:true})};
  const surface=root.querySelector('.global-search-page');

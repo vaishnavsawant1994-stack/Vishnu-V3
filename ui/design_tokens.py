@@ -24,18 +24,31 @@ CONTROL_HEIGHT = 44
 TOUCH_TARGET = 44
 
 
-def stylesheet(*, high_contrast: bool = False) -> str:
+_ACCENTS = {
+    "blue": "#20B8FF", "teal": "#20C1C1", "violet": "#854CFF",
+    "amber": "#F5B733", "rose": "#ED7190",
+}
+
+
+def stylesheet(
+    *, high_contrast: bool = False, accent: str = "blue",
+    density: str = "comfortable", text_size: str = "default",
+) -> str:
     colors = dict(COLORS)
+    colors["accent"] = _ACCENTS.get(str(accent), _ACCENTS["blue"])
     if high_contrast:
         colors.update(secondary="#cbd8de", muted="#b2c2ca", border="#536f7c", accent="#8acaff")
+    base_font = {"small": 14, "default": 16, "large": 18}.get(str(text_size), 16)
+    control_height = 36 if str(density) == "compact" else CONTROL_HEIGHT
+    control_padding = "7px 12px" if str(density) == "compact" else "9px 16px"
     return f"""
-    QWidget {{ color: {colors['text']}; font-family: Inter, 'Segoe UI', Arial; font-size: {TYPE['body']}px; }}
+    QWidget {{ color: {colors['text']}; font-family: Inter, 'Segoe UI', Arial; font-size: {base_font}px; }}
     QLineEdit, QComboBox, QPlainTextEdit, QTextBrowser, QTreeWidget {{
       color: {colors['text']}; background: {colors['surface']}; border: 1px solid {colors['border']};
       border-radius: 13px; padding: 9px 12px; selection-background-color: {colors['selection']};
     }}
     QPushButton {{ color: {colors['text']}; background: {colors['surface']}; border: 1px solid {colors['border']};
-      border-radius: 12px; padding: 9px 16px; min-height: {CONTROL_HEIGHT}px; }}
+      border-radius: 12px; padding: {control_padding}; min-height: {control_height}px; }}
     QPushButton:hover {{ background: {colors['surface_raised']}; border-color: {colors['accent']}; }}
     QPushButton:pressed {{ background: {colors['selection']}; }}
     QPushButton:disabled {{ color: {colors['muted']}; }}
@@ -44,6 +57,19 @@ def stylesheet(*, high_contrast: bool = False) -> str:
     QCheckBox {{ spacing: 9px; }} QCheckBox::indicator {{ width: 20px; height: 20px; }}
     QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; }}
     """
+
+
+def stylesheet_for_preferences(preferences) -> str:
+    """Return the shared native style sheet for saved desktop UI choices."""
+    get = getattr(preferences, 'get', None)
+    if not callable(get):
+        get = lambda _key, default=None: default
+    return stylesheet(
+        high_contrast=bool(get('high_contrast', False)),
+        accent=str(get('appearance_accent', 'blue')),
+        density=str(get('appearance_density', 'comfortable')),
+        text_size=str(get('appearance_text_size', 'default')),
+    )
 
 
 def fit_window_to_screen(widget, *, preferred: tuple[int, int], minimum: tuple[int, int] = (560, 440)) -> None:

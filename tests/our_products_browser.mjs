@@ -8,10 +8,10 @@ if(screenshotDir)fs.mkdirSync(screenshotDir,{recursive:true});
 const shot=async(page,name)=>{if(screenshotDir)await page.screenshot({path:`${screenshotDir}/${name}`,fullPage:false})};
 const product={
   id:'product-acme',name:'ACME Sales Employee',product_type:'ai_employee',description:'Finds leads, qualifies prospects, drafts outreach and updates CRM.',client_name:'ACME Ltd',status:'live',version:'2.1.0',source_project_id:'project-acme',ai_mode:'hybrid',component_count:4,
-  ai_policy:{mode:'hybrid',provider:'openai',model:'client-selected',secret_ref:'vault://hidden'},branding:{},licensing:{},permissions:{},
+  ai_policy:{mode:'hybrid',routes:[{id:'managed',mode:'managed',capabilities:[]}],fallback_route:'managed'},branding:{},licensing:{},permissions:{},
   targets:[{target:'web',enabled:true,config:{}},{target:'android',enabled:true,config:{}},{target:'ios',enabled:true,config:{}},{target:'windows',enabled:true,config:{}}],created_at:'2026-10-10T08:00:00Z',updated_at:'2026-10-11T17:00:00Z'
 };
-const components=[{id:'component-1',product_id:product.id,component_type:'agent',component_ref:'agent:research',name:'Lead Research Agent',config:{},sort_order:0,created_at:'2026-10-10T08:00:00Z'}];
+const components=[{id:'component-1',product_id:product.id,component_type:'agent',component_ref:'agent:research',name:'Lead Research Agent',config:{instructions:'Summarize supplied information. Do not perform actions.'},sort_order:0,created_at:'2026-10-10T08:00:00Z'}];
 const activity=[{id:'activity-1',product_id:product.id,product_name:product.name,event_type:'product.updated',message:'Product settings updated',metadata:{},created_at:'2026-10-11T17:00:00Z'}];
 const capabilities=[
   {id:'cap-lead',name:'Lead Research Agent',capability_type:'agent',description:'Research companies, leads and decision makers.',source_kind:'agent',source_ref:'lead-research',client_scope:'shared',commercial_state:'internal_reusable',qualification_state:'qualified',exportable:true,reusable:true,ai_required:true,ai_modes:['hybrid'],platforms:['web'],tags:['sales','research'],metadata:{}},
@@ -31,12 +31,13 @@ let request={
 };
 const composerSummary={requests:1,open_requests:1,product_projects_created:0,capabilities:{total:4,reusable:4,sellable:2,qualified:3}};
 const lineage=[{id:'lin-1',product_id:'product-acme',source_kind:'capability',source_ref:'cap-lead',relation:'reuse',source_version:'2.0.0',metadata:{},created_at:'2026-10-11T16:00:00Z'},{id:'lin-2',product_id:'product-acme',source_kind:'project',source_ref:'project-acme',relation:'implemented_by',source_version:'',metadata:{},created_at:'2026-10-11T16:10:00Z'}];
+const builds=[],licenses=[],packageDownloads=[],previewRequests=[];
 
 async function mockApi(page){
-  const builds=[];
   await page.route('**/api/products**',async route=>{
     const requestHttp=route.request();const url=new URL(requestHttp.url());const path=url.pathname.replace(/^\/web\/api/, '/iphone/api');const method=requestHttp.method();let body;let status=200;
-    if(path==='/iphone/api/products'&&method==='GET')body={products:[product]};
+    if(path==='/iphone/api/products/runtime-preview/status'&&method==='GET')body={enabled:true,local_model_ready:true};
+    else if(path==='/iphone/api/products'&&method==='GET')body={products:[product]};
     else if(path==='/iphone/api/products/summary')body={summary:{total:1,development:0,ready:0,live:1,clients:1,needs_attention:0}};
     else if(path==='/iphone/api/products/activity')body={activity};
     else if(path==='/iphone/api/products/composer/summary')body={summary:{...composerSummary,product_projects_created:request.product_id?1:0,open_requests:request.product_id?0:1}};
@@ -57,7 +58,16 @@ async function mockApi(page){
     else if(path==='/iphone/api/products/composer/products/product-real-estate/lineage')body={product_id:'product-real-estate',classification:{product_id:'product-real-estate',commercial_state:'client_specific',notes:'Created by Product Composer'},lineage:[{id:'lin-r1',product_id:'product-real-estate',source_kind:'product_request',source_ref:request.id,relation:'created_from',source_version:'',metadata:{},created_at:'2026-10-12T00:03:00Z'},{id:'lin-r2',product_id:'product-real-estate',source_kind:'project',source_ref:'project-real-estate',relation:'implemented_by',source_version:'',metadata:{},created_at:'2026-10-12T00:03:00Z'}]};
     else if(path.startsWith('/iphone/api/products/composer/products/')&&path.endsWith('/classification')&&method==='PUT')body={classification:{commercial_state:'commercial'}};
     else if(path===`/iphone/api/products/${product.id}`&&method==='GET')body={product,components,builds};
+    else if(path===`/iphone/api/products/${product.id}/runtime-preview`&&method==='POST'){const payload=requestHttp.postDataJSON();previewRequests.push(payload);body={component_id:payload.component_id,preview:'Local draft preview.',provider:'local',model:'test-local',output_tokens:12,saved:false,authority:'none'};}
+    else if(path===`/iphone/api/products/${product.id}/ai-policy`&&method==='PUT'){
+      product.ai_mode=requestHttp.postDataJSON().mode;product.ai_policy=requestHttp.postDataJSON();body={product};
+    }
     else if(path===`/iphone/api/products/${product.id}/distribution/status`)body={signing_configured:true,portable_package:true,current_version:'2.1.0',current_version_frozen:true,frozen_versions:['2.1.0'],production_distribution_ready:true,verified_local_build_targets:['web','pwa','api','worker'],native_builds:'target-builder qualification required'};
+    else if(path===`/iphone/api/products/${product.id}/package`&&method==='GET'){
+      const development=url.searchParams.get('development')==='true';packageDownloads.push(development?'development':'production');
+      const suffix=development?'-UNSIGNED-DEVELOPMENT':'';
+      return route.fulfill({status:200,headers:{'content-type':'application/vnd.vishnu.product','content-disposition':`attachment; filename="ACME-Sales-Employee-2.1.0${suffix}.vishnu-product"`},body:Buffer.from(development?'unsigned development package':'signed production package')});
+    }
     else if(path===`/iphone/api/products/${product.id}/builds`&&method==='GET')body={builds};
     else if(path===`/iphone/api/products/${product.id}/builds`&&method==='POST'){
       const build={id:'build-web-1',product_id:product.id,version:'2.1.0',target:'web',status:'requested',build_number:1,artifact_name:null,checksum:null,metadata:{artifact_ready:false},created_at:'2026-10-11T17:10:00Z',completed_at:null};
@@ -66,7 +76,13 @@ async function mockApi(page){
     else if(path===`/iphone/api/products/${product.id}/builds/build-web-1/execute`&&method==='POST'){
       Object.assign(builds[0],{status:'succeeded',artifact_name:'ACME-Sales-Employee-2.1.0-web.zip',checksum:'a'.repeat(64),completed_at:'2026-10-11T17:11:00Z',metadata:{artifact_ready:true,artifact_uri:'product-artifact://product-acme/build-web-1/ACME-Sales-Employee-2.1.0-web.zip',signing_verified:false}});body={build:builds[0],builder:'verified-local-runtime',download_ready:true};
     }
-    else if(path===`/iphone/api/products/${product.id}/licenses`&&method==='GET')body={licenses:[]};
+    else if(path===`/iphone/api/products/${product.id}/licenses`&&method==='GET')body={licenses};
+    else if(path===`/iphone/api/products/${product.id}/licenses`&&method==='POST'){
+      const payload=requestHttp.postDataJSON();const license={license_id:'license-acme-1',product_id:product.id,client_name:payload.client_name,license_type:payload.license_type,status:'active',managed_ai:payload.managed_ai};licenses.push(license);body={license};status=201;
+    }
+    else if(path===`/iphone/api/products/${product.id}/licenses/license-acme-1/revoke`&&method==='POST'){
+      licenses[0].status='revoked';body={license:licenses[0]};
+    }
     else if(path===`/iphone/api/products/${product.id}/manifest`)body={manifest:{schema:'vishnu.product/v1',product_id:product.id,name:product.name,version:product.version,ai_policy:{mode:'hybrid',credentials:'runtime-provisioned'}}};
     if(body===undefined)return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({detail:`No mock for ${method} ${path}`})});
     return route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
@@ -128,11 +144,53 @@ try{
   await desktop.getByRole('button',{name:'Products',exact:true}).click();
   await desktop.locator('[data-product-id="product-acme"] [data-action="open"]').click();
   await desktop.locator('#detailDialog[open]').waitFor();
+  await desktop.getByRole('button',{name:'Components',exact:true}).click();
+  await desktop.getByText(/Local previews require Direct Home/).waitFor();
+  assert.equal(await desktop.locator('[data-preview-component]').count(),0,'a Product without local AI policy must not offer the local preview action');
+  await desktop.getByRole('button',{name:'AI & Models'}).click();
+  await desktop.getByLabel('AI mode',{exact:true}).selectOption('local');
+  await desktop.locator('[data-ai-mode-field="local"]:visible').first().waitFor();
+  assert.equal(await desktop.locator('[data-ai-mode-field="client_api"]:visible').count(),0);
+  await desktop.getByLabel('Local endpoint reference').fill('runtime://local/default');
+  await desktop.getByLabel('Preferred local model').fill('qwen-local');
+  await desktop.getByRole('button',{name:'Save AI policy'}).click();
+  await desktop.getByText('Validated AI policy saved.').waitFor();
+  assert.equal(product.ai_policy.endpoint_ref,'runtime://local/default');
+  await desktop.getByRole('button',{name:'Components',exact:true}).click();
+  const previewCard=desktop.locator('.detail-tile').filter({hasText:'Local preview · Lead Research Agent'});
+  await previewCard.getByLabel('Preview input').fill('A small example business is Acme.');
+  await previewCard.getByRole('button',{name:'Run local preview'}).click();
+  await previewCard.getByText('Local draft · test-local · 12 output tokens').waitFor();
+  assert.equal(previewRequests.length,1);assert.equal(previewRequests[0].component_id,'component-1');assert.equal(previewRequests[0].prompt,'A small example business is Acme.');
+  await desktop.getByRole('button',{name:'AI & Models'}).click();
+  await desktop.getByLabel('AI mode',{exact:true}).selectOption('hybrid');
+  await desktop.getByLabel('Hybrid routes JSON').fill(JSON.stringify([
+    {id:'client',mode:'client_api',provider:'openai',secret_ref:'vault://client/acme/openai'},
+    {id:'managed',mode:'managed'}
+  ],null,2));
+  await desktop.getByLabel('Fallback route').fill('managed');
+  await desktop.getByRole('button',{name:'Save AI policy'}).click();
+  await desktop.getByText('Validated AI policy saved.').waitFor();
+  assert.equal(product.ai_policy.fallback_route,'managed');
   await desktop.getByRole('button',{name:'Package & License'}).click();
   await desktop.getByText('Production portable package').waitFor();
   assert.ok(await desktop.locator('[data-download-production]').isEnabled());
   assert.ok(await desktop.getByRole('button',{name:'Issue signed license'}).isEnabled());
   assert.ok(await desktop.getByText('Frozen / immutable').isVisible());
+  const productionDownload=desktop.waitForEvent('download');
+  await desktop.locator('[data-download-production]').click();
+  assert.equal((await productionDownload).suggestedFilename(),'ACME-Sales-Employee-2.1.0.vishnu-product');
+  const developmentDownload=desktop.waitForEvent('download');
+  await desktop.locator('[data-download-development]').click();
+  assert.equal((await developmentDownload).suggestedFilename(),'ACME-Sales-Employee-2.1.0-UNSIGNED-DEVELOPMENT.vishnu-product');
+  await desktop.getByRole('button',{name:'Issue signed license'}).click();
+  await desktop.getByText('license-acme-1').waitFor();
+  const issuedLicense=desktop.locator('.build-row').filter({hasText:'license-acme-1'});
+  await issuedLicense.getByRole('button',{name:'Download'}).waitFor();
+  assert.equal(packageDownloads.join(','),'production,development','production and explicit unsigned development downloads must use separate endpoints');
+  await issuedLicense.getByRole('button',{name:'Revoke'}).click();
+  await desktop.getByText(/revoked/).waitFor();
+  assert.equal(licenses[0].status,'revoked','license revocation must persist through the canonical Product API');
   await shot(desktop,'our-products-package-license-desktop.png');
 
   await desktop.getByRole('button',{name:'Commercial'}).click();
@@ -149,6 +207,12 @@ try{
   assert.ok(await desktop.getByText('Verified artifact generated').isVisible());
   assert.ok(await desktop.getByText(/Build #1/).isVisible());
   await noOverflow(desktop,'desktop build');await shot(desktop,'our-products-verified-build-desktop.png');
+
+  const deepLink=await browser.newPage({viewport:{width:1280,height:900}});await mockApi(deepLink);
+  await deepLink.goto(`${base}/iphone/our-products.html?product=${encodeURIComponent(product.id)}`,{waitUntil:'networkidle'});
+  await deepLink.locator('#detailDialog[open]').waitFor();
+  assert.equal(await deepLink.locator('#detailName').textContent(),product.name,'Workspace Product deep links open canonical Product detail');
+  await noOverflow(deepLink,'Product deep link');
 
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await mockApi(mobile);
   await mobile.goto(`${base}/iphone/our-products.html`,{waitUntil:'networkidle'});

@@ -1,0 +1,67 @@
+name: Direct Home local qualification
+
+on:
+  push:
+    paths:
+      - 'pwa/**'
+      - 'server/**'
+      - 'security/**'
+      - 'devices/**'
+      - 'scripts/start_web_dev.ps1'
+      - 'scripts/qualify_direct_home.ps1'
+      - 'tests/direct_home_*.mjs'
+      - 'requirements.lock'
+      - 'package-lock.json'
+      - '.github/workflows/direct-home-qualification.yml'
+  pull_request:
+    paths:
+      - 'pwa/**'
+      - 'server/**'
+      - 'security/**'
+      - 'devices/**'
+      - 'scripts/start_web_dev.ps1'
+      - 'scripts/qualify_direct_home.ps1'
+      - 'tests/direct_home_*.mjs'
+      - 'requirements.lock'
+      - 'package-lock.json'
+      - '.github/workflows/direct-home-qualification.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  local-direct-home:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked runtime and browser dependencies
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install --require-hashes -r requirements.lock
+          npm ci
+          npx playwright install chromium
+      - name: Qualify Direct Home loopback mode and opt-out
+        shell: pwsh
+        run: .\scripts\qualify_direct_home.ps1
+      - name: Upload isolated qualification results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: direct-home-local-qualification
+          path: artifacts/direct-home-qualification/
+          if-no-files-found: warn
+          retention-days: 14

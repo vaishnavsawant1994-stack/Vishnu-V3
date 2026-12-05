@@ -18,7 +18,20 @@ class ConfigurationError(ValueError):
 
 
 def _hosted_runtime() -> bool:
-    return bool(os.getenv('RAILWAY_ENVIRONMENT_ID') or os.getenv('RAILWAY_PROJECT_ID'))
+    # Keep security-sensitive local development shortcuts disabled across the
+    # providers this repository can run on, including Render's separate
+    # hosted runtime. Provider markers are supplied by the hosting platform;
+    # local launchers do not set them.
+    provider_markers = (
+        'RAILWAY_ENVIRONMENT_ID', 'RAILWAY_PROJECT_ID',
+        'RENDER_SERVICE_ID', 'RENDER_INSTANCE_ID', 'RENDER',
+        'VERCEL', 'VERCEL_ENV', 'NETLIFY', 'FLY_APP_NAME', 'DYNO',
+        'K_SERVICE', 'WEBSITE_INSTANCE_ID', 'AWS_LAMBDA_FUNCTION_NAME',
+    )
+    return any(
+        str(os.getenv(name) or '').strip().casefold() not in {'', '0', 'false', 'no', 'off'}
+        for name in provider_markers
+    )
 
 
 def _strict_config_enabled() -> bool:
@@ -251,6 +264,9 @@ class Settings:
     # Explicit local-only shortcut for the isolated web-development launcher.
     # The request path still verifies the configured bind and loopback peer.
     direct_home_dev: bool = env_bool('VISHNU_DIRECT_HOME_DEV', False, strict=True)
+    workspace_auto_sync_interval_seconds: int = env_int(
+        'VISHNU_WORKSPACE_AUTO_SYNC_INTERVAL_SECONDS', 900, strict=True, minimum=60, maximum=86400,
+    )
     iphone_device_cookie_days: int = env_int('PERSONAL_AI_DEVICE_COOKIE_DAYS', 365, strict=True, minimum=1)
     google_signin_client_id: str = os.getenv('GOOGLE_SIGNIN_CLIENT_ID', os.getenv('GOOGLE_CLIENT_ID', '')).strip()
     owner_google_email: str = os.getenv('PERSONAL_AI_OWNER_GOOGLE_EMAIL', '').strip().casefold()

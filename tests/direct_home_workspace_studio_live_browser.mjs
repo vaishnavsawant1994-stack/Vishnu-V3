@@ -6,17 +6,17 @@ const {chromium}=require('playwright');
 const base=(process.env.PWA_PREVIEW_URL||'http://127.0.0.1:8771').replace(/\/$/,'');
 async function clickDiagramNode(page,id,modifiers=[]){
   const node=page.locator('#vosDiagramEditorForm [data-vos-node="'+id+'"]');
-  await node.scrollIntoViewIfNeeded();
+  try{await node.scrollIntoViewIfNeeded();}
+  catch(error){const state=await page.evaluate(id=>{const element=document.querySelector('#vosDiagramEditorForm [data-vos-node="'+CSS.escape(id)+'"]'),form=document.querySelector('#vosDiagramEditorForm'),root=document.querySelector('#vishnuOs1620'),box=element?.getBoundingClientRect();return{root:root?.className,body:document.body.className,routeGeneration:window.vishnuRouteGeneration,node:element?.outerHTML,box:box?.toJSON(),nodeStyle:element?{display:getComputedStyle(element).display,visibility:getComputedStyle(element).visibility,opacity:getComputedStyle(element).opacity}:null,svg:element?.ownerSVGElement?.getBoundingClientRect().toJSON(),form:form?.getBoundingClientRect().toJSON(),dialog:[...document.querySelectorAll('dialog[open]')].map(dialog=>dialog.className),hit:box?document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)?.outerHTML?.slice(0,220):null};},id);throw new Error('Diagram node was not visible before click: '+JSON.stringify(state)+'; '+error.message);}
+  if(modifiers.includes('Shift')){await node.focus();await page.keyboard.press('Shift+Enter');return;}
   const point=await node.evaluate(element=>{const box=element.getBBox(),svg=element.ownerSVGElement,p=svg.createSVGPoint();p.x=box.x+box.width/2;p.y=box.y+box.height/2;const screen=p.matrixTransform(element.getScreenCTM());return{x:screen.x,y:screen.y};});
-  if(modifiers.includes('Shift'))await page.keyboard.down('Shift');
   await page.mouse.click(point.x,point.y);
-  if(modifiers.includes('Shift'))await page.keyboard.up('Shift');
 }
 async function clickDiagramEdge(page,index){
   const edge=page.locator('#vosDiagramEditorForm [data-vos-edge="'+index+'"]');
   await edge.scrollIntoViewIfNeeded();
-  const point=await edge.evaluate(element=>{const box=element.getBBox(),svg=element.ownerSVGElement,p=svg.createSVGPoint();p.x=box.x+box.width/2;p.y=box.y+box.height/2;const screen=p.matrixTransform(element.getScreenCTM());return{x:screen.x,y:screen.y};});
-  await page.mouse.click(point.x,point.y);
+  await edge.focus();
+  await page.keyboard.press('Enter');
 }
 const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined});
 try{
@@ -35,6 +35,13 @@ try{
   },projectName);
   const projectId=project?.id;
   assert.ok(projectId,'the canonical Project should be created through Projects');
+  const imageTitle='workspace-studio-'+Date.now()+'.png';
+  const imageFile=await page.evaluate(async ({projectId,filename})=>{
+    const response=await fetch('/iphone/api/projects/'+encodeURIComponent(projectId)+'/files/upload',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({filename,media_type:'image/png',content_base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p3sAAAAASUVORK5CYII='})});
+    const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Image upload failed (${response.status})`);
+    return data.project.files.find(file=>file.title===filename);
+  },{projectId,filename:imageTitle});
+  assert.ok(imageFile?.id,'the test image should be stored as a canonical Project file');
   const secondProjectName='Studio companion '+Date.now();
   const secondProject=await page.evaluate(async name=>{
     const response=await fetch('/iphone/api/projects',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({name,goal:'Verify multiple canonical Project panels can be ordered.'})});
@@ -49,9 +56,13 @@ try{
   await page.getByRole('heading',{name:projectName}).waitFor();
 
   await page.evaluate(()=>window.openModule('labs'));
+  await page.locator('#vishnuOs1620 h1').getByText('Workspaces').waitFor();
+  await page.locator('#vishnuOs1620 [data-vos="classic-workspaces"]').click();
   await page.locator('.ws-page').waitFor();
   await page.getByRole('button',{name:'Open Vishnu OS Workspace library'}).click();
   await page.locator('#vishnuOs1620 [data-vos="create"]').first().click();
+  assert.equal(await page.evaluate(()=>document.body.classList.contains('workspace-canonical-mode')),false,
+    'opening the modern Workspace library should exit the classic library layout');
   await page.locator('#vosWorkspaceForm [name="name"]').fill('Studio '+Date.now());
   await page.locator('#vosWorkspaceForm [name="description"]').fill('Live canonical Project integration check.');
   const workspaceCreateResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
@@ -61,6 +72,11 @@ try{
   assert.equal(workspaceCreate.status(),201,'Workspace creation should persist through the canonical API');
   const workspaceId=(await workspaceCreate.json()).workspace?.id;
   assert.ok(workspaceId,'canonical Workspace ID should be returned after creation');
+  const studioProjectionStatuses=[];
+  page.on('response',response=>{
+    const match=new URL(response.url()).pathname.match(/\/os\/workspaces\/[^/]+\/(agents|files|artifacts|conversations|products)$/);
+    if(match)studioProjectionStatuses.push({resource:match[1],status:response.status()});
+  });
   await page.locator('#vishnuOs1620 [data-vos="link-project"]').click();
   await page.locator('#vosLinkProjectTitle').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="link-project-id:'+projectId+'"]').click();
@@ -72,6 +88,19 @@ try{
   await page.locator('#vosKnowledgeTitle').waitFor();
   await page.locator('#vishnuOs1620 [data-vos-input="knowledge-search"]').fill(noteTitle);
   await page.locator('#vishnuOs1620 [data-vos="link-knowledge-id:'+note.id+'"]').click();
+  const linkedResources=await page.evaluate(async workspaceId=>{
+    const request=async(path,options={})=>{const response=await fetch(path,{credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},...options});const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Canonical setup failed (${response.status})`);return data};
+    const catalog=await request('/iphone/api/os/workspaces/resources/agents');
+    const agent=catalog.agents?.[0];if(!agent?.id)throw new Error('No canonical Agent definition is available for live Studio qualification');
+    await request('/iphone/api/os/workspaces/'+encodeURIComponent(workspaceId)+'/links',{method:'POST',body:JSON.stringify({kind:'agent',resource_id:agent.id})});
+    const product=await request('/iphone/api/products',{method:'POST',body:JSON.stringify({name:'Studio product '+Date.now(),product_type:'custom',description:'Live Workspace Studio projection acceptance.',status:'development',version:'0.1.0',ai_mode:'disabled',targets:['web']})});
+    await request('/iphone/api/os/workspaces/'+encodeURIComponent(workspaceId)+'/links',{method:'POST',body:JSON.stringify({kind:'product',resource_id:product.product.id})});
+    const chat=await request('/iphone/api/conversations',{method:'POST',body:JSON.stringify({title:'Studio conversation '+Date.now()})});
+    await request('/iphone/api/os/workspaces/'+encodeURIComponent(workspaceId)+'/links',{method:'POST',body:JSON.stringify({kind:'conversation',resource_id:chat.conversation.id})});
+    return {agent,product:product.product,conversation:chat.conversation};
+  },workspaceId);
+  assert.ok(linkedResources.agent.id&&linkedResources.product.id&&linkedResources.conversation.id,
+    'live Agent, Product and Conversation records should be canonical and linked to the Workspace');
   await page.locator('#vishnuOs1620 [data-vos="open-knowledge:'+note.id+'"]').click();
   await page.locator('.knowledge-note-dialog').waitFor();
   await page.locator('.knowledge-note-dialog #kn-title').fill(noteTitle+' edited');
@@ -122,9 +151,14 @@ try{
   await page.locator('#vishnuOs1620').getByText(workspaceNoteTitle).waitFor();
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'studio'),workspaceId);
   await page.locator('#vishnuOs1620 .vos-studio-toolbar').waitFor();
+  for(const resource of ['agents','files','artifacts','conversations','products']){
+    assert.ok(studioProjectionStatuses.some(item=>item.resource===resource&&item.status===200),
+      'Studio should load the owner-scoped canonical '+resource+' projection successfully: '+JSON.stringify(studioProjectionStatuses));
+  }
   await page.locator('#vishnuOs1620 .vos-studio-grid, #vishnuOs1620 .vos-empty').waitFor();
   await page.locator('#vishnuOs1620 [data-vos="add-panel"]').click();
-  await page.locator('#vishnuOs1620 .vos-studio-panel').first().waitFor();
+  try{await page.locator('#vishnuOs1620 .vos-studio-panel').first().waitFor({timeout:10000});}
+  catch{throw new Error('Workspace hid while adding its first Studio panel: '+JSON.stringify(await page.evaluate(()=>({root:document.querySelector('#vishnuOs1620')?.className,body:document.body.className,modulePanel:document.querySelector('#modulePanel')?.className,routeGeneration:window.vishnuRouteGeneration}))));}
   await page.locator('#vishnuOs1620 [data-vos="add-panel"]').click();
   await page.locator('#vishnuOs1620 .vos-studio-panel').nth(1).waitFor();
   const initialPanelNames=await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents();
@@ -148,6 +182,7 @@ try{
     'Studio should add a linked Knowledge record after linked Projects are represented: '+studioKnowledgeText);
   await studioKnowledgePanel.locator('[data-vos^="open-knowledge:"]').waitFor();
   const studioKnowledgeId=await studioKnowledgePanel.locator('[data-vos^="open-knowledge:"]').getAttribute('data-vos');
+  const studioKnowledgePanelId=studioKnowledgeId.replace('open-knowledge:','');
   const studioKnowledge=await page.evaluate(async id=>{
     const response=await fetch('/iphone/api/knowledge/'+encodeURIComponent(id.replace('open-knowledge:','')),{credentials:'same-origin',headers:{Accept:'application/json'}});
     return response.ok?response.json():null;
@@ -166,12 +201,14 @@ try{
   await page.locator('#vosCodeEditorForm button[type="submit"]').click();
   const sourceCreate=await sourceCreateResponse;
   assert.equal(sourceCreate.status(),201,'Studio source creation should use the canonical Project deliverables API');
+  await page.waitForFunction(()=>!document.querySelector('#vosCodeEditorForm'));
   const sourceCreateBody=await sourceCreate.json();
   const sourceFile=sourceCreateBody.project.files.find(file=>file.title===sourceTitle&&file.kind==='deliverable');
   assert.ok(sourceFile,'saved source should be a canonical Project deliverable');
   assert.equal(sourceFile.media_type,'text/x-python; charset=utf-8','the source media type should persist');
   await page.locator('#vishnuOs1620 [data-vos="edit-code:'+projectId+':'+sourceFile.id+'"]').click();
-  await page.locator('#vosCodeEditorForm [name="content"]').waitFor();
+  try{await page.locator('#vosCodeEditorForm [name="content"]').waitFor({timeout:10000});}
+  catch{throw new Error('Studio code editor did not open: '+JSON.stringify(await page.evaluate(()=>({root:document.querySelector('#vishnuOs1620')?.className,body:document.body.className,modulePanel:document.querySelector('#modulePanel')?.className,routeGeneration:window.vishnuRouteGeneration,forms:[...document.querySelectorAll('#vishnuOs1620 form')].map(form=>form.id)}))));}
   assert.equal(await page.locator('#vosCodeEditorForm [name="content"]').inputValue(),'print("workspace source v1")',
     'Studio should load canonical source bytes into its editor');
   await page.locator('#vosCodeEditorForm [name="content"]').fill('print("workspace source v2")');
@@ -180,6 +217,7 @@ try{
   await page.locator('#vosCodeEditorForm button[type="submit"]').click();
   const sourceUpdate=await sourceUpdateResponse;
   assert.equal(sourceUpdate.status(),201,'editing Studio source should create a canonical Project file version');
+  await page.waitForFunction(()=>!document.querySelector('#vosCodeEditorForm'));
   const sourceUpdateBody=await sourceUpdate.json();
   const updatedSource=sourceUpdateBody.project.files.find(file=>file.id===sourceFile.id);
   assert.equal(updatedSource.version_count,2,'source edits should retain immutable earlier versions');
@@ -232,7 +270,10 @@ try{
   await clickDiagramEdge(page,1);
   assert.equal(await page.locator('#vosDiagramEditorForm [data-vos="diagram-apply-edge-label"]').isEnabled(),true,
     'selecting a connection should enable its label editor');
-  await page.locator('#vosDiagramEditorForm [data-vos-input="diagram-edge-label"]').fill('Cache read');
+  const edgeLabelInput=page.locator('#vosDiagramEditorForm [data-vos-input="diagram-edge-label"]');
+  await edgeLabelInput.waitFor({state:'visible'});
+  assert.equal(await edgeLabelInput.isEnabled(),true,'selecting a connection should enable its visible label field');
+  await edgeLabelInput.fill('Cache read');
   await page.locator('#vosDiagramEditorForm [data-vos="diagram-apply-edge-label"]').click();
   connectedGraph=JSON.parse(await page.locator('#vosDiagramEditorForm [name="content"]').inputValue());
   assert.equal(connectedGraph.edges.find(edge=>edge.from===addedNodeId&&edge.to==='input').label,'Cache read',
@@ -279,11 +320,19 @@ try{
   await page.locator('#vosDiagramEditorForm button[type="submit"]').click();
   const diagramCreate=await diagramCreateResponse;
   assert.equal(diagramCreate.status(),201,'Studio diagrams should save through canonical Project storage');
+  await page.waitForFunction(()=>!document.querySelector('#vosDiagramEditorForm'));
   const diagramProject=(await diagramCreate.json()).project;
   const diagramFile=diagramProject.files.find(file=>file.title===diagramTitle&&file.kind==='deliverable');
   assert.equal(diagramFile.media_type,'application/json; charset=utf-8','diagrams should use their explicit structured JSON type');
+  const artifactLink=await page.evaluate(async ({workspaceId,resourceId})=>{
+    const response=await fetch('/iphone/api/os/workspaces/'+encodeURIComponent(workspaceId)+'/links',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({kind:'artifact',resource_id:resourceId})});
+    const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||`Artifact link failed (${response.status})`);return data;
+  },{workspaceId,resourceId:diagramFile.id});
+  assert.ok(artifactLink.workspace?.links?.some(link=>link.kind==='artifact'&&link.resource_id===diagramFile.id),
+    'the canonical Project deliverable should be linked as a Workspace Artifact');
   const diagramPanel=page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('[data-vos^="edit-diagram:"]')});
-  await diagramPanel.locator('.vos-diagram-preview svg').waitFor();
+  try{await diagramPanel.locator('.vos-diagram-preview svg').waitFor({timeout:10000});}
+  catch{throw new Error('Saved diagram panel failed to render; file='+JSON.stringify(diagramFile)+'; panel='+JSON.stringify(await diagramPanel.evaluateAll(nodes=>nodes.map(node=>({text:node.innerText,html:node.innerHTML.slice(0,1400)}))))+'; root='+await page.locator('#vishnuOs1620').getAttribute('class')+'; body='+await page.locator('body').getAttribute('class'));}
   await diagramPanel.locator('[data-vos^="edit-diagram:"]').click();
   await page.locator('#vosDiagramEditorForm [name="content"]').waitFor();
   const graphV2={...graphV1,nodes:graphV1.nodes.map(node=>node.id==='output'?{...node,label:'Verified output'}:node)};
@@ -293,8 +342,10 @@ try{
   await page.locator('#vosDiagramEditorForm button[type="submit"]').click();
   const diagramUpdate=await diagramUpdateResponse;
   assert.equal(diagramUpdate.status(),201,'diagram edits should create immutable Project file versions');
+  await page.waitForFunction(()=>!document.querySelector('#vosDiagramEditorForm'));
   const diagramV2File=(await diagramUpdate.json()).project.files.find(file=>file.id===diagramFile.id);
   assert.equal(diagramV2File.version_count,2,'diagram source should retain its prior version');
+  await page.waitForFunction(()=>[...document.querySelectorAll('#vishnuOs1620 .vos-studio-panel')].some(panel=>panel.querySelector('[data-vos^="edit-diagram:"]')&&panel.innerText.includes('Verified output')));
   assert.match(await diagramPanel.locator('.vos-diagram-preview').innerText(),/Verified output/,
     'saved diagram panel should render the current canonical diagram');
   const diagramV1=await page.evaluate(async ({projectId,fileId})=>{
@@ -302,7 +353,8 @@ try{
     return response.ok?response.text():null;
   },{projectId,fileId:diagramFile.id});
   assert.deepEqual(JSON.parse(diagramV1),graphV1,'diagram version 1 should remain unchanged after editing');
-  await page.locator('#vishnuOs1620 [data-vos="new-3d"]').click();
+  const new3dButton=page.locator('#vishnuOs1620 [data-vos="new-3d"]');
+  await new3dButton.click();
   await page.locator('#vosThreeDCreateForm [name="project_id"]').selectOption(projectId);
   const visualCreateResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
     new URL(response.url()).pathname.endsWith('/visualizations'));
@@ -312,12 +364,23 @@ try{
   const visualCreateBody=await visualCreate.json(),projectMap=visualCreateBody.visualization;
   assert.equal(projectMap.project_id,projectId,'the Visualize source should stay linked to the selected Project');
   assert.equal(projectMap.source_kind,'project','the 3D preview should use the canonical Project source');
-  const threeDPanel=page.locator('#vishnuOs1620 .vos-studio-panel').filter({hasText:'3D Project Structure'});
-  await threeDPanel.locator('.vos-3d-preview svg').waitFor();
+  const threeDPanel=page.locator('#vishnuOs1620 .vos-studio-panel').filter({hasText:projectMap.title});
+  try{await threeDPanel.waitFor({state:'visible',timeout:15000});await threeDPanel.locator('.vos-3d-preview svg').waitFor({timeout:15000});}
+  catch{const diagnostics=await page.evaluate(()=>({roots:[...document.querySelectorAll('#vishnuOs1620')].map(root=>root.className),body:document.body.className,errors:[...document.querySelectorAll('#vishnuOs1620 .vos-error')].map(node=>node.innerText)}));const panels=await page.locator('#vishnuOs1620 .vos-studio-panel').evaluateAll(nodes=>nodes.map(node=>({title:node.querySelector('header strong')?.textContent,text:node.innerText,html:node.innerHTML.slice(0,900)})));throw new Error('3D Workspace preview did not satisfy visible SVG check; matching panel count='+await threeDPanel.count()+'; diagnostics='+JSON.stringify(diagnostics)+'; panels='+JSON.stringify(panels));}
   assert.match(await threeDPanel.innerText(),/Canonical Visualize 3D/,
     'Studio should show the existing Visualize 3D projection as read-only');
   const threeDTitle=await threeDPanel.locator('header strong').innerText();
-  const savedPanelNames=[...reorderedPanelNames,savedKnowledgePanelTitle,sourceTitle,diagramTitle,threeDTitle];
+  await page.locator('#vishnuOs1620 [data-vos="add-image-panel"]').click();
+  const imagePanel=page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('header strong').getByText(imageTitle,{exact:true})});
+  await imagePanel.waitFor();
+  assert.equal(await imagePanel.locator('header strong').innerText(),imageTitle,'the Image panel should render its canonical uploaded file');
+  assert.match(await imagePanel.innerText(),/image\/png/i,'the Image panel should show the canonical media type');
+  await page.locator('#vishnuOs1620 [data-vos="add-note-panel"]').click();
+  const notePanel=page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('p').filter({hasText:/^note · Linked canonical Knowledge/})});
+  await notePanel.waitFor();
+  const workspaceNotePanelTitle=await notePanel.locator('header strong').innerText();
+  assert.equal(workspaceNotePanelTitle,studioKnowledge.title,'the Note panel should render an available canonical Knowledge note');
+  const savedPanelNames=[...reorderedPanelNames,savedKnowledgePanelTitle,sourceTitle,diagramTitle,threeDTitle,imageTitle,workspaceNotePanelTitle];
   assert.equal(await page.locator('#vishnuOs1620').getByText('This private note must stay in the Project editor.').count(),0,
     'Workspace Studio must not receive canonical task descriptions');
   await page.locator('#vishnuOs1620 [data-vos="layout"]').click();
@@ -341,6 +404,18 @@ try{
   await page.mouse.move(splitBounds.x+splitBounds.width*.65,splitBounds.y+30,{steps:5});
   await page.mouse.up();
   assert.equal(await splitter.getAttribute('aria-valuenow'),'65','dragging the divider should resize the split pane');
+  const dockTarget=page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('header strong',{hasText:secondProjectName})});
+  const dockButton=dockTarget.locator('button[data-vos^="dock:"]');
+  await dockButton.click();
+  assert.equal(await dockButton.innerText(),'Dock: left','Studio panel dock control should move from Auto to left');
+  await dockButton.click();
+  assert.equal(await dockButton.innerText(),'Dock: right','Studio panel dock control should move from left to right');
+  const rightDockTitles=await page.locator('#vishnuOs1620 .vos-studio-split-pane').nth(1).locator('.vos-studio-panel header strong').allTextContents();
+  assert.ok(rightDockTitles.includes(secondProjectName),'a right-docked panel should render in the right split pane');
+  const savedDisplayNames=[
+    ...await page.locator('#vishnuOs1620 .vos-studio-split-pane').nth(0).locator('.vos-studio-panel header strong').allTextContents(),
+    ...rightDockTitles,
+  ];
   const savedViewResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
     new URL(response.url()).pathname.endsWith('/studio/views'));
   await page.locator('#vishnuOs1620 [data-vos="save-view"]').click();
@@ -349,9 +424,11 @@ try{
   const savedViewBody=await savedView.json();
   assert.equal(savedViewBody.view?.layout?.mode,'split','saving a Studio view should persist its split layout mode');
   assert.equal(savedViewBody.view?.layout?.split_ratio,65,'saving a Studio view should persist its split ratio');
+  assert.equal(savedViewBody.view?.layout?.panels?.find(panel=>panel.resource_id===secondProject.id)?.dock,'right',
+    'saving a Studio view should persist the selected panel dock side');
   assert.deepEqual(savedViewBody.view?.layout?.panels?.map(panel=>panel.resource_id),
-    savedPanelNames.map(name=>name===projectName?projectId:name===secondProjectName?secondProject.id:name===sourceTitle?sourceFile.id:name===diagramTitle?diagramFile.id:name===threeDTitle?projectMap.id:studioKnowledge.id),
-    'the saved view should persist Project, Knowledge, Code, Diagram and 3D visualization references');
+    savedPanelNames.map(name=>name===projectName?projectId:name===secondProjectName?secondProject.id:name===sourceTitle?sourceFile.id:name===diagramTitle?diagramFile.id:name===threeDTitle?projectMap.id:name===imageTitle?imageFile.id:studioKnowledgePanelId),
+    'the saved view should persist Project, Knowledge, Code, Diagram, 3D, Image and Note references');
   assert.equal(new URL(savedView.url()).pathname.split('/').slice(-3,-2)[0],workspaceId,
     'the Studio view must be saved to the Workspace created in this flow');
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'overview'),workspaceId);
@@ -361,24 +438,49 @@ try{
     'reopening Studio should restore the saved split pane layout');
   assert.equal(await page.locator('#vishnuOs1620 [data-vos-splitter]').getAttribute('aria-valuenow'),'65',
     'reopening Studio should restore the saved split ratio');
+  const reopenedDockTarget=page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('header strong',{hasText:secondProjectName})});
+  assert.equal(await reopenedDockTarget.locator('button[data-vos^="dock:"]').innerText(),'Dock: right',
+    'reopening Studio should restore the selected panel dock side');
+  assert.ok((await page.locator('#vishnuOs1620 .vos-studio-split-pane').nth(1).locator('.vos-studio-panel header strong').allTextContents()).includes(secondProjectName),
+    'a saved right-docked panel should remain in the right split pane after reload');
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.locator('#vishnuOs1620 .vos-studio-grid').evaluate(grid=>getComputedStyle(grid).gridTemplateColumns.split(' ').length),1,
     'saved split mode should collapse to one readable column on a phone viewport');
   assert.equal(await page.locator('#vishnuOs1620 [data-vos-splitter]').evaluate(el=>getComputedStyle(el).display),'none',
     'phone layout should hide the desktop resize divider');
   await page.setViewportSize({width:1280,height:900});
-  assert.deepEqual(await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents(),savedPanelNames,
+  assert.deepEqual(await page.locator('#vishnuOs1620 .vos-studio-panel header strong').allTextContents(),savedDisplayNames,
     'reopening Studio should restore the persisted Project, Knowledge, Code and Diagram panels');
   await page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('[data-vos^="edit-diagram:"]')}).locator('.vos-diagram-preview svg').waitFor();
   await page.locator('#vishnuOs1620 .vos-studio-panel').filter({hasText:'Canonical Visualize 3D'}).locator('.vos-3d-preview svg').waitFor();
-  await page.locator('#vishnuOs1620 [data-vos="open-knowledge:'+studioKnowledge.id+'"]').click();
+  await page.locator('#vishnuOs1620 [data-vos="open-knowledge:'+studioKnowledge.id+'"]').first().click();
   await page.locator('.knowledge-note-dialog h2').getByText('Edit note').waitFor();
   await page.locator('.knowledge-note-dialog [aria-label="Close note editor"]').click();
   await page.evaluate(id=>window.vishnuOsWorkspaces.openWorkspace(id,'studio'),workspaceId);
+  await page.locator('#vishnuOs1620 [data-vos="add-agent-panel"]').click();
+  const liveAgentPanel=page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('header strong').getByText(linkedResources.agent.name,{exact:true})});
+  await liveAgentPanel.waitFor();
+  assert.match(await liveAgentPanel.innerText(),/Linked canonical Agent/,'Studio should render a populated canonical Agent panel');
+  await page.locator('#vishnuOs1620 [data-vos="add-file-panel"]').click();
+  const liveFilePanel=page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('p').filter({hasText:/^file · Linked Project file metadata/})});
+  await liveFilePanel.waitFor();
+  assert.match(await liveFilePanel.innerText(),/Linked Project file metadata/,'Studio should render a populated canonical File panel');
+  await page.locator('#vishnuOs1620 [data-vos="add-artifact-panel"]').click();
+  const liveArtifactPanel=page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('p').filter({hasText:/^artifact · Linked Project deliverable metadata/})});
+  await liveArtifactPanel.waitFor();
+  assert.equal(await liveArtifactPanel.locator('header strong').innerText(),diagramTitle,'Studio should render the linked canonical Artifact');
+  await page.locator('#vishnuOs1620 [data-vos="add-conversation-panel"]').click();
+  const liveConversationPanel=page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('header strong').getByText(linkedResources.conversation.title,{exact:true})});
+  await liveConversationPanel.waitFor();
+  assert.match(await liveConversationPanel.innerText(),/Linked canonical Conversation metadata/,'Studio should render the linked active Conversation metadata');
+  await page.locator('#vishnuOs1620 [data-vos="add-product-panel"]').click();
+  const liveProductPanel=page.locator('#vishnuOs1620 .vos-studio-panel').filter({has:page.locator('header strong').getByText(linkedResources.product.name,{exact:true})});
+  await liveProductPanel.waitFor();
+  assert.match(await liveProductPanel.innerText(),/Linked canonical Product metadata/,'Studio should render the linked canonical Product metadata');
   await page.locator('#vishnuOs1620 [data-vos="project-plan:'+projectId+'"]').click();
   await page.waitForFunction(({id})=>{const url=new URL(location.href);return url.searchParams.get('project')===id&&url.searchParams.get('section')==='plan'},{id:projectId});
   await page.locator('#moduleBody h2').filter({hasText:'Work plan'}).waitFor();
   await page.locator('#moduleBody').getByText('Generate Vishnu’s canonical WorkPlan',{exact:true}).waitFor();
   assert.deepEqual(errors,[],'live Direct Home Studio should not produce browser errors');
-  console.log('Direct Home Workspace integration passed: canonical Knowledge notes, versioned Code and Diagram editors, node and connection editing, keyboard and pointer split resizing with saved ratio and phone stacking, persistent grid/list/split layouts, read-only Visualize 3D panel, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
+  console.log('Direct Home Workspace integration passed: live canonical Agent/File/Artifact/Conversation/Product panels, Knowledge notes, uploaded Image and note panel restore, versioned Code and Diagram editors, node and connection editing, keyboard and pointer split resizing with saved ratio and phone stacking, persistent grid/list/split layouts, read-only Visualize 3D panel, immutable history, saved panel restoration, Project reorder, private notes, and Project Plan navigation.');
 }finally{await browser.close();}

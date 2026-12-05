@@ -66,6 +66,59 @@ def test_available_to_vishnu_gate_and_collection_lifecycle(tmp_path):
     assert store.detail(document['id']) is not None
 
 
+def test_knowledge_reingest_rebuilds_current_version_from_retained_copy(tmp_path):
+    store = KnowledgeStore(tmp_path / 'knowledge.sqlite3', tmp_path / 'objects')
+    collection = store.create_collection('Reindex review')
+    source = store.ingest(
+        filename='rebuild.txt', title='Curated title', data=b'Rebuild this indexed source from its retained copy.',
+        source='owner-upload:rebuild-test', access_class='owner',
+        metadata={'collection_id':collection['id'],'tags':['reviewed'],'available_to_vishnu':False},
+    )
+    refreshed = store.reingest(source['id'])
+
+    assert refreshed['id'] != source['id']
+    assert refreshed['lineage_id'] == source['lineage_id']
+    assert refreshed['version'] == source['version'] + 1
+    assert refreshed['current'] is True
+    assert store.detail(source['id'])['current'] is False
+    assert refreshed['checksum'] == source['checksum']
+    assert refreshed['title'] == 'Curated title'
+    assert refreshed['metadata']['collection_id'] == collection['id']
+    assert refreshed['metadata']['tags'] == ['reviewed']
+    assert refreshed['metadata']['available_to_vishnu'] is False
+    assert refreshed['chunks'][0]['content'] == 'Rebuild this indexed source from its retained copy.'
+
+
+def test_knowledge_reingest_rejects_historical_never_store_and_unsafe_object(tmp_path):
+    store = KnowledgeStore(tmp_path / 'knowledge.sqlite3', tmp_path / 'objects')
+    original = store.ingest(filename='version.txt', data=b'First version')
+    current = store.ingest(filename='version.txt', data=b'Second version', replace_document_id=original['id'])
+    try:
+        store.reingest(original['id'])
+    except KnowledgeError:
+        pass
+    else:
+        raise AssertionError('Historical version was re-ingested')
+
+    metadata = {**current['metadata'], 'sensitivity':'never_store'}
+    store.update(current['id'], metadata=metadata)
+    try:
+        store.reingest(current['id'])
+    except KnowledgeError:
+        pass
+    else:
+        raise AssertionError('NEVER_STORE source was re-ingested')
+
+    with store._con() as con:
+        con.execute('UPDATE knowledge_documents SET object_name=? WHERE id=?', ('../outside.txt', current['id']))
+    try:
+        store.original_content(current['id'])
+    except KnowledgeError:
+        pass
+    else:
+        raise AssertionError('Unsafe retained object path was read')
+
+
 def test_workspace_reference_resolves_latest_immutable_note_version(tmp_path):
     store = KnowledgeStore(tmp_path / 'knowledge.sqlite3', tmp_path / 'objects')
     original = store.create_note(title='Workspace linked note', content='Version one')
@@ -168,3 +221,26 @@ def test_portable_archive_validates_all_collections_before_creating_any(tmp_path
     else:
         raise AssertionError('Archive with invalid collection was accepted')
     assert store.collections() == []
+
+
+def test_knowledge_trash_restores_entire_version_lineage_without_losing_objects(tmp_path):
+    store = KnowledgeStore(tmp_path / 'knowledge.sqlite3', tmp_path / 'objects')
+    first = store.create_note(title='Recoverable note', content='Original text')
+    latest = store.update_note(first['id'], title='Recoverable note', content='Latest text')
+    object_paths = {path.name for path in (tmp_path / 'objects').iterdir()}
+
+    assert store.trash_lineage(latest['id']) is True
+    assert store.list() == []
+    assert store.search('Latest text') == []
+    trashed = store.list(trash_only=True, include_history=True)
+    assert {item['id'] for item in trashed} == {first['id'], latest['id']}
+    assert store.detail(latest['id']) is None
+    assert store.detail(latest['id'], include_trashed=True)['content'] == 'Latest text'
+    assert {path.name for path in (tmp_path / 'objects').iterdir()} == object_paths
+
+    assert store.restore_lineage(latest['id']) is True
+    assert store.current_version(first['id'])['id'] == latest['id']
+    assert store.list(trash_only=True) == []
+    assert store.trash_lineage(latest['id']) is True
+    assert store.delete_lineage(latest['lineage_id']) == 2
+    assert list((tmp_path / 'objects').iterdir()) == []

@@ -5,6 +5,7 @@ import json
 import secrets
 import sqlite3
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
@@ -48,12 +49,20 @@ class UnifiedDataPlane:
         self._lock = RLock()
         self._init_db()
 
+    @contextmanager
     def _con(self):
         con = sqlite3.connect(self.path, timeout=30)
         con.row_factory = sqlite3.Row
         con.execute('PRAGMA foreign_keys=ON')
         con.execute('PRAGMA busy_timeout=30000')
-        return con
+        try:
+            yield con
+            con.commit()
+        except BaseException:
+            con.rollback()
+            raise
+        finally:
+            con.close()
 
     def _init_db(self):
         with self._con() as con:
@@ -73,6 +82,13 @@ class UnifiedDataPlane:
                     singleton,schema_version,cloud_enabled,cloud_mode,
                     remote_access_enabled,default_policy,encrypted_backup_enabled,updated_at
                 ) VALUES(1,1,0,'local_only',1,'progress_only',0,'1970-01-01T00:00:00+00:00');
+
+                CREATE TABLE IF NOT EXISTS data_plane_entity_policies(
+                    entity_type TEXT PRIMARY KEY,
+                    storage_policy TEXT NOT NULL CHECK(storage_policy IN
+                        ('device_only','progress_only','sync_everywhere','on_demand')),
+                    updated_at TEXT NOT NULL
+                );
 
                 CREATE TABLE IF NOT EXISTS data_plane_items(
                     global_id TEXT PRIMARY KEY,
@@ -162,12 +178,16 @@ class UnifiedDataPlane:
     def settings(self) -> dict[str, Any]:
         with self._con() as con:
             row = con.execute('SELECT * FROM data_plane_settings WHERE singleton=1').fetchone()
+            entity_rows = con.execute(
+                'SELECT entity_type,storage_policy FROM data_plane_entity_policies ORDER BY entity_type'
+            ).fetchall()
         return {
             'schema_version': int(row['schema_version']),
             'cloud_enabled': bool(row['cloud_enabled']),
             'cloud_mode': row['cloud_mode'],
             'remote_access_enabled': bool(row['remote_access_enabled']),
             'default_policy': row['default_policy'],
+            'entity_type_policies': {item['entity_type']: item['storage_policy'] for item in entity_rows},
             'encrypted_backup_enabled': bool(row['encrypted_backup_enabled']),
             'updated_at': row['updated_at'],
         }
@@ -179,6 +199,7 @@ class UnifiedDataPlane:
         cloud_mode: str | CloudMode | None = None,
         remote_access_enabled: bool | None = None,
         default_policy: str | StoragePolicy | None = None,
+        entity_type_policies: Mapping[str, str | StoragePolicy] | None = None,
         encrypted_backup_enabled: bool | None = None,
     ) -> dict[str, Any]:
         current = self.settings()
@@ -189,6 +210,12 @@ class UnifiedDataPlane:
         elif mode is CloudMode.LOCAL_ONLY:
             raise ValueError('cloud mode cannot be local_only while online storage is enabled')
         policy = StoragePolicy(default_policy or current['default_policy'])
+        entity_policies = current['entity_type_policies'] if entity_type_policies is None else {
+            str(entity_type or '').strip(): StoragePolicy(value).value
+            for entity_type, value in entity_type_policies.items()
+        }
+        if any(not entity_type or len(entity_type) > 80 for entity_type in entity_policies):
+            raise ValueError('entity type policy keys must be non-empty and at most 80 characters')
         remote = current['remote_access_enabled'] if remote_access_enabled is None else bool(remote_access_enabled)
         backup = current['encrypted_backup_enabled'] if encrypted_backup_enabled is None else bool(encrypted_backup_enabled)
         with self._con() as con:
@@ -197,6 +224,12 @@ class UnifiedDataPlane:
                    remote_access_enabled=?,default_policy=?,encrypted_backup_enabled=?,updated_at=? WHERE singleton=1''',
                 (self.SCHEMA_VERSION, int(enabled), mode.value, int(remote), policy.value, int(backup), _now()),
             )
+            if entity_type_policies is not None:
+                con.execute('DELETE FROM data_plane_entity_policies')
+                con.executemany(
+                    'INSERT INTO data_plane_entity_policies(entity_type,storage_policy,updated_at) VALUES(?,?,?)',
+                    [(entity_type, value, _now()) for entity_type, value in sorted(entity_policies.items())],
+                )
             if not enabled:
                 con.execute('UPDATE data_plane_provider_configs SET enabled=0,updated_at=?', (_now(),))
         result = self.settings()
@@ -228,7 +261,11 @@ class UnifiedDataPlane:
         encoded = _json(metadata).encode('utf-8')
         if len(encoded) > self.MAX_METADATA_BYTES:
             raise ValueError('data-plane metadata is too large')
-        storage_policy = StoragePolicy(policy or self.settings()['default_policy'])
+        current_settings = self.settings()
+        storage_policy = StoragePolicy(
+            policy or current_settings['entity_type_policies'].get(entity_type)
+            or current_settings['default_policy']
+        )
         backup = BackupMode(backup_mode)
         origin = str(origin_device_id or primary_device_id)
         stamp = _now()
@@ -350,6 +387,25 @@ class UnifiedDataPlane:
                 (provider_id, int(enabled), credential_ref, _json(config), stamp if verified else None, stamp),
             )
         return self.provider_status(provider_id)
+
+    def remove_provider_configuration(self, provider_id: str) -> bool:
+        """Detach provider credentials/configuration without deleting stored objects.
+
+        Remote location records are retained so existing residency history is
+        not silently rewritten. The canonical vault and any shared connector
+        credential are deliberately left untouched.
+        """
+        descriptor = self.providers.get(str(provider_id))
+        if descriptor.provider_id == 'local':
+            raise ValueError('local storage configuration cannot be removed')
+        with self._lock, self._con() as con:
+            removed = con.execute(
+                'DELETE FROM data_plane_provider_configs WHERE provider_id=?',
+                (descriptor.provider_id,),
+            ).rowcount == 1
+        if removed:
+            self._emit('data_plane.provider_configuration_removed', provider_id=descriptor.provider_id)
+        return removed
 
     def provider_status(self, provider_id: str) -> dict[str, Any]:
         descriptor = self.providers.get(provider_id)

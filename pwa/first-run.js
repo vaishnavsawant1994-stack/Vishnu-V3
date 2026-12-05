@@ -320,6 +320,16 @@
   }
 
   function setError(message = '') { const element = $('genesisStatus'); if (element) element.textContent = message; }
+  function bindReturningInfo() {
+    const status = $('returningStatus');
+    if (!status) return;
+    panel.querySelectorAll('[data-genesis-info]').forEach(link => link.addEventListener('click', event => {
+      event.preventDefault();
+      status.textContent = link.dataset.genesisInfo === 'privacy'
+        ? 'Your sign-in stays local to this Vishnu runtime and uses its configured owner security.'
+        : 'Keyboard navigation, visible focus and reduced motion are supported.';
+    }));
+  }
   function showLegacy(kind) { sessionStorage.setItem('vishnuAccessIntent', kind); location.reload(); }
   const authIcon = name => ({
     passkey: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10m-4-5h8"/></svg>',
@@ -392,6 +402,7 @@
             show();render(1);
           },
         });
+        if(s.options.google_available)window.renderGoogleLogin?.();
       }).catch(()=>{
         const root=document.getElementById('vlRoot');
         if(mountId!==welcomeMountId||!root)return;
@@ -405,7 +416,7 @@
     }
 
     const body = view === 'restore' && freshRuntime
-      ? `<div class="returning-notice" role="note"><strong>Restore your existing Vishnu</strong><span>Choose the encrypted recovery package and its separate recovery key. Vishnu authenticates both before scheduling any data changes.</span></div><div class="returning-actions returning-form"><label class="returning-password-label" for="restoreArchive">Encrypted recovery package (.vdr)</label><input id="restoreArchive" type="file" accept=".vdr,application/octet-stream"><label class="returning-password-label" for="restoreKeyFile">Encrypted recovery key (.vrk)</label><input id="restoreKeyFile" type="file" accept=".vrk,application/octet-stream"><label class="returning-password-label" for="restorePassphrase">Recovery key passphrase</label><input id="restorePassphrase" type="password" autocomplete="current-password" placeholder="Enter the passphrase used to protect the recovery key">${s.options.local_setup_available ? '' : '<label class="returning-password-label" for="restoreBootstrap">Local runtime setup code</label><input id="restoreBootstrap" type="password" autocomplete="one-time-code" placeholder="Enter the secure setup code">'}<button id="portableRestoreStart" class="genesis-primary" type="button">Verify recovery and continue →</button></div>`
+      ? `<div class="returning-notice" role="note"><strong>Restore your existing Vishnu</strong><span>Choose the encrypted recovery package and its separate recovery key (.vrk or Desktop’s .vdr.key). Vishnu authenticates both before scheduling any data changes.</span></div><div class="returning-actions returning-form"><label class="returning-password-label" for="restoreArchive">Encrypted recovery package (.vdr)</label><input id="restoreArchive" type="file" accept=".vdr,application/octet-stream"><label class="returning-password-label" for="restoreKeyFile">Encrypted recovery key (.vrk or .vdr.key)</label><input id="restoreKeyFile" type="file" accept=".vrk,.vdr.key,application/octet-stream"><label class="returning-password-label" for="restorePassphrase">Recovery key passphrase</label><input id="restorePassphrase" type="password" autocomplete="current-password" placeholder="Enter the passphrase used to protect the recovery key">${s.options.local_setup_available ? '' : '<label class="returning-password-label" for="restoreBootstrap">Local runtime setup code</label><input id="restoreBootstrap" type="password" autocomplete="one-time-code" placeholder="Enter the secure setup code">'}<button id="portableRestoreStart" class="genesis-primary" type="button">Verify recovery and continue →</button></div>`
       : view === 'restore'
       ? `<div class="returning-actions returning-form"><label class="returning-password-label" for="recoveryCode">Recovery code</label><input id="recoveryCode" type="text" autocomplete="one-time-code" autocapitalize="characters" placeholder="Enter a saved recovery code"/><button id="recoveryLogin" class="genesis-primary" type="button">Verify and continue →</button></div>`
       : freshRuntime
@@ -444,12 +455,7 @@
       }
     }
     panel.querySelectorAll('[data-auth-action]').forEach(button => button.addEventListener('click', () => handleReturningAction(button.dataset.authAction)));
-    panel.querySelectorAll('[data-genesis-info]').forEach(link => link.addEventListener('click', event => {
-      event.preventDefault();
-      $('returningStatus').textContent = link.dataset.genesisInfo === 'privacy'
-        ? 'Your sign-in stays local to this Vishnu runtime and uses its configured owner security.'
-        : 'Keyboard navigation, visible focus and reduced motion are supported.';
-    }));
+    bindReturningInfo();
     panel.querySelector('#portableRestoreStart')?.addEventListener('click', submitPortableRestore);
     if (view === 'restore') $('recoveryLogin')?.addEventListener('click', async () => { try { s.accessIntent = ''; const login = await api('/access/recovery/login', { method: 'POST', body: JSON.stringify({ code: $('recoveryCode').value, name: 'Vishnu owner recovery browser' }) }); if (!showRecoveryResult(login.recovery_result)) await check(); } catch (error) { $('returningStatus').textContent = error.message; } });
     if (view === 'google') renderGoogleLogin();
@@ -459,9 +465,10 @@
     // endpoints for both the legacy restore entry and P1-08.
     if(!s.options.restore_available||s.options.restore_setup_in_progress)
       throw new Error('Encrypted restore requires an eligible uninitialized Vishnu runtime.');
+    const keyName=keyFile?.name.toLowerCase()||'';
     if(!archive||!keyFile||!archive.name.toLowerCase().endsWith('.vdr')||
-       !keyFile.name.toLowerCase().endsWith('.vrk'))
-      throw new Error('Choose a valid .vdr recovery package and its separate .vrk key file.');
+       !(keyName.endsWith('.vrk')||keyName.endsWith('.vdr.key')))
+      throw new Error('Choose a valid .vdr recovery package and its separate .vrk or .vdr.key file.');
     if(passphrase.length<12)throw new Error('Enter a recovery-key passphrase of at least 12 characters.');
     if(!s.options.local_setup_available&&bootstrap.length<32)
       throw new Error('Enter the secure setup code provided for this runtime.');
@@ -510,6 +517,7 @@
     panel.setAttribute('aria-label', 'Secure restored Vishnu');
     panel.className = 'genesis';
     panel.innerHTML = `<main class="genesis-shell returning-shell"><header class="genesis-top"><span></span><div class="genesis-brand">VISHNU</div><span></span></header><section class="genesis-stage"><div class="genesis-core" role="img" aria-label="Vishnu recovery complete"></div><div class="genesis-copy"><h1>Secure your restored <em>Vishnu</em></h1><p>Available encrypted data has been restored. Security credentials were not imported. Set a fresh owner password and trust this web device.</p></div><div class="returning-actions returning-form">${s.options.local_setup_available ? '' : '<label class="returning-password-label" for="restoreSecureBootstrap">Local runtime setup code</label><input id="restoreSecureBootstrap" type="password" autocomplete="one-time-code" placeholder="Enter the secure setup code">'}<label class="returning-password-label" for="restoreOwnerPassword">New owner password</label><input id="restoreOwnerPassword" type="password" autocomplete="new-password" placeholder="At least 12 characters"><label class="returning-password-label" for="restoreOwnerPasswordAgain">Confirm new owner password</label><input id="restoreOwnerPasswordAgain" type="password" autocomplete="new-password" placeholder="Repeat the new password"><button id="restoreSecureDevice" class="genesis-primary" type="button">Secure this web device →</button></div><p id="returningStatus" class="genesis-error" role="status" aria-live="polite"></p></section><footer class="genesis-footer"><a href="#" data-genesis-info="privacy">Privacy</a><span>|</span><a href="#" data-genesis-info="accessibility">Accessibility</a></footer></main>`;
+    bindReturningInfo();
     panel.querySelector('#restoreSecureDevice')?.addEventListener('click', async event => {
       const button = event.currentTarget;
       const password = $('restoreOwnerPassword')?.value || '';
@@ -540,7 +548,8 @@
     ++welcomeMountId;
     panel.setAttribute('aria-label', 'Restart Vishnu to restore data');
     panel.className = 'genesis';
-    panel.innerHTML = '<main class="genesis-shell returning-shell"><header class="genesis-top"><span></span><div class="genesis-brand">VISHNU</div><span></span></header><section class="genesis-stage"><div class="genesis-core" role="img" aria-label="Verified Vishnu recovery package"></div><div class="genesis-copy"><h1>Recovery is ready</h1><p>The encrypted package was authenticated. Restart the local Vishnu runtime to restore available data. Your existing security state will not be imported.</p></div><div class="returning-actions"><button type="button" class="genesis-primary" data-restore-check>Check recovery status →</button></div></section><footer class="genesis-footer"><a href="#" data-genesis-info="privacy">Privacy</a><span>|</span><a href="#" data-genesis-info="accessibility">Accessibility</a></footer></main>';
+    panel.innerHTML = '<main class="genesis-shell returning-shell"><header class="genesis-top"><span></span><div class="genesis-brand">VISHNU</div><span></span></header><section class="genesis-stage"><div class="genesis-core" role="img" aria-label="Verified Vishnu recovery package"></div><div class="genesis-copy"><h1>Recovery is ready</h1><p>The encrypted package was authenticated. Restart the local Vishnu runtime to restore available data. Your existing security state will not be imported.</p></div><div class="returning-actions"><button type="button" class="genesis-primary" data-restore-check>Check recovery status →</button></div><p id="returningStatus" class="genesis-error" role="status" aria-live="polite"></p></section><footer class="genesis-footer"><a href="#" data-genesis-info="privacy">Privacy</a><span>|</span><a href="#" data-genesis-info="accessibility">Accessibility</a></footer></main>';
+    bindReturningInfo();
     panel.querySelector('[data-restore-check]')?.addEventListener('click', () => location.reload());
   }
   function renderPendingSetup() {
@@ -557,6 +566,7 @@
     panel.setAttribute('aria-label', 'Continue Vishnu setup');
     panel.className = 'genesis';
     panel.innerHTML = `<main class="genesis-shell returning-shell"><header class="genesis-top"><span></span><div class="genesis-brand">VISHNU</div><span></span></header><section class="genesis-stage"><div class="genesis-core" role="img" aria-label="Vishnu setup in progress"></div><div class="genesis-copy"><h1>Continue your Vishnu setup</h1><p>${resumeStep < 4 ? 'Your previous setup stopped before owner security was completed. Confirm Your Name again, then continue to Security. No duplicate owner will be created.' : 'Your owner account was secured previously. Continue to save or regenerate your one-time recovery codes; do not create a second owner.'}</p></div><div class="returning-actions"><button type="button" class="genesis-primary" data-auth-action="resume-setup">Continue setup &rarr;</button></div><p id="returningStatus" class="genesis-error" role="status" aria-live="polite"></p></section><footer class="genesis-footer"><a href="#" data-genesis-info="privacy">Privacy</a><span>|</span><a href="#" data-genesis-info="accessibility">Accessibility</a></footer></main>`;
+    bindReturningInfo();
     panel.querySelector('[data-auth-action="resume-setup"]')?.addEventListener('click', () => {
       s.accessIntent = '';
       s.step = nextStep;
@@ -795,16 +805,43 @@
 
   window.vishnuFirstRun = { state: s, render, setError, showLegacy, showRecoveryResult, $,
     showLogin:()=>{show();renderReturning('login');},
+    showJoinPending:result=>{show();renderJoinPending(result);},
     showConnect:join=>{show();renderConnect(join||null);},
     showRecoveryOptions:()=>{show();s.recoveryOrigin='welcome';renderRecoveryOptions();},
     showRecoveryVerification:mode=>{show();renderRecoveryVerification(mode);}
   };
   window.loadAccessOptions = async (...args) => { s.options = await originalLoad(...args) || {}; return s.options; };
   window.check = async (...args) => {
-    const result = await originalCheck(...args);
+    let result = await originalCheck(...args);
     if (s.recoveryResult) { panel.classList.remove('hidden'); return result; }
     try {
       s.options = await originalLoad() || {};
+      // An embedded desktop WebView can race its first authenticated API call
+      // against the loopback cookie bootstrap on /web/. In Direct Home only,
+      // repeat that safe entry request once and retry the status API. The
+      // server still issues and validates the synthetic session; this client
+      // path never grants access when the authenticated status check fails.
+      if (!result && s.options.direct_home_dev && !window.__vishnuDirectHomeBootstrapRetried) {
+        window.__vishnuDirectHomeBootstrapRetried = true;
+        try {
+          const entryPath = location.pathname.startsWith('/web') ? '/web/' : '/iphone/';
+          const bootstrap = await fetch(entryPath, { credentials: 'same-origin', cache: 'no-store' });
+          if (bootstrap.ok) result = await originalCheck(...args);
+        } catch {}
+      }
+      const directHomeHintKey='vishnuDirectHomeValidatedLocal';
+      const deviceState=document.querySelector('#devicePill')?.textContent||'';
+      try{
+        if(result){
+          if(result.direct_home_dev===true&&s.options.direct_home_dev===true)sessionStorage.setItem(directHomeHintKey,'1');
+          else sessionStorage.removeItem(directHomeHintKey);
+        }else if(deviceState==='Locked')sessionStorage.removeItem(directHomeHintKey);
+      }catch{}
+      const previouslyValidatedLocal=(()=>{try{return sessionStorage.getItem(directHomeHintKey)==='1'}catch{return false}})();
+      if(!result&&previouslyValidatedLocal&&deviceState==='Reconnecting'){
+        hide();
+        return result;
+      }
       if (!result && Object.keys(s.options).length === 0 && window.vishnuRuntimeAssistant) {
         const connection = await window.vishnuRuntimeAssistant.probe();
         if (connection.status === 'offline' || connection.status === 503) {

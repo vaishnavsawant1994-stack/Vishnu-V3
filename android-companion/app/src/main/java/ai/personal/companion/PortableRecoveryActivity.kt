@@ -198,7 +198,8 @@ class PortableRecoveryActivity : AppCompatActivity() {
         setBusy(true, "Finishing the restored Vishnu…")
         postJson(origin, "/iphone/api/first-run/native/complete", payload) {
             prefs.edit()
-                .putString("base", origin).putString("device", device).putString("bearer", token)
+                .putString("base", origin).putString("vishnu_web_base", origin)
+                .putString("device", device).putString("bearer", token)
                 .remove("portable_restore_device_id").remove("portable_restore_device_token")
                 .remove("portable_restore_setup_claim").remove("portable_restore_recovery_codes")
                 .remove("portable_restore_base").apply()

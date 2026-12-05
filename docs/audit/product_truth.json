@@ -140,16 +140,16 @@
       "pwa_ui": "Partial",
       "android_ui": "Partial",
       "ios_ui": "Partial",
-      "navigation": "Partial; no full interactive navigation test in this audit",
-      "e2e": "Not verified in this audit",
-      "tests": "tests/test_iphone_pwa*; browser qualification scripts",
+      "navigation": "Partial; fresh Direct Home Home-to-Conversations navigation and New chat were verified in a live local-model journey.",
+      "e2e": "A fresh isolated Direct Home run streamed a real local-model response, persisted user and assistant turns to the canonical conversation, and reloaded both from history with no browser errors or external requests.",
+      "tests": "tests/test_iphone_pwa*; tests/direct_home_local_model_chat_browser.mjs",
       "status": "PARTIAL",
       "blockers": [],
       "evidence": [
         "server/iphone_pwa.py; server/cloud_app.py; pwa/",
-        "tests/test_iphone_pwa*; browser qualification scripts"
+        "2026-11-29 isolated Direct Home local-model conversation: canonical new conversation, streamed response, persisted user and assistant turns after reload, no public browser requests."
       ],
-      "gap": "No live model-provider conversation was executed during this audit."
+      "gap": "Hosted provider consent/outcomes, cross-platform conversation parity, and complete conversation lifecycle acceptance remain open."
     },
     {
       "id": "MODEL-001",
@@ -163,14 +163,14 @@
       "pwa_ui": "Partial",
       "android_ui": "Partial",
       "ios_ui": "Partial",
-      "navigation": "Partial; no full interactive navigation test in this audit",
-      "e2e": "Not verified in this audit",
-      "tests": "tests/test_model*; tests/test_provider*",
+      "navigation": "Partial; the live local-model journey verified Home chat selection and a canonical new conversation.",
+      "e2e": "A fresh isolated Direct Home run selected the allowed private self_hosted llama3.2 provider, completed a streamed response, and verified canonical history after reload with all non-local browser requests blocked.",
+      "tests": "tests/test_model*; tests/test_provider*; tests/direct_home_local_model_chat_browser.mjs",
       "status": "PARTIAL",
       "blockers": [],
       "evidence": [
         "models/; server/owner_product.py; .env.example",
-        "tests/test_model*; tests/test_provider*"
+        "2026-11-29 isolated Direct Home run with MODEL_ALLOWED_PROVIDERS=self_hosted and MODEL_FALLBACK_PROVIDERS empty; llama3.2 served a real streamed chat turn."
       ],
       "gap": "Mocked/configured test paths do not prove real provider account consent or live acceptance."
     },
@@ -363,23 +363,33 @@
       "domain": "Data Plane",
       "name": "Local-first placement policies",
       "backend": "Partial",
-      "api": "Not verified",
+      "api": "Partial; authenticated Project, Knowledge, Memory, and Product creation paths now register per-type policies; Sensorium is fixed local-only.",
       "storage": "Partial",
       "security": "Partial",
       "desktop_ui": "Partial",
-      "pwa_ui": "Partial",
+      "pwa_ui": "Partial; eight entity policies are configurable and Sensorium episodes are explicitly locked to device-only by privacy controls.",
       "android_ui": "Partial",
       "ios_ui": "Partial",
       "navigation": "Partial; no full interactive navigation test in this audit",
-      "e2e": "Not verified in this audit",
-      "tests": "tests/test_data_plane*; tests/test_local_first*",
+      "e2e": "Fresh isolated Direct Home runs passed the Settings global/Project-specific policy flow and the Files module flow. Eight entity-type policies are configurable and persisted; Sensorium stays locked to device-only by privacy controls. Values persisted after a canonical API refresh; visible save failure/retry, unchanged item counts and cloud/backup settings, secret-free provider projection, phone layout, and no public browser requests were verified.",
+      "tests": "tests/test_data_plane*; tests/test_local_first*; tests/direct_home_data_storage_policy_browser.mjs; tests/direct_home_data_entity_policy_browser.mjs; tests/test_data_plane_authority.py; tests/test_projects_api.py; tests/test_memory_ambient.py; tests/test_owner_product.py; tests/test_products_data_plane_api.py; tests/test_data_plane_owner_api.py",
       "status": "PARTIAL",
       "blockers": [],
       "evidence": [
         "data_plane/; core/; pwa/data-plane-cache.js",
-        "tests/test_data_plane*; tests/test_local_first*"
+        "tests/test_data_plane*; tests/test_local_first*",
+        "2026-12-05 fresh isolated Direct Home browser run passed global placement choices, Project-specific policy persistence after visible save failure/retry, unchanged storage counts and cloud/backup settings, secret-free provider projection, and phone-width layout.",
+        "2026-12-05 fresh isolated Files-module browser run verified policy persistence and unchanged counts/cloud/backup settings. The current UI presents eight configurable types and a locked device-only Sensorium policy; the updated live journey verifies that state.",
+        "2026-12-05: tests/test_data_plane_authority.py verifies new-item policy selection and persisted readback for all nine supported entity types.",
+        "2026-12-05: tests/test_projects_api.py creates a Project, task, milestone and uploaded file through authenticated routes under distinct per-type policies; all four canonical Data Plane records inherit and persist their configured policy.",
+        "2026-12-05: tests/test_memory_ambient.py verifies owner-approved normal Memory inherits the configured memory policy even when the global default differs; tests/test_owner_product.py continues to verify sensitive Memory is forced to device_only with remote access disabled.",
+        "2026-12-05: tests/test_owner_product.py creates a Knowledge note through the authenticated route with global device_only and knowledge_document sync_everywhere; the new record inherits sync_everywhere, private Knowledge remains device-only, and clearing the override leaves the previous note unmoved.",
+        "2026-12-05: tests/test_products_data_plane_api.py verifies direct Product creation and Project promotion both register bounded Product metadata under the configured product policy; descriptive/customer content remains only in ProductStore.",
+        "2026-12-05: Sensorium episode placement is explicitly fixed to device_only at creation; Data Plane owner settings reject conflicting policy changes with 422 and the Files UI displays a disabled local-only control with its privacy reason.",
+        "2026-12-05 fresh isolated Direct Home browser journey passed with eight editable entity policies and Sensorium episode policy locked to device_only; saved settings survived refresh with unchanged item counts/cloud/backup state and no public browser requests.",
+        "2026-12-05 current-worktree regression: full pytest suite passed 4,471 tests, 7 skipped and 8 subtests across 4,478 collected cases; includes Product Data Plane registration, Sensorium policy lock, Project/Knowledge/Memory inheritance, and owner API validation tests."
       ],
-      "gap": "Per-data-type policy parity and live UI persistence not fully executed."
+      "gap": "Canonical manager selection is unit-tested for all nine supported entity types; authenticated creation APIs verify inheritance for Projects, tasks, milestones, Project files, Knowledge documents, approved Memory, and Products. Private Knowledge and sensitive Memory remain device-only. Sensorium episode policy is intentionally fixed to device-only by its privacy boundary. Native/mobile acceptance and cross-device remote storage remain open."
     },
     {
       "id": "DATA-002",
@@ -465,15 +475,16 @@
       "android_ui": "Not verified",
       "ios_ui": "Not verified",
       "navigation": "Partial; no full interactive navigation test in this audit",
-      "e2e": "Not verified in this audit",
+      "e2e": "A fresh isolated Direct Home live browser run created a due one-time scheduled Workflow through the visible editor, observed the scheduler complete and persist a local Set-step result, confirmed one-time schedule consumption, edited and paused/resumed the Workflow, and ran a separate manual Workflow through the owner-authenticated API. No external action or hosted provider was used.",
       "tests": "tests/test_workflow*; tests/test_automation*",
       "status": "PARTIAL",
       "blockers": [],
       "evidence": [
         "automation/; server/owner_product.py; future_intelligence/work_orchestration/",
-        "tests/test_workflow*; tests/test_automation*"
+        "tests/test_workflow*; tests/test_automation*",
+        "2026-12-05 isolated Direct Home: tests/direct_home_scheduled_workflow_live_browser.mjs passed due schedule execution, persisted result, consumed next-run state, edit, pause/resume, and owner-authenticated Run now."
       ],
-      "gap": "Scheduler timing and background delivery depend on runtime config; full live path not executed."
+      "gap": "Hosted schedule delivery and scheduler leadership/failover, provider/native outcomes, and comprehensive owner action/error acceptance remain open."
     },
     {
       "id": "PROD-001",
@@ -747,15 +758,20 @@
       "android_ui": "Not verified",
       "ios_ui": "Not verified",
       "navigation": "Partial; no full interactive navigation test in this audit",
-      "e2e": "Not verified in this audit",
-      "tests": "tests/test_notification*",
+      "e2e": "Fresh isolated Direct Home journeys delivered a due canonical Project task reminder and a real scheduled Workflow completion notification to the trusted in-app inbox. The visible notification center supported search, mark-read, pin, confirmed device-scoped dismissal with the canonical source preserved, and phone-width layout. Push/email delivery was not exercised.",
+      "tests": "tests/test_notification*; tests/test_notification_service.py; tests/p207_notifications_browser.mjs; tests/direct_home_task_reminder_delivery_browser.mjs; tests/direct_home_notifications_live_browser.mjs",
       "status": "PARTIAL",
       "blockers": [],
       "evidence": [
         "notifications/; server/owner_product.py",
-        "tests/test_notification*"
+        "tests/test_notification*",
+        "2026-11-29: summary scheduler reports device-scoped counts for the completed local day/week, excluding dismissed items and message bodies. Four notification suites passed (30 tests); P2-07 browser journey passed. Push/email and native delivery remain open.",
+        "2026-11-29: weekly scheduler boundary test verifies configured owner timezone/weekday, completed seven-day window, and deduplicated delivery.",
+        "2026-11-29 canonical Work notification coverage: WORK_NOTIFICATION_EVENTS exactly matches CANONICAL_WORK_EVENTS; 26 generic owner-scoped outcomes tested for category selection, canonical IDs, project reference, and payload privacy. Work/notification/reminder suites passed 31 tests.",
+        "2026-11-29: P2-07 browser fixture covers notification -> canonical WorkOrder detail navigation and rejects a stale order reference at desktop and phone widths.",
+        "2026-12-05 fresh isolated Direct Home browser runs passed due Project task reminder delivery and Workflow-generated notification search/read/pin/confirmed dismiss/source-preservation/mobile-width outcomes."
       ],
-      "gap": "Server API exists; delivery channel configuration and every client surface not verified."
+      "gap": "Push/email provider configuration, remaining non-Work notification event outcomes, and complete cross-platform behavior and visual acceptance remain open."
     },
     {
       "id": "REL-001",
@@ -779,6 +795,175 @@
         "tests/test_release*; release-authority workflow"
       ],
       "gap": "Workflow and tests exist; no production promotion/deploy or live rollback in this audit."
+    },
+    {
+      "id": "DEV-002",
+      "domain": "Development Runtime",
+      "name": "Local Direct Home development entry",
+      "backend": "Partial",
+      "api": "Partial",
+      "storage": "Partial",
+      "security": "Partial; explicit opt-in, loopback and hosted/production auth gates tested.",
+      "desktop_ui": "Partial; current Windows WebView opens Home with no sign-in panel in explicit Direct Home, and the native host displays the local-only warning. Normal sign-in mode and broader desktop actions remain unverified.",
+      "pwa_ui": "Partial",
+      "android_ui": "Partial; debug handoff and release lockout tested.",
+      "ios_ui": "Not verified",
+      "navigation": "Partial; local PWA entry is reachable; native parity remains unverified.",
+      "e2e": "Opt-in loopback Direct Home and protected production/auth paths passed configuration, session, browser, Android and live Windows WebView checks. A simulated first status 401 exercises server-backed bootstrap retry. iOS, exact committed SHA and every action remain unverified.",
+      "tests": "tests/test_config_strict.py; tests/test_pwa_session_middleware.py; tests/test_web_path_compat.py; tests/test_direct_home_native_notice.py; tests/direct_home_access_bypass_browser.mjs; tests/direct_home_main_modules_browser.mjs; tests/direct_home_secondary_route_accessibility_browser.mjs",
+      "status": "PARTIAL",
+      "blockers": [],
+      "evidence": [
+        "server/local_direct_home.py; core/config.py; scripts/run_local_web.py; pwa/",
+        "2026-11-29 isolated browser checks: access bypass, 19 primary modules plus Home, and 30 secondary surfaces at desktop/phone; Android debug handoff and release lockout checked separately.",
+        "2026-12-05: Windows Direct Home WebView relaunched with ephemeral profile, opened Home, and displayed local-only warning; owner sign-in panel absent. Simulated first API status 401 recovered through loopback entry/bootstrap; full dirty-worktree Python run passed 4,473/4,480 with 7 skips and 8 subtests."
+      ],
+      "gap": "iOS device acceptance, exact-SHA qualification and every action remain open; auth and production lockout stay enforced outside explicit local loopback development."
+    },
+    {
+      "id": "WSP-001",
+      "domain": "Workspaces",
+      "name": "Workspace libraries, canonical references and Studio",
+      "backend": "Partial",
+      "api": "Partial",
+      "storage": "Partial",
+      "security": "Partial",
+      "desktop_ui": "Partial; native PyQt Workspace CRUD, pin/archive, resource linking, Studio, selected storage-error recovery, and direct opening of linked canonical Projects are covered; broader native actions remain unverified.",
+      "pwa_ui": "Partial",
+      "android_ui": "Not verified",
+      "ios_ui": "Not verified",
+      "navigation": "Workspace library and Studio routes are reachable in Direct Home PWA.",
+      "e2e": "PWA supports durable owner-reviewed Workspace profile, references, pin/archive, cover recovery, Studio editing and opt-in refresh paths. Native embedding and other action outcomes remain open. tests/test_desktop_workspaces_panel.py passed 17 cases, including selected Pin/Link/Unlink storage failures and linked-Project opening success, stale-target rejection, and route failure handling.",
+      "tests": "tests/test_vishnu_os_workspaces.py; tests/test_workspaces_api.py; tests/direct_home_workspace_server_restart_browser.mjs; tests/direct_home_workspace_studio_diagram_browser.mjs; tests/test_desktop_workspaces_panel.py",
+      "status": "PARTIAL",
+      "blockers": [],
+      "evidence": [
+        "workspaces/store.py; server/workspaces_api.py; server/workspaces_os_api.py; pwa/vishnu-os-workspaces.js",
+        "2026-11-29 real server-restart browser journey covered profile, links, archive and cover upload/removal drafts with review, retry and discard; temporary profile removed."
+      ],
+      "gap": "PWA offline shell is durable but owner APIs remain network-only. Background synchronization is owner-opt-in and default-off. Selected native Workspace journeys and failure outcomes now have focused coverage; remaining action/error states, complete desktop/mobile embedding and broader visual acceptance remain open."
+    },
+    {
+      "id": "SKILL-001",
+      "domain": "Skills Lab",
+      "name": "Local skill drafts, simulation and governed qualification",
+      "backend": "Partial",
+      "api": "Partial",
+      "storage": "Partial",
+      "security": "Partial; opt-out, reauthentication, revocation and bounded receipts tested.",
+      "desktop_ui": "Not verified",
+      "pwa_ui": "Experimental; local Direct Home only",
+      "android_ui": "Not verified",
+      "ios_ui": "Not verified",
+      "navigation": "Partial; local PWA entry is reachable; native parity remains unverified.",
+      "e2e": "Isolated Lab draft, simulation and selected governed read-only paths are verified. On 2026-11-29, a fresh Direct Home SIMULATE run used the real local llama3.2 model to create and persist a validated draft restricted to the owner-selected system_info action; no real action ran and no execution control was exposed. This remains experimental and isolated from normal Core execution.",
+      "tests": "tests/test_intelligence_lab_skills_api.py; tests/test_local_intelligence_lab.py; tests/direct_home_skills_lab_browser.mjs; tests/direct_home_skills_lab_governed_live_browser.mjs; tests/direct_home_skills_lab_local_model_browser.mjs",
+      "status": "EXPERIMENTAL",
+      "blockers": [],
+      "evidence": [
+        "server/local_intelligence_lab.py; pwa/skills-lab.js; docs/INTELLIGENCE_LAB.md",
+        "Direct Home covers SIMULATE, one explicitly governed read-only action, local-model draft synthesis, reauthentication, revocation and bounded failure handling.",
+        "2026-11-29 fresh isolated local llama3.2 Skills Lab synthesis browser journey passed with system_info-only allowlisting, draft persistence, SIMULATE mode, no real-execution control, and no public browser requests."
+      ],
+      "gap": "Broader governed execution/promotion remains subject to Vishnu Core policy; native parity, full error/approval outcomes and exact-SHA acceptance remain open."
+    },
+    {
+      "id": "PRJ-001",
+      "domain": "Projects",
+      "name": "Projects, tasks and project workspace lifecycle",
+      "backend": "Partial",
+      "api": "Partial",
+      "storage": "Partial",
+      "security": "Partial",
+      "desktop_ui": "Not verified",
+      "pwa_ui": "Partial",
+      "android_ui": "Not verified",
+      "ios_ui": "Not verified",
+      "navigation": "Partial; local PWA entry is reachable; native parity remains unverified.",
+      "e2e": "Fresh isolated Direct Home PWA journeys passed Project task dependency persistence and blocked/released execution, phone-width edit/archive/restore, and proposal change-comments, revision/resubmission history, and approval without starting the linked work. These checks do not qualify file handling, post-start recovery, integrations, or native parity.",
+      "tests": "tests/test_projects_store.py; tests/test_projects_api.py; tests/direct_home_project_wizard_plan_browser.mjs; tests/direct_home_projects_task_flow_browser.mjs; tests/direct_home_project_approval_flow_browser.mjs",
+      "status": "PARTIAL",
+      "blockers": [],
+      "evidence": [
+        "projects/store.py; projects/migrations.py; server/projects_api.py; pwa/projects-workspace.js",
+        "Selected Direct Home Project/task create/edit/archive/restore, dependency/cancel/reopen and gated no-dispatch/resume paths exercised.",
+        "2026-12-05 fresh isolated Direct Home runs passed Project task dependencies and execution blocking/release, phone-width edit/archive/restore, and proposal revision/resubmission/approval with no work started."
+      ],
+      "gap": "Full file handling, post-start execution/recovery, integrations, native platform parity and all-action visual/error acceptance remain open; Project and P10 Work models remain distinct."
+    },
+    {
+      "id": "PROD-005",
+      "domain": "Products",
+      "name": "Direct Home local Product component preview",
+      "backend": "Partial",
+      "api": "Partial",
+      "storage": "Partial",
+      "security": "Partial",
+      "desktop_ui": "Not verified",
+      "pwa_ui": "Partial",
+      "android_ui": "Not verified",
+      "ios_ui": "Not verified",
+      "navigation": "Partial; local PWA entry is reachable; native parity remains unverified.",
+      "e2e": "A local draft preview is available; this does not establish licensed client execution or production delivery.",
+      "tests": "tests/test_products_component_catalog_api.py; tests/direct_home_product_component_preview_live_browser.mjs",
+      "status": "PARTIAL",
+      "blockers": [],
+      "evidence": [
+        "products/; server/products_api.py; pwa/our-products.js; pwa/our-products-distribution.js",
+        "Local Direct Home draft preview journey; production invocation and distribution acceptance not claimed."
+      ],
+      "gap": "Local draft preview only, not client component execution. Client invocation, signed-license enforcement, managed-AI budgets, desktop parity and full Product acceptance remain open."
+    },
+    {
+      "id": "AGT-001",
+      "domain": "Agents",
+      "name": "Agents, versioning, Project workers, chat and teams",
+      "backend": "Partial",
+      "api": "Partial",
+      "storage": "Partial",
+      "security": "Partial",
+      "desktop_ui": "Not verified",
+      "pwa_ui": "Partial",
+      "android_ui": "Not verified",
+      "ios_ui": "Not verified",
+      "navigation": "Partial; local PWA entry is reachable; native parity remains unverified.",
+      "e2e": "Selected Agent lifecycle and local-model paths passed. Hosted model quality, all approval/work outcomes and native clients remain unverified.",
+      "tests": "tests/test_agent_workforce.py; tests/test_agent_workforce_chat.py; tests/direct_home_agent_instance_flow_browser.mjs; tests/direct_home_agent_team_deployment_browser.mjs; tests/direct_home_agent_local_model_chat_browser.mjs",
+      "status": "PARTIAL",
+      "blockers": [],
+      "evidence": [
+        "future_intelligence/agent_workforce/; server/agent_workforce_api.py; pwa/agents-workforce.js",
+        "Isolated PWA journeys covered Agent lifecycle, Project-bound chat, skill/team workflows, replacement and local model with no public requests."
+      ],
+      "gap": "Hosted reply quality, complete active-work/approval outcomes, broader import failures and native platform acceptance remain open."
     }
-  ]
+  ],
+  "worktree_addendum": {
+    "base_sha": "cecf9431ae55bc5b05cac96f91fabadc7082bdbe",
+    "captured_at": "2026-12-05",
+    "state": "dirty",
+    "scope": "Supplemental Direct Home, Workspace, Skills Lab, Projects, Product, Agent Workforce and Data Plane evidence. The feature rows remain the 2026-10-16 domain audit and are not reclassified by these selected worktree checks. External-provider, physical-device, all-browser-script, all-workflow and production exact-SHA acceptance remain distinct.",
+    "latest_verification": {
+      "captured_at": "2026-12-05",
+      "branch": "feat/local-direct-home-dev-20261114",
+      "head": "cecf9431ae55bc5b05cac96f91fabadc7082bdbe",
+      "worktree": "dirty",
+      "product_complete": false,
+      "python": "4,481 collected; 4,474 passed; 7 skipped; 8 subtests passed; 77 warnings. JUnit: artifacts/direct-home-qualification/python-full-2026-12-05.xml",
+      "direct_home_browser": "96/97 runtime journeys passed; all 97 syntax checks passed with zero failures. The cross-device authenticated Security UI journey was not run in Direct Home because that surface is intentionally hidden there.",
+      "all_test_mjs_syntax": "All 185 test .mjs files parsed successfully; the inventory counts 169 browser journey/qualification scripts. This is syntax-only evidence. Report: artifacts/direct-home-qualification/test-mjs-syntax-2026-12-05.json.",
+      "normal_mode_authenticated_browser": "The cross-device session journey passed in a separate fresh normal-auth loopback runtime using a one-use recovery code, actual owner-password re-verification, remote sign-out, and canonical refresh. Result: artifacts/direct-home-qualification/authenticated-session-browser-live-2026-12-05.json.",
+      "authenticated_session_security": "tests/test_pwa_security_api.py: 8 passed; tests/pwa_session_management_browser.mjs: passed. Remote listing and fresh-owner-verification-before-revoke are covered.",
+      "authenticated_session_security_report": "artifacts/direct-home-qualification/session-security-focused-2026-12-05.json",
+      "additional_specialty_browser": "Local voice, local media, microphone, and Workspace server restart journeys passed. Workspace restart evidence: artifacts/direct-home-qualification/workspace-server-restart-live-2026-12-05.log.",
+      "pwa_browser_focus": "P2-03 Today, P2-04 Live Voice, P2-05 History, P2-06 Global Search, P2-07 Notifications, and P2-08 Command Center passed 6/6 on 2026-12-05. P2-07 desktop source navigation was added for verified references; test fixture totals/details and async selection synchronization were corrected. Full 169-browser release gate remains open.",
+      "direct_home_full_matrix": "78 runtime cases completed on the current tree: 77 passed and direct_home_settings_accessibility_browser failed once because the post-reload text-size state was asserted before application. The case passed 1/1 in isolation after adding a readiness wait. The full 78-case batch has not yet been rerun after that test adjustment; all 97 scripts parsed and no syntax failures occurred.",
+      "open_release_gates": [
+        "The cross-device browser flow passed in normal-mode authentication; all 169 repository browser journeys have not yet passed as one exact-candidate run.",
+        "The complete 169-browser-script suite and 45-workflow suite have not passed as a single exact-candidate run.",
+        "Native desktop/mobile acceptance, physical sensors, live external-provider consent, clean release-candidate qualification, and production security/release review remain open.",
+        "No production deployment or release was performed."
+      ]
+    }
+  }
 }

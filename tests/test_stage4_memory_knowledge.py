@@ -29,6 +29,28 @@ def knowledge_stack(tmp_path):
     return store, KnowledgeAuthority(store)
 
 
+def test_knowledge_authority_reingest_keeps_source_mapping_and_visibility(tmp_path):
+    store, knowledge = knowledge_stack(tmp_path)
+    collection = store.create_collection('Re-ingested source')
+    first = knowledge.ingest(
+        filename='authority.txt', title='Authority source', data=b'Governed Knowledge source body.',
+        source='google-drive:authority-file', access_class='owner',
+        metadata={'collection_id':collection['id'],'available_to_vishnu':False,'tags':['kept']},
+    )
+    source_id = first['metadata']['knowledge_source_id']
+    latest = knowledge.reingest(first['id'], owner_id='owner')
+
+    assert latest['id'] != first['id']
+    assert latest['metadata']['knowledge_source_id'] == source_id
+    assert latest['metadata']['collection_id'] == collection['id']
+    assert latest['metadata']['available_to_vishnu'] is False
+    assert latest['metadata']['tags'] == ['kept']
+    assert knowledge.latest_source_document(source_id)['id'] == latest['id']
+    evidence = knowledge.source_evidence(latest['id'])
+    assert evidence and evidence[0]['id'] == source_id
+    assert knowledge.search('Governed Knowledge source body') == []
+
+
 def explicit(content='Owner prefers tea', subject='drink'):
     return MemoryCandidate(type='preference', subject=subject, content=content, confidence=1.0, source='explicit-owner', verified=True)
 

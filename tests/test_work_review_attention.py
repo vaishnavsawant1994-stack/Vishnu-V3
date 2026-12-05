@@ -2,6 +2,7 @@ import threading
 from types import SimpleNamespace
 
 from evidence import Claim, ClaimState, Evidence, EvidenceProvenance, EvidenceStore, VerificationState
+from future_intelligence.work_orchestration.attention import WorkAttentionService
 from future_intelligence.work_orchestration.recovery_attention import RecoveryAwareWorkAttentionService
 from future_intelligence.work_orchestration.review_attention import ReviewAwareWorkAttentionService
 
@@ -17,6 +18,22 @@ def _base_snapshot():
         "counts": {"total": 0, "approval": 0, "recovery": 0, "review": 0, "blocked": 0, "urgent": 0},
         "items": [],
     }
+
+
+def test_recovery_aware_attention_forwards_pagination_to_base_service(monkeypatch):
+    received = {}
+
+    def base_summary(_self, **kwargs):
+        received.update(kwargs)
+        return _base_snapshot()
+
+    monkeypatch.setattr(WorkAttentionService, "summary", base_summary)
+    service = RecoveryAwareWorkAttentionService.__new__(RecoveryAwareWorkAttentionService)
+    result = service.summary(owner_id="owner", device_id="device", session_id="session", limit=40, offset=20)
+    assert received == {
+        "owner_id": "owner", "device_id": "device", "session_id": "session", "limit": 40, "offset": 20,
+    }
+    assert result["items"] == []
 
 
 def _bridge_with_rejected_claim_and_evidence():
@@ -99,6 +116,12 @@ def test_review_attention_surfaces_rejected_claim_and_evidence(monkeypatch):
     assert result["decision_authorities"]["evidence"] == "evidence_store"
     assert result["decision_authorities"]["claims"] == "claim_gate"
     assert result["decision_authorities"]["review"] == "deterministic_reviewer"
+
+    second_page = service.summary(limit=1, offset=1)
+    assert second_page["total_count"] == 2
+    assert second_page["offset"] == 1
+    assert second_page["next_offset"] is None
+    assert [item["kind"] for item in second_page["items"]] == ["claim_unsupported"]
 
 
 def test_terminal_work_with_unverified_claim_stays_attention(monkeypatch):

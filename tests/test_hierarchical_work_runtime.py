@@ -5,8 +5,7 @@ import pytest
 from future_intelligence.autonomy import AdvancedAutonomy
 from future_intelligence.autonomy_runtime import install as install_p10_runtime
 from future_intelligence.work_orchestration.p10_runtime import install as install_work_runtime
-from future_intelligence.work_orchestration.hierarchical_runtime import install as install_hierarchical_runtime
-from future_intelligence.work_orchestration.planner import InvalidStrategicPlan
+from future_intelligence.work_orchestration.hierarchical_runtime import _parse_json_response, install as install_hierarchical_runtime
 
 
 class _Gate:
@@ -97,6 +96,14 @@ install_work_runtime(AdvancedAutonomy)
 install_hierarchical_runtime(AdvancedAutonomy)
 
 
+def test_strategic_model_json_parser_accepts_wrapped_objects_and_rejects_non_json():
+    assert _parse_json_response('Here is the plan:\n```json\n{"summary":"safe","work_orders":[]}\n```') == {
+        "summary": "safe", "work_orders": []
+    }
+    with pytest.raises(ValueError, match="invalid strategic model response"):
+        _parse_json_response("I cannot produce a plan.")
+
+
 def test_hierarchical_plan_lowers_into_existing_p10_and_preserves_enrichment(tmp_path):
     autonomy = AdvancedAutonomy(
         gate=_Gate(),
@@ -156,5 +163,9 @@ def test_prohibited_registry_tool_is_not_available_to_strategic_planner(tmp_path
         success_criteria=["safe result"],
     )
 
-    with pytest.raises(InvalidStrategicPlan, match="unavailable tool blocked_tool"):
-        autonomy.propose_hierarchical_plan(goal["id"])
+    result = autonomy.propose_hierarchical_plan(goal["id"])
+    assert result["created"] is False
+    assert result["review"]["status"] == "hold"
+    assert "unavailable tool blocked_tool" in result["review"]["blockers"][0]
+    assert result["work_plan"]["work_orders"] == []
+    assert result["authority"] == "planning_only"

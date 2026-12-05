@@ -5,14 +5,17 @@ import binascii
 import json
 import os
 import re
+import secrets
 import shutil
+import tempfile
 import threading
 import time
 import uuid
+import zipfile
 from io import BytesIO
 from pathlib import Path
 
-from fastapi import APIRouter, Cookie, HTTPException
+from fastapi import APIRouter, Cookie, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 
@@ -30,6 +33,7 @@ from server.owner_product_schemas import (
     DevicePermissionsBody,
     ConfirmBody,
     DeleteAccountBody,
+    BackupRestoreBody,
     QualificationSessionBody,
     QualificationTrialBody,
     QualificationFinishBody,
@@ -38,6 +42,7 @@ from server.owner_product_schemas import (
     WorkflowEnableBody,
     WorkflowRunBody,
     EmergencyStopBody,
+    ComputerControlBody,
     OwnerPermissionsBody,
     OwnerDefaultProviderBody,
     OwnerProviderConnectBody,
@@ -51,9 +56,12 @@ from server.owner_product_schemas import (
     NotificationSummaryPreference,
     WeeklySummaryPreference,
     NotificationPreferencesBody,
+    PortableRecoveryExportBody,
 )
 from server.owner_product_knowledge import create_owner_knowledge_router
 from server.owner_product_memory import create_owner_memory_router
+from recovery.pending_restore import PendingRestoreError, pending_restore_status, queue_verified_restore
+from server.local_direct_home import direct_home_allowed
 
 __all__ = [
     'MemoryCreateBody', 'MemoryUpdateBody', 'RetentionBody', 'MemoryPreferencesBody',
@@ -61,7 +69,7 @@ __all__ = [
     'KnowledgeUploadBody', 'KnowledgeUpdateBody', 'DevicePermissionsBody', 'ConfirmBody',
     'DeleteAccountBody', 'QualificationSessionBody', 'QualificationTrialBody',
     'QualificationFinishBody', 'WorkflowCreateBody', 'WorkflowPauseBody', 'WorkflowEnableBody', 'WorkflowRunBody',
-    'EmergencyStopBody', 'OwnerPermissionsBody', 'OwnerDefaultProviderBody',
+    'EmergencyStopBody', 'ComputerControlBody', 'OwnerPermissionsBody', 'OwnerDefaultProviderBody',
     'OwnerProviderConnectBody', 'OwnerProviderTestBody', 'OwnerProviderModelBody',
     'UiPreferencesBody', 'ProfileAvatarBody', 'ProfileUpdateBody',
     'NotificationEventPreference', 'NotificationQuietHours', 'NotificationSummaryPreference',
@@ -137,6 +145,28 @@ def owner_product_router(runtime):
 
     def audit(action: str, *, device_id: str, **payload):
         memory.audit('owner-product', action, {'device_id': device_id, **payload})
+
+    def register_new_data_item(device_id: str, global_id: str, entity_type: str, *,
+                               metadata: dict | None = None, policy: str | None = None,
+                               remote_access_allowed: bool = True):
+        """Register only a newly created object; its canonical store owns content."""
+        from data_plane.runtime import get_data_plane
+
+        data_plane = get_data_plane(runtime)
+        if data_plane is None:
+            return None
+        try:
+            return data_plane.item(global_id)
+        except KeyError:
+            return data_plane.register_item(
+                global_id,
+                entity_type=entity_type,
+                primary_device_id=device_id,
+                policy=policy,
+                remote_access_allowed=remote_access_allowed,
+                copy_allowed=False,
+                metadata=metadata or {},
+            )
 
     def limit_provider_attempts(device_id: str):
         now = time.monotonic()
@@ -218,7 +248,11 @@ def owner_product_router(runtime):
             stored = {}
         app_preferences = runtime.get('preferences')
         if app_preferences is not None:
-            stored = {**stored, 'privacy_memory_enabled': bool(app_preferences.get('memory_enabled', True)), 'profile_display_name': str(app_preferences.get('preferred_name', '') or '')}
+            stored = {**stored, 'privacy_memory_enabled': bool(app_preferences.get('memory_enabled', True)), 'privacy_retention': str(app_preferences.get('privacy_retention', 'until_deleted') or 'until_deleted'), 'profile_display_name': str(app_preferences.get('preferred_name', '') or '')}
+        memory_store = runtime.get('memory')
+        if memory_store is not None and callable(getattr(memory_store, 'preferences', None)):
+            memory_preferences = memory_store.preferences()
+            stored = {**stored, 'privacy_memory_enabled': bool(stored.get('privacy_memory_enabled', True) and memory_preferences.get('memory_enabled', True)), 'privacy_review_before_saving': bool(memory_preferences.get('review_before_saving', True))}
         try:
             return UiPreferencesBody(**{**defaults, **stored}).model_dump()
         except (TypeError, ValueError):
@@ -237,14 +271,23 @@ def owner_product_router(runtime):
     ):
         device_id = authenticate(pa_device, pa_token, 'ai:chat')
         value = body.model_dump()
-        if value['privacy_allow_project_context_general'] or value['chat_project_context_enabled'] or value['chat_new_context'] == 'project':
-            raise HTTPException(422, 'Project context is not available for general chats in this installation')
+        # Project context is shared only after this per-device opt-in and a
+        # separate explicit Project selection on an individual chat.
+        if value['chat_project_context_enabled'] or value['chat_new_context'] == 'project':
+            raise HTTPException(422, 'Automatic Project context for new chats is not available')
         if not registry.set_metadata(device_id, 'ui.preferences', json.dumps(value, separators=(',', ':'))):
             raise HTTPException(404, 'Active device not found')
         app_preferences = runtime.get('preferences')
         if app_preferences is not None:
             app_preferences.set('memory_enabled', value['privacy_memory_enabled'])
+            app_preferences.set('privacy_retention', value['privacy_retention'])
             app_preferences.set('preferred_name', value['profile_display_name'].strip())
+        memory_store = runtime.get('memory')
+        if memory_store is not None and callable(getattr(memory_store, 'update_preferences', None)):
+            memory_store.update_preferences(
+                memory_enabled=value['privacy_memory_enabled'],
+                review_before_saving=value['privacy_review_before_saving'],
+            )
         audit('device.preferences.updated', device_id=device_id)
         return value
 
@@ -464,6 +507,7 @@ def owner_product_router(runtime):
         runtime,
         authenticate=authenticate,
         audit=audit,
+        register_new_data_item=register_new_data_item,
         can_read_sensitive_memory=can_read_sensitive_memory,
         filter_memories=filter_memories,
         filter_tree=filter_tree,
@@ -473,6 +517,7 @@ def owner_product_router(runtime):
         runtime,
         authenticate=authenticate,
         audit=audit,
+        register_new_data_item=register_new_data_item,
         knowledge_access=knowledge_access,
         bounded_mapping=_bounded_mapping,
     ).routes)
@@ -487,6 +532,7 @@ def owner_product_router(runtime):
         if service is None:
             return {'available': False, 'can_create': False, 'backups': [], 'total_size_bytes': None}
         all_paths = [path for path in service.backup_dir.glob('*.paibackup') if not path.is_symlink() and path.is_file()]
+        verified_ids = runtime.setdefault('owner_verified_backup_ids', set())
         rows = []
         for path in sorted(all_paths, key=lambda item: item.stat().st_mtime, reverse=True)[:100]:
             if path.is_symlink() or not path.is_file():
@@ -498,9 +544,14 @@ def owner_product_router(runtime):
                 'id': path.name,
                 'created_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(stat.st_mtime)),
                 'size_bytes': stat.st_size,
-                'status': 'stored_unverified',
+                'status': 'verified' if encrypted and path.name in verified_ids else 'stored_unverified',
                 'encrypted': encrypted,
             })
+        try:
+            restore_status = pending_restore_status(service.data_dir)
+        except PendingRestoreError:
+            restore_status = {'status': 'interrupted'}
+        restore_queued = bool(restore_status and restore_status.get('status') in {'restart_required', 'interrupted'})
         return {
             'available': True,
             'can_create': bool(registry.authorize(device_id, 'device:admin')) if hasattr(registry, 'authorize') else False,
@@ -509,7 +560,128 @@ def owner_product_router(runtime):
             'backup_count': len(all_paths),
             'storage': 'local encrypted backup directory',
             'schedule': None,
+            'restore_at_restart_available': bool(runtime.get('direct_home_enabled')) and not restore_queued,
+            'restore_status': restore_status,
         }
+
+    @router.get('/native/recovery/status')
+    def native_recovery_status():
+        """Return backup status to a native session explicitly granted backup:read."""
+        context = current_trusted_request()
+        if context is None or context.auth_type != 'native':
+            raise HTTPException(401, 'A scoped native owner session is required')
+        if context.scopes is None or 'backup:read' not in context.scopes:
+            raise HTTPException(403, 'This native session is not scoped for backup:read')
+        if not registry.is_active(context.device_id):
+            raise HTTPException(401, 'Trusted device is revoked')
+        if not registry.authorize(context.device_id, 'device:read'):
+            raise HTTPException(403, 'This device is not permitted to use device:read')
+        service = runtime.get('backups')
+        if service is None:
+            return {'available': False, 'backups': [], 'backup_count': 0, 'total_size_bytes': None, 'restore_status': None}
+        paths = [path for path in service.backup_dir.glob('*.paibackup')
+                 if not path.is_symlink() and path.is_file()]
+        verified_ids = runtime.setdefault('owner_verified_backup_ids', set())
+        rows = []
+        for path in sorted(paths, key=lambda item: item.stat().st_mtime, reverse=True)[:100]:
+            if path.is_symlink() or not path.is_file():
+                continue
+            stat = path.stat()
+            with path.open('rb') as handle:
+                encrypted = handle.read(11) == b'PAIBACKUP2\n'
+            rows.append({
+                'created_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(stat.st_mtime)),
+                'size_bytes': stat.st_size,
+                'status': 'verified' if encrypted and path.name in verified_ids else 'stored_unverified',
+                'encrypted': encrypted,
+            })
+        try:
+            restore_status = pending_restore_status(service.data_dir)
+        except PendingRestoreError:
+            restore_status = {'status': 'interrupted'}
+        return {
+            'available': True,
+            'backups': rows,
+            'backup_count': len(paths),
+            'total_size_bytes': sum(path.stat().st_size for path in paths),
+            'storage': 'local encrypted backup directory',
+            'restore_status': restore_status,
+        }
+
+    @router.post('/owner/recovery/export')
+    def owner_recovery_export(
+        request: Request,
+        body: PortableRecoveryExportBody,
+        pa_device: str | None = Cookie(default=None),
+        pa_token: str | None = Cookie(default=None),
+    ):
+        device_id = authenticate(pa_device, pa_token, 'device:admin')
+        local_direct_home = direct_home_allowed(
+            request,
+            enabled=bool(runtime.get('direct_home_enabled')),
+            bind_host=str(runtime.get('direct_home_bind_host') or ''),
+            allow_insecure=bool(runtime.get('direct_home_allow_insecure')),
+        )
+        owner_access = runtime.get('owner_access')
+        identity = owner_access.identity() if owner_access is not None else None
+        if not local_direct_home:
+            require_fresh_reauthentication()
+            if not identity or not (owner_access.password_configured() or owner_access.passkeys()):
+                raise HTTPException(403, 'Configure owner sign-in before exporting portable recovery data')
+        owner_id = str((identity or {}).get('owner_id') or (identity or {}).get('vishnu_id') or '').strip()
+        if not owner_id and local_direct_home:
+            owner_id = 'LOCAL-DIRECT-HOME'
+        if not owner_id:
+            raise HTTPException(409, 'Owner identity is not available for portable recovery export')
+        backups = runtime.get('backups')
+        if backups is None:
+            raise HTTPException(503, 'Encrypted backup service is unavailable')
+
+        from recovery.disaster_recovery import (
+            DisasterRecoveryService, encrypt_recovery_key_file, generate_recovery_key,
+        )
+
+        stage = Path(tempfile.mkdtemp(prefix='vishnu-portable-recovery-'))
+        try:
+            try:
+                os.chmod(stage, 0o700)
+            except OSError:
+                pass
+            archive = stage / 'vishnu-recovery.vdr'
+            key_file = stage / 'vishnu-recovery.vrk'
+            package = stage / 'vishnu-recovery.zip'
+            recovery_key = generate_recovery_key()
+            key_id = 'recovery-' + secrets.token_hex(12)
+            with backup_lock:
+                DisasterRecoveryService(backups).create_bundle(
+                    archive, recovery_key=recovery_key, owner_id=owner_id, key_id=key_id,
+                )
+            key_file.write_bytes(encrypt_recovery_key_file(
+                recovery_key, body.passphrase.get_secret_value(),
+            ))
+            try:
+                os.chmod(archive, 0o600)
+                os.chmod(key_file, 0o600)
+            except OSError:
+                pass
+            with zipfile.ZipFile(package, 'w', compression=zipfile.ZIP_STORED) as bundle:
+                bundle.write(archive, archive.name)
+                bundle.write(key_file, key_file.name)
+            audit(
+                'recovery.portable_exported', device_id=device_id,
+                key_id=key_id, archive_bytes=archive.stat().st_size,
+            )
+        except Exception as exc:
+            shutil.rmtree(stage, ignore_errors=True)
+            audit('recovery.portable_export_failed', device_id=device_id, error_type=type(exc).__name__)
+            raise HTTPException(503, 'Portable recovery package could not be created') from exc
+        return FileResponse(
+            package,
+            media_type='application/zip',
+            filename=f"vishnu-recovery-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}.zip",
+            headers={'Cache-Control': 'no-store'},
+            background=BackgroundTask(shutil.rmtree, stage, ignore_errors=True),
+        )
 
     @router.post('/owner/backups')
     def owner_backup_create(
@@ -529,6 +701,8 @@ def owner_product_router(runtime):
         except (BackupError, OSError) as exc:
             audit('backup.create.failed', device_id=device_id, backup_id=backup_id, error_type=type(exc).__name__)
             raise HTTPException(503, 'The encrypted backup could not be created or verified') from exc
+        if metadata.get('encrypted') is True:
+            runtime.setdefault('owner_verified_backup_ids', set()).add(path.name)
         audit('backup.created', device_id=device_id, backup_id=path.name, size_bytes=path.stat().st_size, encrypted=bool(metadata.get('encrypted')))
         return {
             'ok': True,
@@ -557,8 +731,42 @@ def owner_product_router(runtime):
         except (BackupError, OSError) as exc:
             audit('backup.verification.failed', device_id=device_id, backup_id=path.name, error_type=type(exc).__name__)
             return {'ok': False, 'status': 'verification_failed', 'message': 'Backup integrity verification failed'}
+        if metadata.get('encrypted') is True:
+            runtime.setdefault('owner_verified_backup_ids', set()).add(path.name)
         audit('backup.verified', device_id=device_id, backup_id=path.name, encrypted=bool(metadata.get('encrypted')), file_count=len(metadata.get('files', [])))
         return {'ok': True, 'status': 'verified', 'encrypted': bool(metadata.get('encrypted')), 'file_count': len(metadata.get('files', [])), 'created_at': metadata.get('created_at')}
+
+    @router.post('/owner/backups/{backup_id}/restore')
+    def owner_backup_restore(
+        backup_id: str,
+        request: Request,
+        body: BackupRestoreBody,
+        pa_device: str | None = Cookie(default=None),
+        pa_token: str | None = Cookie(default=None),
+    ):
+        device_id = authenticate(pa_device, pa_token, 'device:admin')
+        if not direct_home_allowed(
+            request,
+            enabled=bool(runtime.get('direct_home_enabled')),
+            bind_host=str(runtime.get('direct_home_bind_host') or ''),
+            allow_insecure=bool(runtime.get('direct_home_allow_insecure')),
+        ):
+            raise HTTPException(403, 'Restore scheduling is available only in an explicitly enabled, unproxied loopback Direct Home session')
+        service, path = backup_file(backup_id)
+        try:
+            with backup_lock:
+                queued = queue_verified_restore(service.data_dir, path.name, service=service)
+        except PendingRestoreError as exc:
+            message = str(exc)
+            status_code = 409 if 'already pending' in message or 'Another restore request' in message else 422
+            audit('backup.restore.queue_failed', device_id=device_id, backup_id=path.name, error_type=type(exc).__name__)
+            raise HTTPException(status_code, message) from exc
+        audit('backup.restore.queued', device_id=device_id, backup_id=path.name)
+        return {
+            'ok': True,
+            **queued,
+            'message': 'Restore is queued. Stop and restart this local Direct Home launcher to apply it before Vishnu opens its databases.',
+        }
 
     @router.get('/owner/backups/{backup_id}/download')
     def owner_backup_download(
@@ -603,7 +811,7 @@ def owner_product_router(runtime):
     @router.get('/devices')
     def devices(pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
         device_id = authenticate(pa_device, pa_token, 'device:read')
-        return {'current_device_id': device_id, 'devices': registry.list()}
+        return {'current_device_id': device_id, 'devices': registry.list(), 'available_permissions': sorted(registry.AVAILABLE_OWNER_SCOPES)}
 
     @router.patch('/devices/{target_device_id}/permissions')
     def device_permissions(
@@ -615,19 +823,23 @@ def owner_product_router(runtime):
         device_id = authenticate(pa_device, pa_token, 'device:admin')
         require_fresh_reauthentication()
         try:
+            computer_control_was_enabled = registry.authorize(target_device_id, 'computer:control')
             result = registry.set_permissions(target_device_id, body.scopes)
             cancelled_turns = cancelled_workflows = 0
             granted_scopes = set(result.get('scopes') or ())
-            if 'ai:chat' not in granted_scopes:
+            computer_control_revoked = computer_control_was_enabled and 'computer:control' not in granted_scopes
+            if 'ai:chat' not in granted_scopes or computer_control_revoked:
                 executor = runtime.get('executor')
                 cancel_device_turns = getattr(executor, 'cancel_device_turns', None)
                 if callable(cancel_device_turns):
-                    cancelled_turns = int(cancel_device_turns(target_device_id, reason='device_permission_revoked'))
-            if 'workflow:write' not in granted_scopes:
+                    reason = 'computer_control_revoked' if computer_control_revoked else 'device_permission_revoked'
+                    cancelled_turns = int(cancel_device_turns(target_device_id, reason=reason))
+            if 'workflow:write' not in granted_scopes or computer_control_revoked:
                 automations = runtime.get('automations')
                 cancel_device_runs = getattr(automations, 'cancel_device_runs', None)
                 if callable(cancel_device_runs):
-                    cancelled_workflows = int(cancel_device_runs(target_device_id, reason='workflow_permission_revoked'))
+                    reason = 'computer_control_revoked' if computer_control_revoked else 'workflow_permission_revoked'
+                    cancelled_workflows = int(cancel_device_runs(target_device_id, reason=reason))
         except KeyError as exc:
             raise HTTPException(404, str(exc)) from exc
         except ValueError as exc:
@@ -748,6 +960,8 @@ def owner_product_router(runtime):
             )
         except KeyError as exc:
             raise HTTPException(404, 'Workflow not found') from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
         except (TypeError, ValueError) as exc:
             raise HTTPException(400, str(exc)) from exc
         audit('workflow.updated', device_id=device_id, workflow_id=workflow_id)
@@ -940,6 +1154,24 @@ def owner_product_router(runtime):
         audit('system.emergency_stop', device_id=device_id, enabled=body.enabled)
         return {'enabled': body.enabled, 'message': 'All tool actions stopped' if body.enabled else 'Tool actions enabled'}
 
+    @router.patch('/system/computer-control')
+    def computer_control_update(body: ComputerControlBody, pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
+        device_id = authenticate(pa_device, pa_token, 'device:admin')
+        require_fresh_reauthentication()
+        tools = runtime.get('tools')
+        setter = getattr(tools, 'set_computer_control_enabled', None)
+        if not callable(setter):
+            raise HTTPException(503, 'Per-computer control settings are unavailable in this runtime')
+        try:
+            enabled = setter(body.enabled)
+        except (RuntimeError, ValueError) as exc:
+            raise HTTPException(503, 'Per-computer control settings could not be saved') from exc
+        events = runtime.get('events')
+        if events is not None:
+            events.emit('computer.control.updated', enabled=enabled)
+        audit('system.computer_control.updated', device_id=device_id, enabled=enabled)
+        return {'enabled': enabled}
+
     @router.get('/qualification')
     def qualification_status(pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
         authenticate(pa_device, pa_token, 'qualification:read')
@@ -1014,6 +1246,8 @@ def owner_product_router(runtime):
             'integrations': runtime['integrations'].list(),
             'future_intelligence': runtime['future_intelligence'].status(),
             'emergency_stop': bool(getattr(runtime['tools'], 'emergency_stop', False)),
+            'computer_control_enabled': bool(getattr(runtime['tools'], 'computer_control_enabled', False)),
+            'computer_control_device_scope_required': True,
             'model_evaluation': runtime['model_evaluation'].latest(),
         }
 
@@ -1041,6 +1275,7 @@ def owner_product_router(runtime):
     @router.patch('/owner/ai-provider/default')
     def owner_default_provider(body: OwnerDefaultProviderBody, pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
         device_id = authenticate(pa_device, pa_token, 'device:admin')
+        require_fresh_reauthentication()
         models = runtime.get('models')
         setter = getattr(models, 'set_default_provider', None)
         if not callable(setter):
@@ -1070,6 +1305,7 @@ def owner_product_router(runtime):
     @router.post('/owner/ai-providers')
     def owner_provider_connect(body: OwnerProviderConnectBody, pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
         device_id = authenticate(pa_device, pa_token, 'device:admin')
+        require_fresh_reauthentication()
         limit_provider_attempts(device_id)
         models = runtime.get('models')
         if models is None or not callable(getattr(models, 'connect_owner_provider', None)):
@@ -1100,6 +1336,7 @@ def owner_product_router(runtime):
     @router.patch('/owner/ai-providers/{provider_id}/model')
     def owner_provider_model_update(provider_id: str, body: OwnerProviderModelBody, pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
         device_id = authenticate(pa_device, pa_token, 'device:admin')
+        require_fresh_reauthentication()
         limit_provider_attempts(device_id)
         models = runtime.get('models')
         if models is None or not callable(getattr(models, 'set_owner_provider_model', None)):
@@ -1116,6 +1353,7 @@ def owner_product_router(runtime):
     @router.delete('/owner/ai-providers/{provider_id}')
     def owner_provider_disconnect(provider_id: str, pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
         device_id = authenticate(pa_device, pa_token, 'device:admin')
+        require_fresh_reauthentication()
         models = runtime.get('models')
         if models is None or not callable(getattr(models, 'disconnect_owner_provider', None)):
             raise HTTPException(503, 'Provider configuration is unavailable')

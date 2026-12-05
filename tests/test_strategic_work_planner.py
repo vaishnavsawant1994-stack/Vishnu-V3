@@ -88,25 +88,266 @@ def test_strategic_planner_builds_reviewed_dag_and_lowering_preserves_authority_
     assert tasks[1]["approval_required"] is True
 
 
+def test_strategic_planner_prompt_uses_only_real_dependency_examples():
+    captured = {}
+
+    def generate(prompt, _system):
+        captured["prompt"] = prompt
+        return _valid_payload()
+
+    StrategicWorkPlanner(generate).propose(
+        _goal(),
+        ContextPack(goal_id="g1", query="release"),
+        available_tools=("build_tool", "deploy_tool"),
+    )
+
+    prompt = captured["prompt"]
+    assert '"id": "task-1"' in prompt
+    assert '"worker_type": "project"' in prompt
+    assert "Choose exactly one worker_type" in prompt
+    assert '"worker_type": "research|coding' not in prompt
+    assert '"dependencies": []' in prompt
+    assert '"work_order_ids":["task-1"]' in prompt
+    assert "Every dependency must exactly match the id" in prompt
+    assert '"other-id"' not in prompt
+    assert '"work_order_ids":["..."]' not in prompt
+
+
+def test_strategic_planner_repairs_unknown_dependencies_with_exact_valid_ids():
+    invalid = _valid_payload()
+    invalid["work_orders"][1]["dependencies"] = ["short-stable-id"]
+    responses = iter((invalid, _valid_payload()))
+    prompts = []
+
+    def generate(prompt, _system):
+        prompts.append(prompt)
+        return next(responses)
+
+    plan, review = StrategicWorkPlanner(generate).propose(
+        _goal(),
+        ContextPack(goal_id="g1", query="release"),
+        available_tools=("build_tool", "deploy_tool"),
+    )
+
+    assert len(prompts) == 2
+    assert "invalid dependency reference 'short-stable-id'" in prompts[1]
+    assert '["build","deploy"]' in prompts[1]
+    assert "diagnostic only" in prompts[1]
+    assert plan.work_orders[1].dependencies == ("build",)
+    assert review.status.value == "ready"
+
+
+def test_strategic_planner_does_not_normalize_bad_dependency_ids_into_valid_links():
+    invalid = _valid_payload()
+    invalid["work_orders"][1]["dependencies"] = ["build!"]
+    responses = iter((invalid, _valid_payload()))
+    prompts = []
+
+    def generate(prompt, _system):
+        prompts.append(prompt)
+        return next(responses)
+
+    plan, review = StrategicWorkPlanner(generate).propose(
+        _goal(), ContextPack(goal_id="g1", query="release"),
+        available_tools=("build_tool", "deploy_tool"),
+    )
+
+    assert len(prompts) == 2
+    assert "invalid dependency reference 'build!'" in prompts[1]
+    assert plan.work_orders[1].dependencies == ("build",)
+    assert review.status.value == "ready"
+
+
+def test_strategic_planner_requires_exact_milestone_work_order_ids():
+    invalid = _valid_payload()
+    invalid["milestones"][0]["work_order_ids"] = ["build!"]
+    responses = iter((invalid, _valid_payload()))
+    prompts = []
+
+    def generate(prompt, _system):
+        prompts.append(prompt)
+        return next(responses)
+
+    plan, review = StrategicWorkPlanner(generate).propose(
+        _goal(), ContextPack(goal_id="g1", query="release"),
+        available_tools=("build_tool", "deploy_tool"),
+    )
+
+    assert len(prompts) == 2
+    assert "invalid milestone work-order reference 'build!'" in prompts[1]
+    assert plan.milestones[0].work_order_ids == ("build", "deploy")
+    assert review.status.value == "ready"
+
+
+def test_strategic_planner_fallback_ids_match_the_prompt_example():
+    payload = _valid_payload()
+    del payload["work_orders"][0]["id"]
+    payload["work_orders"][1]["dependencies"] = ["task-1"]
+    payload["milestones"][0]["work_order_ids"] = ["task-1", "deploy"]
+
+    plan, review = StrategicWorkPlanner(lambda _prompt, _system: payload).propose(
+        _goal(), ContextPack(goal_id="g1", query="release"),
+        available_tools=("build_tool", "deploy_tool"),
+    )
+
+    assert plan.work_orders[0].id == "task-1"
+    assert plan.work_orders[1].dependencies == ("task-1",)
+    assert plan.milestones[0].work_order_ids == ("task-1", "deploy")
+    assert review.status.value == "ready"
+
+
+def test_strategic_planner_receives_real_roles_and_compatible_tools():
+    captured = {}
+    options = (
+        {"id": "coding", "description": "Code work", "requires_tool": False, "compatible_tools": ["build_tool"]},
+        {"id": "tool", "description": "Specific tool wrapper", "requires_tool": True, "compatible_tools": ["deploy_tool"]},
+    )
+
+    def generate(prompt, _system):
+        captured["prompt"] = prompt
+        return _valid_payload()
+
+    StrategicWorkPlanner(generate).propose(
+        _goal(),
+        ContextPack(goal_id="g1", query="release"),
+        available_tools=("build_tool", "deploy_tool"),
+        worker_options=options,
+    )
+
+    assert '"id": "coding"' in captured["prompt"]
+    assert "compatible_tools" in captured["prompt"]
+    assert "choose\nonly one listed in compatible_tools" in captured["prompt"]
+
+
+def test_strategic_planner_repairs_incompatible_role_tool_selection():
+    invalid = _valid_payload()
+    invalid["work_orders"][0]["requested_tool"] = "deploy_tool"
+    responses = iter((invalid, _valid_payload()))
+    options = (
+        {"id": "coding", "requires_tool": False, "compatible_tools": ["build_tool"]},
+        {"id": "tool", "requires_tool": True, "compatible_tools": ["deploy_tool"]},
+    )
+    prompts = []
+
+    def generate(prompt, _system):
+        prompts.append(prompt)
+        return next(responses)
+
+    plan, review = StrategicWorkPlanner(generate).propose(
+        _goal(),
+        ContextPack(goal_id="g1", query="release"),
+        available_tools=("build_tool", "deploy_tool"),
+        worker_options=options,
+    )
+
+    assert len(prompts) == 2
+    assert "incompatible with worker role coding" in prompts[1]
+    assert plan.work_orders[0].resource_scope.metadata["requested_tool"] == "build_tool"
+    assert review.status.value == "ready"
+
+
 def test_strategic_planner_rejects_capability_expansion():
     payload = _valid_payload()
     payload["work_orders"][0]["required_capabilities"] = ["admin-everything"]
     planner = StrategicWorkPlanner(lambda _prompt, _system: payload)
-    with pytest.raises(InvalidStrategicPlan, match="expands goal capabilities"):
-        planner.propose(
-            _goal(),
-            ContextPack(goal_id="g1", query="release"),
-            available_tools=("build_tool", "deploy_tool"),
-        )
+    plan, review = planner.propose(
+        _goal(), ContextPack(goal_id="g1", query="release"),
+        available_tools=("build_tool", "deploy_tool"),
+    )
+    assert plan.status.value == "hold"
+    assert plan.work_orders == ()
+    assert "expands goal capabilities" in review.blockers[0]
 
 
 def test_strategic_planner_rejects_unavailable_tool():
     payload = _valid_payload()
     payload["work_orders"][0]["requested_tool"] = "invented_tool"
     planner = StrategicWorkPlanner(lambda _prompt, _system: payload)
-    with pytest.raises(InvalidStrategicPlan, match="unavailable tool"):
-        planner.propose(
-            _goal(),
-            ContextPack(goal_id="g1", query="release"),
-            available_tools=("build_tool", "deploy_tool"),
-        )
+    plan, review = planner.propose(
+        _goal(), ContextPack(goal_id="g1", query="release"),
+        available_tools=("build_tool", "deploy_tool"),
+    )
+    assert plan.status.value == "hold"
+    assert plan.work_orders == ()
+    assert "unavailable tool" in review.blockers[0]
+
+
+def test_strategic_planner_retries_invalid_model_output_once_without_relaxing_validation():
+    invalid = _valid_payload()
+    invalid["work_orders"][0]["requested_tool"] = "invented_tool"
+    responses = iter((invalid, _valid_payload()))
+    prompts = []
+
+    def generate(prompt, _system):
+        prompts.append(prompt)
+        return next(responses)
+
+    planner = StrategicWorkPlanner(generate)
+    plan, review = planner.propose(
+        _goal(),
+        ContextPack(goal_id="g1", query="release"),
+        available_tools=("build_tool", "deploy_tool"),
+    )
+
+    assert len(prompts) == 2
+    assert "unavailable tool invented_tool" in prompts[1]
+    assert "diagnostic only" in prompts[1]
+    assert plan.work_orders[0].resource_scope.metadata["requested_tool"] == "build_tool"
+    assert review.status.value == "ready"
+
+
+def test_strategic_planner_repairs_a_cyclic_work_order_dag_once():
+    cyclic = _valid_payload()
+    cyclic["work_orders"][0]["dependencies"] = ["deploy"]
+    responses = iter((cyclic, _valid_payload()))
+    prompts = []
+
+    def generate(prompt, _system):
+        prompts.append(prompt)
+        return next(responses)
+
+    plan, review = StrategicWorkPlanner(generate).propose(
+        _goal(),
+        ContextPack(goal_id="g1", query="release"),
+        available_tools=("build_tool", "deploy_tool"),
+    )
+
+    assert len(prompts) == 2
+    assert "dependency graph contains a cycle" in prompts[1]
+    assert "diagnostic only" in prompts[1]
+    assert plan.work_orders[0].dependencies == ()
+    assert plan.work_orders[1].dependencies == ("build",)
+    assert review.status.value == "ready"
+
+
+def test_strategic_planner_still_fails_closed_after_cyclic_repair_attempt():
+    cyclic = _valid_payload()
+    cyclic["work_orders"][0]["dependencies"] = ["deploy"]
+
+    plan, review = StrategicWorkPlanner(lambda _prompt, _system: cyclic).propose(
+        _goal(), ContextPack(goal_id="g1", query="release"),
+        available_tools=("build_tool", "deploy_tool"),
+    )
+    assert plan.status.value == "hold"
+    assert plan.work_orders == ()
+    assert "dependency graph contains a cycle" in review.blockers[0]
+
+
+def test_strategic_planner_retries_a_non_json_model_response_once():
+    prompts = []
+
+    def generate(prompt, _system):
+        prompts.append(prompt)
+        if len(prompts) == 1:
+            raise ValueError("invalid strategic model response")
+        return _valid_payload()
+
+    plan, review = StrategicWorkPlanner(generate).propose(
+        _goal(), ContextPack(goal_id="g1", query="release"),
+        available_tools=("build_tool", "deploy_tool"),
+    )
+
+    assert len(prompts) == 2
+    assert "must contain valid JSON" in prompts[1]
+    assert plan.status.value == "ready"
+    assert review.status.value == "ready"

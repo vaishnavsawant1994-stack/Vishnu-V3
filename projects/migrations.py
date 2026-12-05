@@ -149,6 +149,30 @@ def _add_workspace_features(extract_text: Callable) -> Callable[[sqlite3.Connect
     return apply
 
 
+def _add_project_file_trash(con: sqlite3.Connection) -> None:
+    add_column_if_missing(con, 'project_files', 'trashed_at', 'TEXT')
+    con.execute('CREATE INDEX IF NOT EXISTS idx_project_files_trash ON project_files(trashed_at,project_id)')
+
+
+def _add_project_folders(con: sqlite3.Connection) -> None:
+    con.execute('''CREATE TABLE IF NOT EXISTS project_folders(
+        id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL)''')
+    add_column_if_missing(con, 'projects', 'folder_id', 'TEXT')
+    con.execute('CREATE INDEX IF NOT EXISTS idx_projects_folder ON projects(folder_id,status)')
+
+
+def _add_project_task_dependencies(con: sqlite3.Connection) -> None:
+    con.execute('''CREATE TABLE IF NOT EXISTS project_task_dependencies(
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        task_id TEXT NOT NULL REFERENCES project_tasks(id) ON DELETE CASCADE,
+        depends_on_task_id TEXT NOT NULL REFERENCES project_tasks(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(task_id,depends_on_task_id),
+        CHECK(task_id != depends_on_task_id))''')
+    con.execute('CREATE INDEX IF NOT EXISTS idx_project_task_dependencies_project ON project_task_dependencies(project_id,task_id)')
+
+
 def _now() -> str:
     from datetime import datetime, timezone
     return datetime.now(timezone.utc).isoformat()
@@ -158,4 +182,7 @@ def project_migrations(extract_text: Callable) -> tuple[Migration, ...]:
     return (
         Migration(1, 'project-workspace-storage', _create_initial_schema),
         Migration(2, 'project-workspace-features-and-backfill', _add_workspace_features(extract_text)),
+        Migration(3, 'project-file-recoverable-trash', _add_project_file_trash),
+        Migration(4, 'project-folders', _add_project_folders),
+        Migration(5, 'project-task-dependencies', _add_project_task_dependencies),
     )

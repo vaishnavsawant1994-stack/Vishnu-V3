@@ -28,6 +28,7 @@ def test_product_persistence_components_register_versioned_schemas(tmp_path):
 
     expected = {
         "products.store",
+        "products.store.reversible_archive",
         "products.capability_catalog",
         "products.composer",
         "products.license_store",

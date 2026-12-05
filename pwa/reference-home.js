@@ -66,6 +66,13 @@
     launcher.replaceChildren(icon, label);
     referenceDesktopNav.appendChild(launcher);
   }
+  const forgeMobileStyle = document.createElement('style');
+  forgeMobileStyle.textContent = '@media (max-width: 900px){#vishnuForgeLauncher{display:none!important}}';
+  document.head.appendChild(forgeMobileStyle);
+  all('[data-reference-forge]').forEach(button => button.addEventListener('click', () => {
+    document.getElementById('vishnuForgeLauncher')?.click();
+    window.closeAppDrawer?.();
+  }));
   placeForgeLauncherInNavigation();
   new MutationObserver(placeForgeLauncherInNavigation).observe(document.body, { childList: true, subtree: true });
 

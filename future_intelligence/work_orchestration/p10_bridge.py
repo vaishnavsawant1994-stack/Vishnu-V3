@@ -4,6 +4,7 @@ import hashlib
 import json
 import sqlite3
 from datetime import datetime, timezone
+from functools import wraps
 from threading import RLock
 from typing import Any
 
@@ -80,6 +81,22 @@ _ORDER_STATUS = {
 }
 
 
+def _atomic_projection(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self.lock:
+            self.connection.execute("BEGIN")
+            try:
+                result = method(self, *args, **kwargs)
+                self.connection.commit()
+                return result
+            except Exception:
+                self.connection.rollback()
+                raise
+
+    return wrapped
+
+
 class P10WorkBridge:
     """Compatibility bridge from P10 documents into canonical Work/Evidence.
 
@@ -112,8 +129,8 @@ class P10WorkBridge:
     def execution_authority(self) -> str:
         return "canonical_work" if self.mode == "canonical_authority" else "p10_existing_runtime"
 
-    def _mark_projected(self, kind: str, source_id: str, updated_at: Any, projected_id: str | None) -> None:
-        with self.connection:
+    def _mark_projected(self, kind: str, source_id: str, updated_at: Any, projected_id: str | None, *, commit: bool = True) -> None:
+        def write():
             self.connection.execute(
                 """
                 INSERT INTO work_projection_state(source_kind, source_id, source_updated_at, projected_id)
@@ -124,8 +141,13 @@ class P10WorkBridge:
                 """,
                 (str(kind), str(source_id), _source_stamp(updated_at), projected_id),
             )
+        if commit:
+            with self.connection:
+                write()
+        else:
+            write()
 
-    def project_goal(self, p10_goal: dict[str, Any]) -> GoalSpec:
+    def project_goal(self, p10_goal: dict[str, Any], *, commit: bool = True) -> GoalSpec:
         description = str(p10_goal.get("description") or "").strip()
         if not description:
             raise ValueError("P10 goal description required for projection")
@@ -157,10 +179,11 @@ class P10WorkBridge:
             updated_at=_iso(p10_goal.get("updated_at")),
         )
         with self.lock:
-            saved = self.work.upsert_goal(spec, source_p10_goal_id=str(p10_goal["id"]))
-            self._mark_projected("goal", str(p10_goal["id"]), p10_goal.get("updated_at"), saved.id)
+            saved = self.work.upsert_goal(spec, source_p10_goal_id=str(p10_goal["id"]), commit=commit)
+            self._mark_projected("goal", str(p10_goal["id"]), p10_goal.get("updated_at"), saved.id, commit=commit)
             return saved
 
+    @_atomic_projection
     def project_plan(
         self,
         p10_plan: dict[str, Any],
@@ -168,9 +191,9 @@ class P10WorkBridge:
         *,
         force_new_version: bool = False,
     ) -> WorkPlan:
-        goal = self.project_goal(p10_goal)
         source_plan_id = str(p10_plan["id"])
         with self.lock:
+            goal = self.project_goal(p10_goal, commit=False)
             existing = self.work.latest_plan_for_source(source_plan_id)
             if existing is not None and not force_new_version:
                 version = existing.version
@@ -280,8 +303,8 @@ class P10WorkBridge:
                 supersedes_plan_id=supersedes,
                 created_at=created_at,
             )
-            saved = self.work.save_plan(projected, source_p10_plan_id=source_plan_id)
-            self._mark_projected("plan", source_plan_id, p10_plan.get("updated_at"), saved.id)
+            saved = self.work.save_plan(projected, source_p10_plan_id=source_plan_id, commit=False)
+            self._mark_projected("plan", source_plan_id, p10_plan.get("updated_at"), saved.id, commit=False)
             return saved
 
     def backfill(self) -> dict[str, int]:

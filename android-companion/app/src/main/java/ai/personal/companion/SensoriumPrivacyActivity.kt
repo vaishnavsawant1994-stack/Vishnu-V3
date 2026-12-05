@@ -48,11 +48,25 @@ class SensoriumPrivacyActivity : AppCompatActivity() {
             sessions.forEach { grant ->
                 val remaining = ((grant.expiresAtMs - System.currentTimeMillis()).coerceAtLeast(0) / 1000)
                 val requester = grant.requestedByDeviceId ?: "local owner"
-                list.addView(TextView(this).apply {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                }
+                val detail = TextView(this).apply {
                     text = "${grant.sensor.uppercase()} · SESSION · ${remaining}s remaining · ${grant.resourceId}\nRequested by: $requester\nReason: ${grant.reason}\nAuthority: explicit local owner consent on this device"
                     textSize = 15f
                     setPadding(0, 12, 0, 12)
+                }
+                row.addView(detail, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(Button(this).apply {
+                    text = "Stop ${grant.sensor.uppercase()}"
+                    contentDescription = "Stop ${grant.sensor} session for ${grant.resourceId}"
+                    setOnClickListener {
+                        stopSession(grant.sensor, grant.resourceId)
+                        render()
+                    }
                 })
+                list.addView(row)
             }
         }
         list.addView(TextView(this).apply {
@@ -98,5 +112,19 @@ class SensoriumPrivacyActivity : AppCompatActivity() {
         stopService(Intent(this, SensoriumScreenCaptureService::class.java))
         stopService(Intent(this, SensoriumAudioService::class.java))
         SensoriumSessionRegistry.stopAll()
+    }
+
+    private fun stopSession(sensor: String, resourceId: String) {
+        when (sensor) {
+            "camera", "document" -> VisionCameraBridge.deactivate()
+            "screen" -> {
+                SensoriumScreenBridge.stop()
+                stopService(Intent(this, SensoriumScreenCaptureService::class.java))
+            }
+            "microphone", "audio" -> stopService(Intent(this, SensoriumAudioService::class.java))
+            "spatial" -> SensoriumSpatialBridge.stop()
+            "wearable" -> SensoriumWearableRelay.clear(resourceId)
+        }
+        SensoriumSessionRegistry.revoke(sensor, resourceId)
     }
 }

@@ -1,6 +1,8 @@
 import asyncio
 from pathlib import Path
 
+import pytest
+
 from server.web_path_compat import CanonicalWebPathMiddleware
 from server.connector_ui import ConnectorUiMiddleware
 
@@ -136,7 +138,10 @@ def test_desktop_refuses_to_silently_reuse_a_local_server_with_first_run_disable
     assert '/web/api/access/options' in desktop
     assert 'no Vishnu data was changed' in desktop
     assert 'PersistentCookiesPolicy.ForcePersistentCookies' in desktop
-    assert 'profile_dir = settings.data_dir / "browser-profile"' in desktop
+    assert 'def _create_web_profile(app, data_dir, *, direct_home: bool)' in desktop
+    assert 'profile_dir = data_dir / "browser-profile"' in desktop
+    assert 'if direct_home:' in desktop
+    assert 'return QWebEngineProfile(app)' in desktop
 
 
 def test_web_dev_launcher_uses_the_same_data_directory_and_port_as_windows_desktop():
@@ -156,3 +161,57 @@ def test_local_launchers_default_to_installed_ollama_embeddings_and_gate_direct_
         assert '[switch]$DirectHome' in launcher
         assert "$env:VISHNU_DIRECT_HOME_DEV = if ($DirectHome) { '1' } else { '0' }" in launcher
         assert 'if ($DirectHome)' in launcher
+        assert '[switch]$EnableIntelligenceLab' in launcher
+        assert '[switch]$EnableGovernedSkills' in launcher
+        assert '[switch]$DisableIntelligenceLab' in launcher
+        assert '$EnableIntelligenceLab -and -not $DirectHome' in launcher
+        assert '$EnableGovernedSkills -and -not $DirectHome' in launcher
+        assert 'if ($EnableIntelligenceLab -and $DisableIntelligenceLab)' in launcher
+        assert 'if ($EnableGovernedSkills -and $DisableIntelligenceLab)' in launcher
+        assert '$EnableIntelligenceLab -or $EnableGovernedSkills -or ($DirectHome -and -not $DisableIntelligenceLab)' in launcher
+        assert "$env:VISHNU_INTELLIGENCE_LAB_ENABLED = if ($intelligenceLabEnabled) { 'true' } else { 'false' }" in launcher
+        assert "$env:VISHNU_INTELLIGENCE_LAB_LEVEL = if ($EnableGovernedSkills) { 'GOVERNED_EXECUTION' } elseif ($intelligenceLabEnabled) { 'SIMULATE' } else { 'OFF' }" in launcher
+        assert 'recent owner verification, and Vishnu Core policy' in launcher
+
+
+def test_desktop_refuses_to_reuse_a_server_with_a_different_direct_home_mode(monkeypatch):
+    from types import SimpleNamespace
+
+    from scripts import run_local_desktop
+
+    class Response:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            import json
+
+            return json.dumps(self.payload).encode("utf-8")
+
+    running_options = {"direct_home_dev": True}
+    monkeypatch.setattr(run_local_desktop, "settings", SimpleNamespace(direct_home_dev=True))
+    monkeypatch.setattr(run_local_desktop, "urlopen", lambda *_args, **_kwargs: Response(running_options))
+
+    # The selected Direct Home mode may reuse only a server that reports the same mode.
+    run_local_desktop._verify_existing_local_setup("127.0.0.1", 8771)
+
+    # The ordinary signed-in flow must not inherit the synthetic development session.
+    run_local_desktop.settings = SimpleNamespace(direct_home_dev=False)
+    with pytest.raises(RuntimeError, match="different access mode"):
+        run_local_desktop._verify_existing_local_setup("127.0.0.1", 8771)
+
+    # A normal sign-in launch may reuse a normal local server.
+    running_options["direct_home_dev"] = False
+    run_local_desktop._verify_existing_local_setup("127.0.0.1", 8771)
+
+    # Missing or malformed mode metadata fails closed instead of silently reusing an old server.
+    run_local_desktop.settings = SimpleNamespace(direct_home_dev=True)
+    running_options.pop("direct_home_dev")
+    with pytest.raises(RuntimeError, match="different access mode"):
+        run_local_desktop._verify_existing_local_setup("127.0.0.1", 8771)

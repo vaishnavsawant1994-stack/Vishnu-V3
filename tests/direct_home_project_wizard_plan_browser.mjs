@@ -34,10 +34,17 @@ try{
   await page.locator('[data-wizard-add-task]').click();
   const taskDialog=page.locator('dialog.project-dialog');
   await taskDialog.getByRole('heading',{name:'Add planned task'}).waitFor();
-  await taskDialog.locator('input[name="title"]').fill('Keep the planned task');
+  await taskDialog.locator('input[name="title"]').fill('Prepare the planned task');
   await taskDialog.locator('select[name="milestone_client_id"]').selectOption({label:'First delivery phase'});
   await taskDialog.getByRole('button',{name:'Save'}).click();
+  await page.locator('[data-wizard-add-task]').click();
+  const dependentDialog=page.locator('dialog.project-dialog');
+  await dependentDialog.getByRole('heading',{name:'Add planned task'}).waitFor();
+  await dependentDialog.locator('input[name="title"]').fill('Keep the planned task');
+  await dependentDialog.locator('input[name="dependency_client_ids"]').check();
+  await dependentDialog.getByRole('button',{name:'Save'}).click();
   await page.locator('.project-plan-draft-row').getByText('Keep the planned task',{exact:true}).waitFor();
+  await page.locator('.project-plan-draft-row').getByText('After: Prepare the planned task',{exact:true}).waitFor();
   const projectResponse=page.waitForResponse(response=>response.request().method()==='POST'&&/\/api\/projects(?:\?|$)/.test(response.url()));
   await page.locator('[data-wizard-create]').click();
   const saved=await projectResponse;
@@ -46,9 +53,11 @@ try{
   assert.equal(payload.project.name,projectName);
   const task=payload.project.tasks.find(item=>item.title==='Keep the planned task');
   assert.ok(task,'the saved Project must retain the task proposed in the wizard');
+  const prerequisite=payload.project.tasks.find(item=>item.title==='Prepare the planned task');
+  assert.deepEqual(task.dependency_task_ids,[prerequisite.id],'the saved wizard task must retain its prerequisite');
   const milestone=payload.project.milestones.find(item=>item.title==='First delivery phase');
   assert.ok(milestone,'the saved Project must retain the milestone proposed in the wizard');
-  assert.equal(task.milestone_id,milestone.id,'the saved task must remain linked to its selected milestone');
+  assert.equal(prerequisite.milestone_id,milestone.id,'the saved prerequisite task must remain linked to its selected milestone');
   assert.deepEqual(errors,[],'Project wizard plan creation should not raise browser errors');
   console.log('Direct Home Project wizard plan flow passed: proposed tasks are preserved by canonical Project creation.');
 }finally{await browser.close();}

@@ -29,15 +29,6 @@ def add_lessons(service, template_id, version_id, prefix, count=3):
     return rows
 
 
-def qualified(name):
-    return {
-        "passed": True,
-        "qualification_run_id": name,
-        "test_summary": "Agent regression qualification passed.",
-        "evidence_refs": [f"evidence:qualification:{name}"],
-    }
-
-
 def test_three_evidence_backed_lessons_create_one_non_authoritative_vnext_candidate(tmp_path):
     service = workforce(tmp_path)
     coding = service.store.get_template_by_slug("coding")
@@ -98,7 +89,8 @@ def test_after_qualified_v11_promotion_new_v11_lessons_create_v12_candidate(tmp_
     add_lessons(service, coding["id"], v10["id"], "first")
     evolution = AgentEvolutionRuntime(service, enabled=True, observation_threshold=3)
     v11_record = evolution.scan_once()[0]
-    v11 = service.promote_version(v11_record.candidate_version_id, state="preferred", qualification=qualified("v11"))
+    service.qualify_version(v11_record.candidate_version_id, qualified_by="test-owner")
+    v11 = service.promote_version(v11_record.candidate_version_id, state="preferred")
     assert v11["version"] == "1.1"
 
     add_lessons(service, coding["id"], v11["id"], "second")

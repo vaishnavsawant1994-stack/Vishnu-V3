@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse
 from data_plane.runtime import get_data_plane
 from security.request_context import current_trusted_request
 from sensorium import NativeDeviceLab
-from server.data_plane_owner_api import _safe_provider
+from server.data_plane_owner_api import safe_provider_projection
 
 
 def _release_identity() -> tuple[str, str]:
@@ -32,6 +32,24 @@ def _release_identity() -> tuple[str, str]:
                 build_version = 'development build'
                 source = 'fallback'
     return build_version, source
+
+
+def release_identity_payload() -> dict:
+    """Safe installed-build identity shared by API and desktop About surfaces."""
+    build_version, version_source = _release_identity()
+    return {
+        'product': 'Vishnu',
+        'version': build_version,
+        'version_source': version_source,
+        'build_sha': str(os.getenv('VISHNU_BUILD_SHA') or os.getenv('VISHNU_RELEASE_REVISION') or '').strip() or None,
+        'release_channel': str(os.getenv('VISHNU_RELEASE_CHANNEL', 'unknown')).strip() or 'unknown',
+        'license': 'Proprietary — All Rights Reserved',
+        'updates': {
+            'available': False,
+            'status': 'managed_by_installation',
+            'message': 'This installation does not expose an in-app signed updater. Installation updates are managed by the platform or installation owner.',
+        },
+    }
 
 
 def _page(title: str, subtitle: str, body: str) -> HTMLResponse:
@@ -68,20 +86,7 @@ def about_router(runtime):
         return context
 
     def identity_payload() -> dict:
-        build_version, version_source = _release_identity()
-        return {
-            'product': 'Vishnu',
-            'version': build_version,
-            'version_source': version_source,
-            'build_sha': str(os.getenv('VISHNU_BUILD_SHA') or os.getenv('VISHNU_RELEASE_REVISION') or '').strip() or None,
-            'release_channel': str(os.getenv('VISHNU_RELEASE_CHANNEL', 'unknown')).strip() or 'unknown',
-            'license': 'Proprietary — All Rights Reserved',
-            'updates': {
-                'available': False,
-                'status': 'managed_by_installation',
-                'message': 'This installation does not expose an in-app signed updater. Installation updates are managed by the platform or installation owner.',
-            },
-        }
+        return release_identity_payload()
 
     def native_lab() -> NativeDeviceLab:
         lab = runtime.get('sensorium_native_lab')
@@ -106,7 +111,7 @@ def about_router(runtime):
         require_owner()
         data = get_data_plane(runtime)
         try:
-            provider = _safe_provider(data.provider_status(provider_id))
+            provider = safe_provider_projection(data.provider_status(provider_id))
         except KeyError as exc:
             raise HTTPException(404, 'Storage provider not found') from exc
         destinations = provider.get('destination') or {}

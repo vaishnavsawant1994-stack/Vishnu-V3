@@ -79,6 +79,25 @@ def _knowledge_resource_links(con: sqlite3.Connection) -> None:
     con.execute('CREATE INDEX IF NOT EXISTS idx_workspace_resources ON workspace_resource_links(owner_id,workspace_id,resource_type)')
 
 
+def _agent_resource_links(con: sqlite3.Connection) -> None:
+    """Allow safe Workspace references to canonical Agent definitions."""
+    con.execute('DROP INDEX IF EXISTS idx_workspace_resources')
+    con.execute('ALTER TABLE workspace_resource_links RENAME TO workspace_resource_links_v3')
+    con.execute('''CREATE TABLE workspace_resource_links(
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        resource_type TEXT NOT NULL CHECK(resource_type IN ('project','knowledge','agent')),
+        resource_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(owner_id,workspace_id,resource_type,resource_id)
+    )''')
+    con.execute('''INSERT INTO workspace_resource_links(id,owner_id,workspace_id,resource_type,resource_id,created_at)
+        SELECT id,owner_id,workspace_id,resource_type,resource_id,created_at FROM workspace_resource_links_v3''')
+    con.execute('DROP TABLE workspace_resource_links_v3')
+    con.execute('CREATE INDEX idx_workspace_resources ON workspace_resource_links(owner_id,workspace_id,resource_type)')
+
+
 class WorkspaceStore:
     """Durable owner-scoped organizational Workspaces, not Project containers."""
 
@@ -91,7 +110,8 @@ class WorkspaceStore:
             run_migrations(con, component=WORKSPACE_COMPONENT,
                            migrations=[Migration(1, 'owner-scoped-workspaces-and-studio-views', _schema),
                                        Migration(2, 'canonical-resource-links', _resource_links),
-                                       Migration(3, 'canonical-knowledge-resource-links', _knowledge_resource_links)])
+                                       Migration(3, 'canonical-knowledge-resource-links', _knowledge_resource_links),
+                                       Migration(4, 'canonical-agent-resource-links', _agent_resource_links)])
         finally:
             con.close()
 
@@ -237,7 +257,11 @@ class WorkspaceStore:
         if not isinstance(panels, list) or len(panels) > 24:
             raise ValueError('Studio views may contain at most 24 panels')
         allowed_panel_keys = {'type', 'resource_type', 'resource_id', 'title', 'description', 'x', 'y', 'w', 'h', 'collapsed'}
-        allowed_panel_types = {'workspace_overview', 'resource_list', 'project', 'work', 'agents', 'files', 'knowledge', 'conversation', 'assistant'}
+        allowed_panel_types = {
+            'workspace_overview', 'resource_list', 'project', 'linked_projects', 'work', 'work_items',
+            'agents', 'files', 'project_files', 'project_images', 'project_deliverables',
+            'knowledge', 'note', 'conversation', 'assistant', 'image', 'product', 'product_artifacts',
+        }
         allowed_resource_types = {'workspace', 'project', 'work', 'agent', 'file', 'knowledge', 'conversation'}
         clean_panels = []
         for panel in panels:
@@ -280,11 +304,20 @@ class WorkspaceStore:
                                (str(owner_id), str(workspace_id))).fetchall()
         return [{**dict(row), 'layout': json.loads(row['layout_json'])} for row in rows]
 
+    def delete_studio_view(self, owner_id: str, workspace_id: str, name: str) -> bool:
+        """Delete one saved view without changing its Workspace or linked resources."""
+        with self.lock, self.con() as con:
+            result = con.execute(
+                'DELETE FROM workspace_studio_views WHERE owner_id=? AND workspace_id=? AND name=?',
+                (str(owner_id), str(workspace_id), str(name)),
+            )
+        return result.rowcount > 0
+
     def link_project(self, owner_id: str, workspace_id: str, project_id: str) -> None:
         self.link_resource(owner_id, workspace_id, 'project', project_id)
 
     def link_resource(self, owner_id: str, workspace_id: str, resource_type: str, resource_id: str) -> None:
-        if resource_type not in {'project', 'knowledge'}:
+        if resource_type not in {'project', 'knowledge', 'agent'}:
             raise ValueError('Unsupported Workspace resource type')
         if not self.get(owner_id, workspace_id):
             raise LookupError('Workspace not found')

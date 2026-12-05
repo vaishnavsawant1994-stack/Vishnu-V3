@@ -71,6 +71,7 @@ class AgentWorkforceStore:
                     instructions TEXT NOT NULL DEFAULT '',
                     capabilities_json TEXT NOT NULL DEFAULT '[]',
                     tools_json TEXT NOT NULL DEFAULT '[]',
+                    skill_package_ids_json TEXT NOT NULL DEFAULT '[]',
                     memory_policy TEXT NOT NULL DEFAULT 'project_only',
                     model_policy_json TEXT NOT NULL DEFAULT '{}',
                     parent_version_id TEXT,
@@ -127,6 +128,11 @@ class AgentWorkforceStore:
                 CREATE INDEX IF NOT EXISTS idx_agent_observations_template_version ON agent_evolution_observations(template_id, version_id, created_at);
                 """
             )
+            version_columns = {row["name"] for row in self.connection.execute("PRAGMA table_info(agent_versions)")}
+            if "skill_package_ids_json" not in version_columns:
+                self.connection.execute(
+                    "ALTER TABLE agent_versions ADD COLUMN skill_package_ids_json TEXT NOT NULL DEFAULT '[]'"
+                )
 
     @staticmethod
     def _template(row: sqlite3.Row) -> dict:
@@ -137,6 +143,7 @@ class AgentWorkforceStore:
         value = dict(row)
         value["capabilities"] = json.loads(value.pop("capabilities_json"))
         value["tools"] = json.loads(value.pop("tools_json"))
+        value["skill_package_ids"] = json.loads(value.pop("skill_package_ids_json", "[]"))
         value["model_policy"] = json.loads(value.pop("model_policy_json"))
         value["qualification"] = json.loads(value.pop("qualification_json"))
         return value
@@ -157,6 +164,36 @@ class AgentWorkforceStore:
                 (template_id, slug, str(name)[:160], str(role)[:100], str(description)[:4000], int(bool(system_owned)), created_at),
             )
             return self.get_template(template_id)
+
+    def create_template_with_initial_version(
+        self, *, slug: str, name: str, role: str, description: str = "",
+        instructions: str = "", capabilities=(), tools=(), skill_package_ids=(),
+        model_policy: dict | None = None, qualification: dict | None = None,
+    ) -> tuple[dict, dict]:
+        """Persist a custom Agent and its first candidate as one transaction."""
+        slug = str(slug).strip().lower().replace(" ", "-")[:100]
+        if not slug or not name or not role:
+            raise ValueError("slug, name and role are required")
+        template_id = _id("agent")
+        version_id = _id("agentver")
+        with self.lock, self.connection:
+            self.connection.execute(
+                "INSERT INTO agent_templates(id,slug,name,role,description,system_owned,created_at) VALUES(?,?,?,?,?,?,?)",
+                (template_id, slug, str(name)[:160], str(role)[:100], str(description)[:4000], 0, _now()),
+            )
+            self.connection.execute(
+                """INSERT INTO agent_versions(
+                    id,template_id,version,state,instructions,capabilities_json,tools_json,skill_package_ids_json,memory_policy,
+                    model_policy_json,parent_version_id,qualification_json,created_at,promoted_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,NULL)""",
+                (
+                    version_id, template_id, "1.0", AgentVersionState.CANDIDATE.value,
+                    str(instructions)[:32000], _json(sorted(set(map(str, capabilities)))),
+                    _json(sorted(set(map(str, tools)))), _json(sorted(set(map(str, skill_package_ids)))),
+                    "project_only", _json(model_policy or {}), None, _json(qualification or {}), _now(),
+                ),
+            )
+            return self.get_template(template_id), self.get_version(version_id)
 
     def get_template(self, template_id: str) -> dict:
         with self.lock:
@@ -184,6 +221,7 @@ class AgentWorkforceStore:
         instructions: str = "",
         capabilities: list[str] | tuple[str, ...] = (),
         tools: list[str] | tuple[str, ...] = (),
+        skill_package_ids: list[str] | tuple[str, ...] = (),
         memory_policy: str = "project_only",
         model_policy: dict | None = None,
         parent_version_id: str | None = None,
@@ -198,12 +236,13 @@ class AgentWorkforceStore:
             self.get_template(template_id)
             self.connection.execute(
                 """INSERT INTO agent_versions(
-                    id,template_id,version,state,instructions,capabilities_json,tools_json,memory_policy,
+                    id,template_id,version,state,instructions,capabilities_json,tools_json,skill_package_ids_json,memory_policy,
                     model_policy_json,parent_version_id,qualification_json,created_at,promoted_at
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,NULL)""",
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,NULL)""",
                 (
                     version_id, template_id, str(version)[:80], state, str(instructions)[:32000],
-                    _json(sorted(set(map(str, capabilities)))), _json(sorted(set(map(str, tools)))), memory_policy,
+                    _json(sorted(set(map(str, capabilities)))), _json(sorted(set(map(str, tools)))),
+                    _json(sorted(set(map(str, skill_package_ids)))), memory_policy,
                     _json(model_policy or {}), parent_version_id, _json(qualification or {}), _now(),
                 ),
             )
@@ -247,6 +286,16 @@ class AgentWorkforceStore:
             self.connection.execute(
                 "UPDATE agent_versions SET state=?, qualification_json=COALESCE(?,qualification_json), promoted_at=? WHERE id=?",
                 (state, _json(qualification) if qualification is not None else None, _now() if state in {'stable','preferred'} else version.get('promoted_at'), version_id),
+            )
+            return self.get_version(version_id)
+
+    def set_version_qualification(self, version_id: str, qualification: dict) -> dict:
+        """Persist server-generated qualification evidence without changing version state."""
+        with self.lock, self.connection:
+            self.get_version(version_id)
+            self.connection.execute(
+                "UPDATE agent_versions SET qualification_json=? WHERE id=?",
+                (_json(qualification), version_id),
             )
             return self.get_version(version_id)
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 
@@ -38,6 +40,15 @@ def stack(tmp_path):
         'base_project_store': projects, 'workspace_store': spaces,
     }))
     return TestClient(app, base_url='https://testserver'), continuity, projects, spaces
+
+
+def test_main_web_composition_mounts_canonical_history_authority_before_compatibility_routes():
+    source = (Path(__file__).resolve().parents[1] / 'server' / 'cloud_app.py').read_text(encoding='utf-8')
+    canonical_mount = source.find('app.include_router(pwa_conversation_router(pwa_runtime))')
+    compatibility_mount = source.find('iphone_pwa_module.iphone_pwa_router(pwa_runtime')
+
+    assert canonical_mount >= 0, 'Main Vishnu web must mount the authenticated canonical conversation-history authority'
+    assert compatibility_mount > canonical_mount, 'canonical conversation actions must register before compatibility routes'
 
 
 def test_history_pinned_tagged_paginated_with_canonical_ids(tmp_path):

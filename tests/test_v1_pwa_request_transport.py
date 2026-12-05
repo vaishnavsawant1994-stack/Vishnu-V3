@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -82,7 +83,10 @@ def test_client_adapter_keeps_pending_request_until_terminal_result():
     assert "samePending" in text
     assert "for(let attempt=0;attempt<2;attempt++)" in text
     assert "clearPending(pending.request_id)" in text
-    assert "if(!samePending)appendMessage('user_message',clean)" in text
+    assert re.search(
+        r"if\(!samePending\)appendMessage\('user_message',clean(?:,\{pending:true,attachment:conversationAttachment\})?\)",
+        text,
+    )
 
 
 

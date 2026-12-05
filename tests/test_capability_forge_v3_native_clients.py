@@ -36,10 +36,13 @@ def test_android_forge_v3_is_native_session_scoped_fail_closed_and_not_exported(
 
 def test_ios_forge_v3_reuses_keychain_session_blocks_redirects_and_has_no_production_host():
     plist = _text("ios-companion/PersonalAICompanion/Info.plist")
+    project = _text("ios-companion/project.yml")
     forge = _text("ios-companion/PersonalAICompanion/NativeForgeV3.swift")
     app = _text("ios-companion/PersonalAICompanion/PersonalAICompanionApp.swift")
 
-    assert '<key>VishnuCapabilityHost</key><string></string>' in plist
+    assert '<key>VishnuCapabilityHost</key><string>$(VISHNU_CAPABILITY_HOST)</string>' in plist
+    assert 'VISHNU_CAPABILITY_HOST: ""' in project
+    assert 'guard !host.isEmpty' in forge
     assert 'NativeForgeV3View()' in app
     assert 'keychain.get("native.capabilities.token")' in forge
     assert 'keychain.get("native.capabilities.expiry")' in forge

@@ -116,7 +116,9 @@ def test_stage7_emergency_stop_has_canonical_active_turn_cancellation():
     source = Path('core/personal_ai_runtime.py').read_text(encoding='utf-8')
     assert "def cancel_active_turns(self, *, reason='emergency_stop')" in source
     assert "status NOT IN ('completed','failed','cancelled')" in source
-    assert "self._update(str(row['request_id']), 'cancelled'" in source
+    assert 'def _cancel_matching_turns(self, rows, reason)' in source
+    assert 'self._signal_cancel(request_id)' in source
+    assert "changed = self._update(request_id, 'cancelled', error_code=safe_reason)" in source
     assert "self._emit('turn.cancelled'" in source
 
 

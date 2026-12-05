@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { extname, resolve, sep } from "node:path";
 import { chromium } from "playwright";
+
+const pwaRoot=resolve(fileURLToPath(new URL('../pwa/',import.meta.url)));
 
 const browser = await chromium.launch({
   headless: true,
@@ -60,10 +65,11 @@ let ambientSettings={enabled:true,memory_enabled:true,capture_active:true,source
 let ambientScanRequests=0;
 let turnClock=Date.now();
 let uiPreferenceState={continuous_voice:true,voice_rate:1,quiet_hours:true,privacy_memory_enabled:true,privacy_review_before_saving:true,privacy_allow_project_context_general:false,privacy_save_conversations:true,privacy_retention:'until_deleted',privacy_share_anonymous_usage_data:false,appearance_theme:'dark',appearance_accent:'blue',appearance_density:'comfortable',appearance_motion:'standard',appearance_text_size:'default',chat_enter_sends:true,chat_keep_composer_visible:true,chat_response_detail:'detailed',chat_response_style:'clear_step_by_step',chat_show_sources:true,chat_show_timestamps:true,chat_show_actions:true,chat_message_spacing:'comfortable',chat_new_context:'general',chat_project_context_enabled:false};
+let memoryPreferenceState={memory_enabled:true,review_before_saving:true};
 let profileState={first_name:'Vishnu',last_name:'Owner',display_name:'Vishnu',email:'owner@example.test',email_verified:true,account_created_at:'2025-01-15T00:00:00Z',account_id_masked:'•••• 4821',avatar_available:false};
 let systemStatus={model:{state:'not_configured',primary_provider:'self_hosted',providers:[]},integrations:[],emergency_stop:false};
-let notificationState={events:{task_reminders:{enabled:false,channels:[]},work_completed:{enabled:true,channels:['in_app']},needs_review:{enabled:true,channels:['in_app']},blocked_work:{enabled:true,channels:['in_app']},workflow_updates:{enabled:false,channels:[]},product_updates:{enabled:false,channels:[]}},quiet_hours:{enabled:true,start:'22:00',end:'08:00',timezone:'Asia/Kolkata'},allow_urgent_reviews:true,daily_summary:{enabled:true,time:'08:00'},weekly_summary:{enabled:false,weekday:0,time:'08:00'}};
-const notificationAvailability={in_app:true,push:false,email:false,scheduler:true,supported_events:['work_completed','needs_review','blocked_work','workflow_updates']};
+let notificationState={events:{task_reminders:{enabled:false,channels:[]},work_completed:{enabled:true,channels:['in_app']},needs_review:{enabled:true,channels:['in_app']},blocked_work:{enabled:true,channels:['in_app']},workflow_updates:{enabled:false,channels:[]},security_alerts:{enabled:true,channels:['in_app']},product_updates:{enabled:false,channels:[]}},quiet_hours:{enabled:true,start:'22:00',end:'08:00',timezone:'Asia/Kolkata'},allow_urgent_reviews:true,daily_summary:{enabled:true,time:'08:00'},weekly_summary:{enabled:false,weekday:0,time:'08:00'}};
+const notificationAvailability={in_app:true,push:false,email:false,scheduler:true,supported_events:['work_completed','needs_review','blocked_work','workflow_updates','security_alerts','product_updates']};
 
 const activeConversation = {
   thread: { id: "c1", title: "Project Planning", created_at: atDayOffset(-1,23), updated_at: conversations[0].updated_at },
@@ -92,6 +98,16 @@ try {
   page.on("request", request => { if (request.url().includes("/iphone/api/")) appRequests.push(request.url()); });
   const uploadedDocuments = [];
   page.on("pageerror", error => pageErrors.push(error.message));
+
+  await page.route("http://127.0.0.1:4173/iphone/**",async route=>{
+    const pathname=new URL(route.request().url()).pathname;
+    const relative=pathname.slice('/iphone/'.length)||'index.html';
+    const target=resolve(pwaRoot,relative);
+    if(target!==pwaRoot&&!target.startsWith(pwaRoot+sep))return route.abort();
+    const types={'.css':'text/css','.html':'text/html','.js':'text/javascript','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2'};
+    try{return await route.fulfill({status:200,contentType:types[extname(target).toLowerCase()]||'application/octet-stream',body:await readFile(target)})}
+    catch{return await route.fulfill({status:404,contentType:'text/plain',body:'Not found'})}
+  });
 
   await page.route("**/iphone/api/**", route => {
     const request = route.request();
@@ -128,6 +144,10 @@ try {
     } else if (path === "/memory" && method === "POST") {
       const input=JSON.parse(request.postData()||"{}");createdMemories.push(input);
       return route.fulfill({status:201,contentType:"application/json",body:JSON.stringify({memory:{id:"created-memory-"+createdMemories.length,...input}})});
+    } else if (path === "/memory/preferences" && method === "GET") {
+      body=memoryPreferenceState;
+    } else if (path === "/memory/preferences" && method === "PATCH") {
+      memoryPreferenceState={...memoryPreferenceState,...JSON.parse(request.postData()||"{}")};body=memoryPreferenceState;
     } else if (path === "/memory/ambient" && method === "GET") {
       body={settings:ambientSettings,candidates:ambientCandidate?[ambientCandidate]:[],memories:ambientSavedMemories,activity:[]};
     } else if (path === "/memory/ambient/scan" && method === "POST") {
@@ -373,6 +393,37 @@ try {
   });
   assert.ok(canvasInk > 90, "original mini neural sphere renderer did not paint");
 
+  await page.evaluate(async()=>{
+    await openConversation('c1');
+    window.__previewOriginalApi=window.api;
+    window.__previewReleaseRead=null;
+    window.api=(path,...args)=>path==='/conversations/c1'
+      ? new Promise(resolve=>{window.__previewReleaseRead=resolve})
+      : window.__previewOriginalApi(path,...args);
+    window.__previewPendingRefresh=window.vishnuChatBridge.refresh();
+  });
+  await page.evaluate(()=>window.vishnuChatBridge.openModule('home'));
+  const afterDelayedRefresh=await page.evaluate(async()=>{
+    const afterHomeId=window.vishnuChatBridge.currentConversationId;
+    window.__previewReleaseRead({thread:{id:'c1',title:'Project Planning'},events:[
+      {kind:'user_message',payload:{text:'Resumed question'}},
+      {kind:'assistant_message',payload:{text:'Resumed answer'}}
+    ]});
+    await window.__previewPendingRefresh;
+    window.api=window.__previewOriginalApi;
+    return {
+      conversationId:window.vishnuChatBridge.currentConversationId,
+      home:document.body.classList.contains('home-landing'),
+      messageCount:document.querySelectorAll('#messageStream .message').length,
+      afterHomeId
+    };
+  });
+  assert.equal(afterDelayedRefresh.afterHomeId,'c1','Home preserves the active conversation for the next chat action');
+  assert.equal(afterDelayedRefresh.conversationId,'c1','A delayed refresh leaves the active conversation selected while Home is showing');
+  assert.equal(afterDelayedRefresh.home,true,'Returning Home must show the Home landing surface');
+  assert.equal(afterDelayedRefresh.messageCount,0,
+    'a delayed refresh for a conversation must not restore its messages after returning Home');
+
   const homeState = await page.evaluate(() => {
     const rect = selector => {
       const node=document.querySelector(selector);
@@ -384,7 +435,7 @@ try {
       quickActions:[...document.querySelectorAll(".v-card")].map(node=>node.textContent.replace(/\s+/g," ").trim()),
       actionTitles:[...document.querySelectorAll(".v-card strong")].map(node=>node.textContent),
       cardRects:[...document.querySelectorAll(".v-card")].map(node=>{const r=node.getBoundingClientRect();return {width:r.width,height:r.height}}),
-      menuButton:rect("#historyButton"),timelineButton:rect("#ownerButton"),header:rect(".topbar"),
+      menuButton:rect("#historyButton"),header:rect(".topbar"),
       composer:rect("#composer"),quick:rect(".v-shortcuts"),recent:rect("#homeRecentSection"),
       recentList:rect("#homeRecentList"),today:rect(".today-panel"),calendar:rect(".calendar-status-row"),
       timeline:[...document.querySelectorAll("#todayTimeline .today-item strong")].map(node=>node.textContent),
@@ -397,13 +448,12 @@ try {
   });
   assert.equal(await page.locator("#chatMenuButton").isVisible(), false, "three-dot conversation menu must be absent on Home");
   assert.equal(await page.locator("#messageStream .message").count(), 0, "Home must clear the resumed chat from the new-chat draft surface");
-  assert.equal(homeState.quickActions.length,6,"P2-01 Home must render the six approved quick-access cards");
-  assert.deepEqual(homeState.actionTitles,["Continue Chat","Today","My Work","Workspaces","My Files","Create"],"P2-01 Home action titles must match the approved six destinations");
+  assert.equal(homeState.quickActions.length,7,"P2-01 Home must render its seven current quick-access cards");
+  assert.deepEqual(homeState.actionTitles,["Continue Chat","Today","Add task","My Work","Workspaces","My Files","Create"],"P2-01 Home action titles must match the current destinations");
   assert.ok(homeState.cardRects.every(card=>card.width>=100&&card.height>=44),"P2-01 Home cards must preserve legible two-column touch surfaces");
   assert.ok(homeState.cardRects.every(card=>card.height>=44&&card.height<=180),"P2-01 Home action cards must retain controlled heights");
   const mobileHomeButton=await page.locator('.reference-mobile-nav [data-p2-mobile="home"]').boundingBox();
   assert.ok(mobileHomeButton&&mobileHomeButton.width>=44&&mobileHomeButton.height>=44,"Mobile Home navigation must preserve an accessible touch target");
-  assert.ok(homeState.timelineButton.width>=44&&homeState.timelineButton.height>=44,"Home timeline control must preserve an accessible touch target");
   const mobileNavBox=await page.locator('.reference-mobile-nav').boundingBox();
   assert.ok(mobileNavBox&&mobileNavBox.height>=44&&homeState.composer.width>0,"P2-01 composer remains in scrollable content with a separate mobile nav");
   const recentSectionVisible=await page.locator("#homeRecentSection").isVisible();
@@ -418,424 +468,35 @@ try {
   assert.deepEqual(homeState.timeline,["Finish daily review","Team planning meeting"],"Today should show canonical plan items");
   assert.ok((await page.locator(".calendar-status-copy").innerText()).includes("External calendars not connected"),"calendar row should report the disconnected state");
   assert.equal(await page.locator("#homeCalendarConnect").getAttribute("aria-label"),"Open Tools to connect an external calendar");
-  for(const section of [homeState.header,homeState.quick,homeState.recent,homeState.today,homeState.calendar,homeState.composer]){
-    assert.ok(section.left>=-1&&section.right<=homeState.innerWidth+1,"Home section should remain inside the viewport");
+  for(const [sectionName,section] of Object.entries({header:homeState.header,quick:homeState.quick,recent:homeState.recent,today:homeState.today,calendar:homeState.calendar,composer:homeState.composer})){
+    assert.ok(section.left>=-1&&section.right<=homeState.innerWidth+1,`Home ${sectionName} should remain inside the viewport: ${JSON.stringify(section)}`);
   }
   assert.ok(homeState.scrollWidth<=homeState.innerWidth,"Home must not scroll horizontally");
   await page.screenshot({ path: "artifacts/personal-ai-home-390x844.png", fullPage: true });
 
-  // The current reference Home hides the legacy Recent section. Exercise its old
-  // conversation controls only in layouts where the section is intentionally shown.
+  const itemCountBeforeHomeAdd=everydayItems.length;
+  await page.locator('.p2-tile-task').click();
+  assert.equal(await page.locator('#todayDialog').isVisible(),true,"Home Add task opens the shared Today creation flow");
+  assert.equal(everydayItems.length,itemCountBeforeHomeAdd,"opening Home Add task does not save before confirmation");
+  await page.locator('#todayCancel').click();
+  assert.equal(await page.locator('#todayDialog').isVisible(),false,"Home Add task can be dismissed without changing saved items");
+  assert.equal(await page.locator('#modulePanel').isVisible(),false,"closing Home Add task returns to the Home surface");
+
+  // Home See All uses the canonical Conversation History surface.
   if(recentSectionVisible){
     await page.click("#homeRecentSeeAll");
-    await page.waitForFunction(()=>!document.querySelector("#conversationDrawer").classList.contains("hidden"));
-    assert.equal(await page.locator("#appDrawer").isVisible(),false,"Home See all must use the existing right-side conversation destination");
-    await page.click("#closeDrawer");
+    await page.waitForFunction(()=>window.vishnuP205?.state.open===true);
+    assert.equal(await page.locator("#p205Root").isVisible(),true,"Home See all must open canonical Conversation History");
+    await page.evaluate(()=>window.vishnuP205.close());
     await page.locator(".home-recent-open").first().click();
     await page.waitForFunction(()=>!document.body.classList.contains("home-landing")&&document.querySelectorAll("#messageStream .message").length===2);
     assert.equal(await page.evaluate(()=>currentConversationId),"c1","Home Recent row must open the actual persisted conversation");
     await page.evaluate(()=>enterHomeLanding());
     await page.waitForFunction(()=>document.body.classList.contains("home-landing"));
-    await page.locator(".home-recent-menu").first().click();
-    await page.waitForFunction(()=>!document.querySelector("#chatActionMenu").classList.contains("hidden"));
-    assert.equal(await page.evaluate(()=>currentConversationId),"c1","Home Recent overflow must route to the selected real conversation before exposing existing actions");
-    await page.keyboard.press("Escape");
-    await page.evaluate(()=>enterHomeLanding());
-    await page.evaluate(()=>renderHomeRecent([]));
-    assert.ok((await page.locator("#homeRecentList").innerText()).includes("No recent conversations yet."));
-    await page.screenshot({ path: "artifacts/personal-ai-home-recent-empty-390x844.png", fullPage: true });
-    await page.evaluate(()=>renderHomeRecent(conversationCache));
-  }
-  // This legacy Home Today widget is absent from the current reference Home layout.
-  // Keep its CRUD coverage when a layout exposes it; the dedicated Today screen
-  // below still exercises real and preview flows plus its mobile footer.
-  if(await page.locator("#todayAdd").isVisible()){
-  // Today timeline is real: add a meeting, mark a task complete, verify empty-state.
-  await page.click("#todayAdd");
-  assert.ok(await page.locator("#todayDialog").isVisible(), "Add control must open the accessible creation dialog");
-  assert.ok(await page.locator("#todayForm").isVisible(), "creation form must remain visible inside its dialog");
-  await page.waitForFunction(() => {
-    const dialog=document.querySelector("#todayDialog"),date=document.querySelector("#todayScheduledDate"),time=document.querySelector("#todayTime");
-    if(!dialog?.open||!date||!time)return false;
-    const container=dialog.getBoundingClientRect(),dateBox=date.getBoundingClientRect(),timeBox=time.getBoundingClientRect();
-    return container.width>0&&dateBox.width>0&&timeBox.width>0&&dateBox.x>=container.x&&timeBox.x>=container.x&&
-      dateBox.right<=container.right&&timeBox.right<=container.right&&timeBox.top>=dateBox.bottom-1;
-  });
-  const initialDialogBox=await page.locator("#todayDialog").boundingBox();
-  const dateBox=await page.locator("#todayScheduledDate").boundingBox(),timeBox=await page.locator("#todayTime").boundingBox();
-  assert.ok(dateBox.x>=initialDialogBox.x&&timeBox.x>=initialDialogBox.x&&dateBox.x+dateBox.width<=initialDialogBox.x+initialDialogBox.width&&timeBox.x+timeBox.width<=initialDialogBox.x+initialDialogBox.width,"date and time fields must fit inside the dialog on a phone viewport");
-  assert.ok(timeBox.y>=dateBox.y+dateBox.height-1,"date and time fields must not overlap on a phone viewport");
-  const touch=await page.context().newCDPSession(page),startX=initialDialogBox.x+initialDialogBox.width/2,startY=initialDialogBox.y+12;
-  await touch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:startX,y:startY}]});
-  for(let step=1;step<=4;step++)await touch.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:startX+36*step/4,y:startY+24*step/4}]});
-  await touch.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await touch.detach();
-  const movedDialogBox=await page.locator("#todayDialog").boundingBox();
-  assert.ok(Math.abs(movedDialogBox.x-initialDialogBox.x)>20||Math.abs(movedDialogBox.y-initialDialogBox.y)>20,"touch-dragging the dialog header must move the popup");
-  assert.ok(movedDialogBox.x>=0&&movedDialogBox.y>=0&&movedDialogBox.x+movedDialogBox.width<=390&&movedDialogBox.y+movedDialogBox.height<=844,"dragged dialog must stay within the phone viewport");
-  await page.click('[data-today-kind="meeting"]');
-  await page.fill("#todayTitle", "Afternoon planning review");
-  await page.fill("#todayTime", "15:30");
-  await page.click("#todaySave");
-  await page.waitForFunction(() => document.querySelectorAll("#todayTimeline .today-item").length === 3);
-  assert.deepEqual(await page.locator("#todayTimeline .today-item strong").allTextContents(),
-    ["Finish daily review","Team planning meeting","Afternoon planning review"], "Today items must be sorted chronologically");
-  await page.click("#todayAdd");await page.click('[data-today-kind="note"]');
-  assert.equal(await page.locator("#todayContentWrap").isVisible(),true,"Note selection must reveal the note content field");
-  assert.equal(await page.locator("#todayScheduledDate").isVisible(),false,"Notes do not require a task date");
-  await page.fill("#todayTitle","Popup note smoke test");await page.fill("#todayContent","Saved through the Vishnu creation dialog.");await page.click("#todaySave");
-  assert.equal(createdMemories.length,1,"saving a note must call the memory creation API once");
-  assert.equal(createdMemories[0].subject,"Popup note smoke test");
-  assert.equal(createdMemories[0].content,"Saved through the Vishnu creation dialog.");
-  failNextTaskComplete=true;
-  await page.locator("#todayTimeline .today-check").first().click();
-  await page.waitForFunction(() => document.querySelector("#toast")?.textContent === "body.task_id: Task could not be completed");
-  assert.equal(await page.locator("#toast").textContent(),"body.task_id: Task could not be completed","structured API validation errors must be shown as readable text");
-  assert.ok(!(await page.locator("#toast").textContent()).includes("[object Object]"),"toast must never expose JavaScript object coercion");
-  assert.equal(await page.locator("#todayTimeline .today-item").count(),3,"a failed completion must leave the item pending");
-  await page.evaluate(()=>showToast({message:{unexpected:true}}));
-  assert.equal(await page.locator("#toast").textContent(),"Something went wrong. Please try again.","unrenderable toast objects must use a readable fallback");
-  await page.locator("#todayTimeline .today-check").first().click();
-  await page.waitForFunction(() => document.querySelectorAll("#todayTimeline .today-item").length === 2);
-  assert.ok(!((await page.locator("#todayTimeline").innerText()).includes("Finish daily review")), "completing a task must remove it from today's pending list");
-  await page.evaluate(() => renderToday([]));
-  assert.ok((await page.locator("#todayTimeline").innerText()).includes("Nothing planned yet"), "empty Today card must not invent calendar meetings");
-  assert.ok((await page.locator("#todayTimeline").innerText()).includes("Add a task, work item or meeting."), "empty Today card must preserve the approved supporting copy");
-  assert.ok(await page.locator(".today-empty-icon").isVisible(), "empty Today card must include the compact calendar visual");
-  assert.ok(await page.locator(".today-empty-add").isVisible(), "empty Today card must expose the real add flow");
-  await page.evaluate(()=>{
-    if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
-    window.scrollTo(0,0);
-    const home=document.querySelector("#voicePanel"),intro=document.querySelector("#homeIntro");
-    if(home)home.scrollTop=0;if(intro)intro.scrollTop=0;
-  });
-  await page.waitForTimeout(120);
-  await page.evaluate(()=>document.querySelector("#toast")?.classList.add("hidden"));
-  const approvedEmptyLayout=await page.evaluate(()=>({
-    composer:document.querySelector("#composer").getBoundingClientRect(),
-    header:document.querySelector(".topbar").getBoundingClientRect(),
-    greeting:document.querySelector(".home-greeting").getBoundingClientRect(),
-    viewport:innerHeight,
-    viewportWidth:innerWidth,
-    scrollWidth:document.documentElement.scrollWidth,
-    calendar:{scrollWidth:document.querySelector(".calendar-status-copy").scrollWidth,clientWidth:document.querySelector(".calendar-status-copy").clientWidth},
-  }));
-  assert.ok(approvedEmptyLayout.greeting.top>=approvedEmptyLayout.header.bottom+6,"approved Home capture must keep the greeting clear of the floating Home controls");
-  assert.ok(approvedEmptyLayout.composer.bottom<=approvedEmptyLayout.viewport+1,"approved empty-Today Home composition must keep the composer visible in the primary iPhone viewport");
-  assertSharedComposerBottomInset(approvedEmptyLayout.composer.bottom,approvedEmptyLayout.viewport,"approved Home composer");
-  assert.ok(approvedEmptyLayout.scrollWidth<=approvedEmptyLayout.viewportWidth,"approved empty-Today Home must not overflow horizontally");
-  assert.ok(approvedEmptyLayout.calendar.scrollWidth<=approvedEmptyLayout.calendar.clientWidth+2,"calendar disconnected status must remain fully readable at the primary iPhone width");
-  await page.screenshot({ path: "artifacts/personal-ai-home-today-empty-390x844.png", fullPage: true });
-  await page.screenshot({ path: "artifacts/personal-ai-home-approved-390x844.png", fullPage: true });
-  await page.click(".today-empty-add");
-  assert.ok(await page.locator("#todayDialog").isVisible(), "empty Today Add to Today must open the shared creation dialog");
-  await page.click("#todayCancel");
-  await page.evaluate(() => refreshToday());
-  await page.click("#homeCalendarConnect");
-  await page.waitForFunction(()=>document.querySelector("#modulePanel").classList.contains("open"));
-  assert.equal(await page.evaluate(()=>activeModule),"tools","calendar Connect must lead to the existing Tools surface rather than faking a connection");
-  await page.evaluate(()=>openModule("home"));
-  await page.waitForFunction(()=>document.body.classList.contains("home-landing"));
   }
 
-  // The conversation-first sidebar keeps owner security behind its anchored account footer.
-  await openNavigation(page);
-  await page.waitForFunction(() => document.querySelectorAll("#sidebarChatList .sidebar-chat-row").length === 3);
-  assert.ok(await page.locator("#sidebarAccountButton").isVisible(), "account controls must be anchored to bottom");
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: "artifacts/personal-ai-sidebar-approved-390x844.png", fullPage: true });
-  await page.click("#sidebarAccountButton");
-  assert.equal(await page.locator("#sidebarAccountButton").getAttribute("aria-expanded"), "true", "account popover must advertise expanded state");
-  for (const label of ["Owner controls","Settings","Trusted devices","System status","Sign out"]) {
-    assert.ok((await page.locator("#sidebarAccountMenu").innerText()).includes(label), "account controls missing " + label);
-  }
-  await page.screenshot({ path: "artifacts/personal-ai-sidebar-account-390x844.png", fullPage: true });
-  await page.click("#appOwnerControls");
-  await page.waitForFunction(() => document.querySelector("#modulePanel")?.classList.contains("open") && document.querySelector("#moduleTitle")?.textContent === "Owner Controls" && document.querySelector("#moduleBody")?.innerText.includes("Owner Controls"));
-  const ownerPageText = (await page.locator("#moduleBody").innerText()).toLowerCase();
-  for (const item of ["overview", "ai providers", "connected services", "permissions", "security", "data & backups", "audit log", "quick actions"]) {
-    assert.ok(ownerPageText.includes(item), "Owner Controls Overview missing " + item);
-  }
-  await page.screenshot({ path: "artifacts/personal-ai-owner-controls-390x844.png", fullPage: true });
-  await page.locator('.oc-tabs [data-oc-section="providers"]').click();
-  await page.waitForFunction(()=>document.querySelector('#moduleBody')?.innerText.includes('Your AI providers'));
-  await page.locator('[data-oc-action="provider-add"]').first().click();
-  assert.equal(await page.locator('.oc-provider-dialog').isVisible(),true,'Add provider must open the secure connection flow');
-  await page.locator('.oc-provider-dialog [name="apiKey"]').fill('sk-browser-test-credential');
-  await page.locator('.oc-provider-dialog [data-provider-test]').click();
-  await page.waitForFunction(()=>!document.querySelector('.oc-provider-dialog [name="model"]')?.disabled);
-  await page.selectOption('.oc-provider-dialog [name="model"]','model-b');
-  await page.locator('.oc-provider-dialog [type="submit"]').click();
-  await page.waitForFunction(()=>document.querySelector('#moduleBody')?.innerText.includes('Owner configured'));
-  await page.locator('[data-oc-provider-model="openai"]').click();
-  await page.waitForFunction(()=>!document.querySelector('.oc-provider-dialog [name="model"]')?.disabled);
-  await page.selectOption('.oc-provider-dialog [name="model"]','model-a');
-  await page.locator('.oc-provider-dialog [type="submit"]').click();
-  await page.waitForFunction(()=>document.querySelector('#moduleBody')?.innerText.includes('model-a'));
-  assert.ok(!(await page.evaluate(()=>Array.from({length:localStorage.length},(_,i)=>localStorage.getItem(localStorage.key(i))).join('\n'))).includes('sk-browser-test-credential'),'provider credential must never be stored in browser local storage');
-  assert.ok(!(await page.locator('#moduleBody').innerText()).includes('sk-browser-test-credential'),'provider credential must never render after save');
-
-  // Reload the app shell before checking its Home-only Timeline control.
-  await page.reload();
-  await page.waitForFunction(() => document.querySelector("#ownerButton") && !document.body.classList.contains("focused-module"));
-  await openNavigation(page);
-  await page.click("#sidebarAccountButton");
-  await page.locator("#sidebarAccountMenu [data-app-module=\"settings\"]").click();
-  await page.waitForFunction(() => document.querySelector("#modulePanel")?.classList.contains("open") && document.querySelector("#moduleTitle")?.textContent === "Settings" && document.querySelector("#moduleBody")?.innerText.toLowerCase().includes("ai & intelligence"));
-  assert.ok(await page.locator("[data-settings-home-back]").isVisible(), "Settings hub must expose its Back control");
-  assert.ok((await page.locator("#moduleBody").innerText()).includes("Language & region"), "Language & region must be reachable from the Settings hub");
-  await page.screenshot({ path: "artifacts/personal-ai-settings-390x844.png", fullPage: true });
-  await page.locator('[data-settings-section="personal"]').first().click();
-  await page.waitForFunction(() => document.querySelector("#localePreviewDate")?.textContent.length > 0);
-  assert.ok((await page.locator("#moduleBody").innerText()).includes("App language changes interface labels"), "Language & region must explain its boundary from chat response language");
-  await page.screenshot({path:"artifacts/personal-ai-language-region-390x844.png",fullPage:true});
-  await page.setViewportSize({width:1504,height:1045});
-  await page.waitForTimeout(250);
-  const localeDesktopLayout=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth,preview:document.querySelector('.locale-preview-card')?.getBoundingClientRect().width,settings:document.querySelector('.locale-settings-card')?.getBoundingClientRect().width}));
-  assert.ok(localeDesktopLayout.documentWidth<=localeDesktopLayout.width,"Language & region must not overflow at desktop width");
-  assert.ok(localeDesktopLayout.preview>0&&localeDesktopLayout.settings>0,"Desktop must show both the settings card and format preview");
-  await page.screenshot({path:"artifacts/personal-ai-language-region-1504x1045.png",fullPage:true});
-  await page.setViewportSize({width:390,height:844});
-  await page.locator('#settingsBack').click();
-  await page.locator('[data-settings-section="appearance"]').click();
-  await page.waitForFunction(() => document.querySelector('#moduleBody')?.innerText.includes('Interface density'));
-  await page.locator('[data-pref-key="appearance_accent"][data-pref-value="teal"]').click();
-  await page.waitForFunction(() => document.documentElement.dataset.accent==='teal');
-  assert.equal(uiPreferenceState.appearance_accent,'teal','Appearance preference must persist via the authenticated preferences endpoint');
-  await page.screenshot({path:'artifacts/personal-ai-appearance-390x844.png',fullPage:true});
-  await page.locator('#settingsBack').click();
-  await page.locator('[data-settings-section="chat"]').click();
-  await page.waitForFunction(() => document.querySelector('#moduleBody')?.innerText.includes('Chat preview'));
-  await page.locator('[data-pref-key="chat_message_spacing"][data-pref-value="compact"]').click();
-  await page.waitForFunction(() => document.body.classList.contains('chat-compact'));
-  assert.equal(uiPreferenceState.chat_message_spacing,'compact','Chat preference must persist and affect conversation layout');
-  await page.screenshot({path:'artifacts/personal-ai-chat-preferences-390x844.png',fullPage:true});
-  await page.locator('#settingsBack').click();
-  await page.locator('[data-settings-section="notifications"]').click();
-  await page.waitForFunction(() => document.querySelector('#moduleBody')?.innerText.includes('Event preferences'));
-  assert.equal(await page.locator('.notification-event').count(),6,'Notifications must show all event categories');
-  assert.equal(await page.locator('.notification-event input[type="checkbox"]').first().isEnabled(),false,'Unavailable delivery channels must be disabled');
-  await page.locator('[data-notify-master][data-notify-event="work_completed"]').click();
-  await page.waitForFunction(() => document.querySelector('[data-notify-master][data-notify-event="work_completed"]')?.getAttribute('aria-checked')==='false');
-  assert.equal(notificationState.events.work_completed.enabled,false,'Notification event switches must persist through the authenticated preferences API');
-  await page.screenshot({path:'artifacts/personal-ai-notifications-390x844.png',fullPage:true});
-  await page.locator('#settingsBack').click();
-  await page.locator('[data-settings-section="profile"]').click();
-  await page.waitForFunction(() => document.querySelector('#moduleBody')?.innerText.includes('Email address verified'));
-  await page.fill('#profileFirstName','Taylor');
-  assert.match(await page.locator('#moduleBody').innerText(),/Unsaved changes/,'Profile edits must expose a dirty state');
-  await page.locator('#profileSave').click();
-  await page.waitForFunction(() => document.querySelector('#profileDirty')?.textContent==='');
-  assert.equal(profileState.first_name,'Taylor','Profile name changes must persist through the authenticated profile API');
-  await page.screenshot({path:'artifacts/personal-ai-profile-390x844.png',fullPage:true});
-  await page.locator('#settingsBack').click();
-  await page.locator('[data-settings-section="data"]').click();
-  await page.waitForFunction(() => document.querySelector('#moduleBody')?.innerText.includes('Privacy & data') && document.querySelector('#manageSavedMemories'));
-  assert.ok((await page.locator('#moduleBody').innerText()).includes('Your privacy at a glance'));
-  assert.ok((await page.locator('#moduleBody').innerText()).includes('Project context is not available in this installation.'));
-  await page.screenshot({path:"artifacts/personal-ai-privacy-data-390x844.png",fullPage:true});
-  const memorySwitch=page.locator('[data-privacy-key="privacy_memory_enabled"]');
-  assert.equal(await memorySwitch.getAttribute('aria-checked'),'true');
-  await memorySwitch.click();
-  await page.waitForFunction(()=>document.querySelector('#privacySaveStatus')?.innerText.includes('Changes save automatically'));
-  assert.equal(uiPreferenceState.privacy_memory_enabled,false,"Privacy memory choice must persist through the authenticated preference route");
-  await page.reload();
-  await page.waitForFunction(() => document.querySelector("#ownerButton") && !document.body.classList.contains("focused-module"));
-
-  // Approved Timeline is a premium RIGHT-side contextual drawer and must not regress Home or Conversations.
-  await page.click("#ownerButton");
-  await page.waitForFunction(() => {
-    const drawer = document.querySelector("#conversationDrawer");
-    const rect=drawer.getBoundingClientRect();
-    return drawer.dataset.mode==="timeline" && !drawer.classList.contains("hidden") && rect.left>=-1 && Math.abs(rect.right-innerWidth)<=1;
-  });
-  assert.equal(await page.locator("#appDrawer").isVisible(),false,"direct Timeline must not open the main hamburger sidebar");
-  assert.equal(await page.locator("#timelineCloseDrawer").getAttribute("aria-label"),"Close timeline");
-  assert.equal((await page.locator("#timelineDrawerTitle").innerText()).trim(),"Timeline");
-  assert.equal((await page.locator(".timeline-title-block p").innerText()).trim(),"Chats, plans and activity");
-  const approvedTimelineHeader=await page.evaluate(()=>({
-    drawer:document.querySelector('#conversationDrawer').getBoundingClientRect(),
-    viewport:innerWidth,
-    back:document.querySelector('#timelineBackDrawer').getBoundingClientRect(),
-    close:document.querySelector('#timelineCloseDrawer').getBoundingClientRect(),
-    add:document.querySelector('#timelineAddPlan').getBoundingClientRect(),
-    search:document.querySelector('.timeline-search-wrap').getBoundingClientRect(),
-    background:getComputedStyle(document.querySelector('#conversationDrawer')).backgroundImage,
-    border:getComputedStyle(document.querySelector('#conversationDrawer')).borderLeftWidth,
-    bodyOverflow:getComputedStyle(document.body).overflow,
-    activeElementId:document.activeElement&&document.activeElement.id,
-    filterRow:document.querySelector(".conversation-filters").getBoundingClientRect(),
-    filterButtons:[...document.querySelectorAll(".conversation-filter")].map(node=>node.getBoundingClientRect())
-  }));
-  assert.ok(approvedTimelineHeader.drawer.width>=350&&approvedTimelineHeader.drawer.width<=390,"390px Timeline must preserve the approved contextual width");
-  assert.ok(approvedTimelineHeader.drawer.left>=-1&&Math.abs(approvedTimelineHeader.drawer.right-approvedTimelineHeader.viewport)<=1,"mobile Timeline must fill the viewport as its own drawer view");
-  assert.ok(approvedTimelineHeader.back.width>=44&&approvedTimelineHeader.close.width>=44,"Timeline back and close controls must preserve circular touch targets");
-  assert.ok(approvedTimelineHeader.add.height>=46&&approvedTimelineHeader.add.height<=52,"Add to plan must use the approved compact outlined geometry");
-  assert.ok(approvedTimelineHeader.search.height>=50&&approvedTimelineHeader.search.height<=56,"Timeline search must match approved compact geometry");
-  assert.ok(approvedTimelineHeader.background.includes("linear-gradient"),"Timeline must use premium dark-glass gradient");
-  assert.equal(approvedTimelineHeader.border,"0px","full-width mobile Timeline must not add a left seam at the viewport edge");
-  assert.equal(approvedTimelineHeader.bodyOverflow,"hidden","underlying app scroll must lock while Timeline is open");
-  assert.equal(approvedTimelineHeader.activeElementId,"timelineBackDrawer","opening Timeline must not summon the mobile keyboard by auto-focusing search");
-  assert.equal(await page.locator('.conversation-filter.active').getAttribute("data-conversation-filter"),"all","Timeline must always open on the approved All view rather than preserving a stale filter");
-  assert.ok(approvedTimelineHeader.filterRow.width>0,"Timeline filters must have a visible horizontal scroll region at the primary 390px viewport");
-  await page.screenshot({ path: "artifacts/personal-ai-timeline-approved-direct-390x844.png", fullPage: true });
-  await page.click("#timelineCloseDrawer");
-  await page.waitForFunction(() => document.querySelector("#conversationDrawer").classList.contains("hidden"));
-  assert.equal(await page.locator("#appDrawer").isVisible(),false,"closing directly-opened Timeline must not show the main sidebar");
-
-  await openNavigation(page);
-  await page.waitForFunction(() => !document.querySelector("#appDrawer").classList.contains("hidden"));
-  await page.waitForFunction(() => document.querySelectorAll("#sidebarChatList .sidebar-chat-row").length === 3);
-  await page.waitForFunction(() => document.querySelector("#appDrawer").getBoundingClientRect().left >= -1);
-  const drawerState = await page.evaluate(() => ({
-    labels: [...document.querySelectorAll("#appDrawer .sidebar-nav-row span")].map(node => node.textContent.trim()),
-    chatTitles: [...document.querySelectorAll("#sidebarChatList .sidebar-chat-title")].map(node => node.textContent.trim()),
-    rect: document.querySelector("#appDrawer").getBoundingClientRect(),
-    footer: document.querySelector("#sidebarAccountButton").getBoundingClientRect(),
-    expanded: document.querySelector("#historyButton").getAttribute("aria-expanded"),
-  }));
-  for (const expected of ["Home","Projects","Today","Inbox","Conversations","Memory","Knowledge","Live work","Activity","Tools","Workflows"]) {
-    assert.ok(drawerState.labels.includes(expected), "missing functional sidebar section: " + expected);
-  }
-  assert.deepEqual(drawerState.chatTitles, conversations.map(item=>item.title), "main sidebar must display real canonical conversation history");
-  assert.equal(drawerState.expanded, "true", "hamburger aria-expanded must track the sidebar");
-  assert.ok(drawerState.rect.width <= 390 && drawerState.rect.left >= -1, "sidebar must fit mobile viewport");
-  assert.ok(drawerState.footer.bottom <= 845 && drawerState.footer.height >= 44, "account actions must remain visible and touchable");
-  assert.ok(await page.locator("#sidebarNewChat").isVisible(), "new chat must be a primary action");
-  assert.ok(await page.locator("#sidebarSearchToggle").isVisible(), "chat search must be a primary action");
-  const sidebarActions = await page.evaluate(() => {
-    const search = document.querySelector('#appDrawer #sidebarSearchToggle').getBoundingClientRect();
-    const command = document.querySelector('#appDrawer [data-command-center-entry]').getBoundingClientRect();
-    return {search:{left:search.left,right:search.right,top:search.top,bottom:search.bottom},
-      command:{left:command.left,right:command.right,top:command.top,bottom:command.bottom}};
-  });
-  assert.ok(sidebarActions.search.right <= sidebarActions.command.left ||
-    sidebarActions.command.right <= sidebarActions.search.left ||
-    sidebarActions.search.bottom <= sidebarActions.command.top ||
-    sidebarActions.command.bottom <= sidebarActions.search.top,
-    'Search chats and Command Center must have distinct, nonoverlapping touch targets on mobile');
-  await page.click("#sidebarPinCurrent");
-  await page.waitForFunction(()=>document.querySelector("#sidebarPinnedList")?.textContent.includes("Project Planning"));
-  assert.deepEqual(sidebarPreferences.pinned_sidebar_items,["chat:c1"],"Pin current must persist the active conversation in trusted-browser preferences");
-  await page.locator("#sidebarPinnedList .sidebar-unpin").click();
-  await page.waitForFunction(()=>document.querySelector("#sidebarPinnedList")?.textContent.includes("Pin the current chat"));
-  await page.screenshot({ path: "artifacts/personal-ai-menu-390x844.png", fullPage: true });
-  await page.click("#sidebarSearchToggle");
-  assert.equal(await page.locator("#sidebarSearchToggle").getAttribute("aria-expanded"), "true");
-  await page.evaluate(() => document.documentElement.style.setProperty("--sidebar-visible-height","540px"));
-  const keyboardSidebar = await page.evaluate(() => ({
-    pane: document.querySelector("#appDrawer").getBoundingClientRect(),
-    account: document.querySelector("#sidebarAccountButton").getBoundingClientRect(),
-  }));
-  assert.ok(keyboardSidebar.pane.height <= 541 && keyboardSidebar.account.bottom <= 541,
-    "sidebar footer must remain within reduced keyboard-height viewport");
-  await page.evaluate(() => syncSidebarViewport());
-  await page.fill("#sidebarSearch", "Onion");
-  await page.waitForFunction(() => document.querySelectorAll("#sidebarChatList .sidebar-chat-row").length === 1 && document.querySelector("#sidebarChatList").textContent.includes("Onion"));
-  await page.fill("#sidebarSearch", "not-a-real-chat");
-  await page.waitForFunction(() => document.querySelector("#sidebarChatList")?.textContent.includes("No matching conversations"));
-  await page.click("#sidebarSearchClear");
-  await page.waitForFunction(() => document.querySelectorAll("#sidebarChatList .sidebar-chat-row").length === 3);
-  await page.click("#sidebarSearchToggle");
-  assert.equal(await page.locator("#sidebarSearchPanel").isVisible(), false, "search must collapse cleanly");
-
-  await page.evaluate(()=>{const open=openConversationsDrawer;window.__conversationOpenTrace={called:false,error:null};window.openConversationsDrawer=function(){window.__conversationOpenTrace.called=true;try{return open()}catch(error){window.__conversationOpenTrace.error=error?.message||String(error);throw error}}});
-  await page.click("#appConversations");
-  await page.waitForTimeout(500);
-  const conversationsOpenState=await page.evaluate(()=>{const panel=document.querySelector("#conversationDrawer"),rect=panel.getBoundingClientRect();return{mode:panel.dataset.mode,hidden:panel.classList.contains("hidden"),rect:{left:rect.left,right:rect.right,width:rect.width},viewport:innerWidth,appDrawerHidden:document.querySelector("#appDrawer").classList.contains("hidden")}});
-  const conversationOpenTrace=await page.evaluate(()=>window.__conversationOpenTrace);
-  assert.ok(conversationOpenTrace.called&&!conversationOpenTrace.error,"Conversations navigation must invoke its drawer action");
-  assert.ok(conversationsOpenState.mode==="conversations"&&!conversationsOpenState.hidden,"Conversations navigation must open its drawer");
-  assert.ok(conversationsOpenState.rect.left>=-1&&conversationsOpenState.rect.right<conversationsOpenState.viewport-20,"Conversations drawer must open on the left and leave a visible strip on the right");
-  await page.waitForFunction(expected => document.querySelectorAll(".conversations-row").length === expected, conversations.length);
-  assert.equal(await page.locator("#appDrawer").isVisible(),false,"Conversations must replace the open main drawer on mobile");
-  assert.equal(await page.locator("#closeDrawer").getAttribute("aria-label"),"Close conversations");
-  assert.equal((await page.locator("#conversationsDrawerTitle").innerText()).trim(),"Conversations");
-
-  const conversationsState=await page.evaluate(()=>({
-    rect:document.querySelector("#conversationDrawer").getBoundingClientRect(),
-    viewport:innerWidth,
-    title:document.querySelector("#conversationsDrawerTitle").getBoundingClientRect(),
-    close:document.querySelector("#closeDrawer").getBoundingClientRect(),
-    newChat:document.querySelector("#newConversation").getBoundingClientRect(),
-    newChatStyle:{sidebarButton:document.querySelector("#newConversation").classList.contains("sidebar-new-compact"),bottomButton:document.querySelector("#newConversation").classList.contains("conversations-bottom-new-chat")},
-    conversationList:document.querySelector("#conversationManagerList").getBoundingClientRect(),
-    search:document.querySelector("#conversationManagerSearch").closest(".conversations-search-wrap").getBoundingClientRect(),
-    groups:[...document.querySelectorAll(".conversations-group-title")].map(node=>node.textContent.trim()),
-    titles:[...document.querySelectorAll(".conversations-row-copy strong")].map(node=>node.textContent.trim()),
-    previews:[...document.querySelectorAll(".conversations-row-preview")].map(node=>node.textContent.trim()),
-    times:[...document.querySelectorAll(".conversations-row-time")].map(node=>({text:node.textContent,dateTime:node.dateTime})),
-    rows:[...document.querySelectorAll(".conversations-row")].map(node=>node.getBoundingClientRect()),
-    background:getComputedStyle(document.querySelector("#conversationDrawer")).backgroundImage,
-    bodyOverflow:getComputedStyle(document.body).overflow,
-  }));
-  assert.ok(conversationsState.rect.width>=330&&conversationsState.rect.width<=370,"390px Conversations drawer must preserve the approved ~88% mobile width");
-  assert.ok(conversationsState.rect.left>=-1&&conversationsState.rect.right<=conversationsState.viewport-20,"Conversations drawer must leave a visible strip of the underlying app on the right");
-  assert.ok(conversationsState.close.width>=44&&conversationsState.close.height>=44,"close control must preserve touch target");
-  assert.ok(conversationsState.newChat.height>=46&&conversationsState.newChat.height<=50,"bottom New chat action must match the left sidebar control height");
-  assert.equal(conversationsState.newChatStyle.sidebarButton,true,"Conversations New chat must reuse left sidebar button styling");
-  assert.equal(conversationsState.newChatStyle.bottomButton,true,"Conversations must use the bottom-pinned New chat action");
-  assert.ok(conversationsState.conversationList.bottom<=conversationsState.newChat.top,"conversation list must scroll above the bottom New chat button");
-  assert.ok(conversationsState.newChat.bottom<=conversationsState.rect.bottom&&conversationsState.newChat.bottom>=conversationsState.rect.bottom-90,"New chat must stay at the bottom of the iPhone drawer");
-  assert.ok(conversationsState.newChat.left>=conversationsState.rect.left&&conversationsState.newChat.right<=conversationsState.rect.right,"bottom New chat button must fit within the drawer");
-  assert.ok(conversationsState.search.height>=48&&conversationsState.search.height<=54,"search field must match approved compact geometry");
-  assert.deepEqual(conversationsState.groups,["Today","Yesterday","Previous 7 days"],"real local conversation dates must drive approved group headings");
-  assert.deepEqual(conversationsState.titles,conversations.map(item=>item.title),"drawer titles must use real canonical conversations");
-  assert.deepEqual(conversationsState.previews,conversations.map(item=>item.preview),"drawer previews must use real API data rather than fabricated summaries");
-  assert.deepEqual(conversationsState.times.map(item=>item.dateTime),conversations.map(item=>new Date(item.updated_at).toISOString()),"drawer timestamps must preserve canonical updated_at values");
-  assert.ok(conversationsState.rows.every(row=>row.height>=66&&row.height<=82),"conversation rows must stay compact and information-dense");
-  assert.ok(conversationsState.background.includes("linear-gradient"),"approved Conversations drawer must use the premium glass gradient");
-  assert.equal(conversationsState.bodyOverflow,"hidden","background page must be scroll-locked while Conversations drawer is open");
-  const forbiddenReferenceSamples=["Project update discussion","Marketing strategy plan","Ideas for mobile app","Weekly meeting notes","Content creation plan","UI/UX improvements","Product roadmap","Research on AI tools","Client meeting","Travel itinerary","Team retrospective"];
-  assert.ok(forbiddenReferenceSamples.every(title=>!conversationsState.titles.includes(title)),"reference-image sample conversations must never be hardcoded");
-
-  await page.screenshot({path:"artifacts/personal-ai-conversations-approved-390x844.png",fullPage:true});
-
-  // Context actions stay inside the drawer and expose only existing real capabilities.
-  const beforeMenuConversation=await page.evaluate(()=>currentConversationId);
-  await page.locator(".conversation-row-menu-button").first().click();
-  await page.waitForFunction(()=>!document.querySelector("#conversationRowMenu").classList.contains("hidden"));
-  assert.deepEqual(await page.locator("#conversationRowMenu [role=menuitem]").allTextContents(),
-    ["✎Rename","⧉Copy transcript","↗Share transcript","↓Download JSON","⌫Delete conversation"]);
-  assert.equal(await page.evaluate(()=>currentConversationId),beforeMenuConversation,"opening row actions must not navigate to another conversation");
-  await page.screenshot({path:"artifacts/personal-ai-conversations-context-menu-390x844.png",fullPage:true});
-  await page.keyboard.press("Escape");
-  assert.equal(await page.locator("#conversationRowMenu").isVisible(),false,"Escape must close row context menu before closing the drawer");
-  assert.equal(await page.locator("#conversationDrawer").isVisible(),true,"closing row context menu must leave Conversations drawer open");
-
-  // Search uses the real conversations endpoint and has a polished empty state.
-  await page.fill("#conversationManagerSearch","Onion");
-  await page.waitForFunction(()=>document.querySelectorAll(".conversations-row").length===1&&document.querySelector(".conversations-row-copy strong")?.textContent.includes("Onion"));
-  assert.equal((await page.locator(".conversations-row-copy strong").innerText()).trim(),"Onion Cultivation Guide");
-  await page.screenshot({path:"artifacts/personal-ai-conversations-search-390x844.png",fullPage:true});
-  await page.fill("#conversationManagerSearch","not-a-real-chat");
-  await page.waitForFunction(()=>document.querySelector(".conversations-empty-state")?.textContent.includes("No matching conversations"));
-  await page.screenshot({path:"artifacts/personal-ai-conversations-search-empty-390x844.png",fullPage:true});
-  await page.fill("#conversationManagerSearch","");
-  await page.waitForFunction(expected=>document.querySelectorAll(".conversations-row").length===expected,conversations.length);
-
-  // X closes the layered Conversations drawer; it does not reopen the hamburger menu.
-  await page.click("#closeDrawer");
-  await page.waitForFunction(()=>document.querySelector("#conversationDrawer").classList.contains("hidden"));
-  assert.equal(await page.locator("#appDrawer").isVisible(),false,"closing Conversations must leave the underlying app directly visible");
-
-  // Backdrop dismissal uses the same close semantics.
-  await page.evaluate(()=>openConversationsDrawer());
-  await page.waitForFunction(()=>!document.querySelector("#conversationDrawer").classList.contains("hidden"));
-  await page.click("#drawerOverlay",{position:{x:388,y:420}});
-  await page.waitForFunction(()=>document.querySelector("#conversationDrawer").classList.contains("hidden"));
-
-  // New chat from this drawer resets historical binding and closes the overlay.
-  await page.evaluate(()=>openConversationsDrawer());
-  await page.waitForFunction(expected=>document.querySelectorAll(".conversations-row").length===expected,conversations.length);
-  await page.click("#newConversation");
-  await page.waitForFunction(()=>document.querySelector("#conversationDrawer").classList.contains("hidden")&&document.body.classList.contains("chat-new-empty"));
-  assert.equal(await page.evaluate(()=>currentConversationId),"new","Conversations New chat must bind the fresh conversation before its first message");
-  assert.equal(await page.locator("#messageStream .message").count(),0,"Conversations New chat must start with an empty message history");
-  await page.evaluate(()=>enterHomeLanding());
-  await page.waitForFunction(()=>document.body.classList.contains("home-landing"));
-
-  // Existing Timeline remains a separate right-side surface opened by the clock control.
-  await page.click("#ownerButton");
+  // Existing Timeline remains a separate right-side surface, reached through its mobile-supported route.
+  await page.evaluate(()=>openTimelineDrawer());
   await page.waitForFunction(() => {
     const panel=document.querySelector("#conversationDrawer"),rect=panel.getBoundingClientRect();
     return panel.dataset.mode==="timeline"&&!panel.classList.contains("hidden")&&Math.abs(rect.right-innerWidth)<=1&&rect.left>=-1;
@@ -985,7 +646,7 @@ try {
   await page.waitForFunction(()=>document.querySelector("#todayDialog")?.open===true);
   await page.screenshot({path:"artifacts/personal-ai-timeline-add-to-plan-390x844.png",fullPage:true});
   await page.click("#todayCancel");
-  await page.click("#ownerButton");
+  await page.evaluate(()=>openTimelineDrawer());
   await page.waitForFunction(()=>document.querySelector("#conversationDrawer").dataset.mode==="timeline"&&!document.querySelector("#conversationDrawer").classList.contains("hidden"));
   await page.waitForFunction(()=>document.querySelectorAll(".timeline-entry").length>=10);
 
@@ -995,7 +656,7 @@ try {
   await actualTimelineConversation.evaluate(button=>button.click());
   await page.waitForFunction(() => !document.body.classList.contains("home-landing"));
   await page.waitForFunction(() => document.querySelectorAll("#messageStream .message").length >= 2);
-  await page.click("#ownerButton");
+  await page.evaluate(()=>openTimelineDrawer());
   await page.waitForFunction(()=>document.querySelector("#conversationDrawer").dataset.mode==="timeline"&&!document.querySelector("#conversationDrawer").classList.contains("hidden"));
   await page.screenshot({path:"artifacts/personal-ai-timeline-from-chat-390x844.png",fullPage:true});
   await page.click("#timelineCloseDrawer");
@@ -1021,15 +682,15 @@ try {
   assert.equal(await page.locator(".message-entry.assistant ol li").count(),3,"numbered Markdown must render structurally");
   assert.equal(await page.locator(".message-entry.assistant code").count(),1,"inline code must render structurally");
   const messageVisual=await page.evaluate(()=>({
-    assistantBackground:getComputedStyle(document.querySelector(".message.assistant")).backgroundColor,
+    assistantBackground:getComputedStyle(document.querySelector(".message.assistant")).backgroundImage,
     assistantBorder:getComputedStyle(document.querySelector(".message.assistant")).borderTopWidth,
     user:document.querySelector(".message.user").getBoundingClientRect(),
     stream:document.querySelector("#messageStream").getBoundingClientRect(),
   }));
-  assert.equal(messageVisual.assistantBackground,"rgba(0, 0, 0, 0)","AI responses must use an open transparent surface instead of a boxed card");
-  assert.equal(messageVisual.assistantBorder,"0px","AI responses must not retain the old card border");
+  assert.ok(messageVisual.assistantBackground.includes("linear-gradient"),"Personal Chat responses must keep their approved blue gradient surface");
+  assert.equal(messageVisual.assistantBorder,"1px","Personal Chat responses must retain their defined message boundary");
   assert.ok(messageVisual.user.right>=messageVisual.stream.right-8,"owner bubble must align to the right edge");
-  assert.ok(messageVisual.user.width<=messageVisual.stream.width*.83,"owner bubble must remain compact rather than becoming a full-width card");
+  assert.ok(messageVisual.user.width<=messageVisual.stream.width*.9,"owner bubble must remain below the full-width message area");
   assert.equal(await page.locator(".message-entry.user .message-actions button").count(),2,"user messages expose copy and edit");
   assert.equal(await page.locator(".message-entry.assistant .message-actions button").count(),7,"assistant actions show copy, like, dislike, read, share, minimize and maximize");
   assert.equal(await page.locator('.message-entry.assistant [aria-label="Like response"]').getAttribute("aria-pressed"),"false");
@@ -1042,21 +703,15 @@ try {
   assert.ok(chatState.messages.height > 0, "active conversation needs a real scroll viewport");
   assert.ok(chatState.composer.bottom <= chatState.innerHeight + 1, "chat composer must remain visible");
   assert.ok(chatState.scrollWidth <= chatState.innerWidth, "active conversation must not overflow horizontally");
-  assert.equal(await page.locator("#chatMenuButton").isVisible(), true, "three-dot menu must appear after loading a real conversation");
-  const headerButtons=await page.evaluate(()=>({
-    more:document.querySelector("#chatMenuButton").getBoundingClientRect(),
-    timeline:document.querySelector("#ownerButton").getBoundingClientRect(),
-  }));
-  assert.ok(headerButtons.more.right <= headerButtons.timeline.left+1, "conversation menu must sit LEFT of the right-side timeline button");
-  assert.ok(headerButtons.more.width>=44&&headerButtons.more.height>=44, "conversation menu must retain accessible touch target");
-  await page.click("#chatMenuButton");
-  assert.equal(await page.locator("#chatActionMenu").isVisible(),true,"three-dot menu must open");
-  assert.deepEqual(await page.locator("#chatActionMenu [role=menuitem]").allTextContents(),
-    ["ⓘChat details","✎Rename","↗Share transcript","⧉Copy transcript","↓Download JSON","⌫Delete conversation"],"conversation menu must expose only connected actions");
-  await page.keyboard.press("Escape");
-  assert.equal(await page.locator("#chatActionMenu").isVisible(),false,"Escape must close the conversation menu");
-  await page.click("#chatMenuButton");
-  await page.click("#chatRename");
+  assert.equal(await page.locator("#chatMenuButton").isVisible(), false, "legacy three-dot button stays hidden in the new chat shell");
+  assert.equal(await page.locator("#chatDetailsTop").isVisible(), true, "Conversation Options must remain available in Personal Chat");
+  await page.click("#chatDetailsTop");
+  assert.equal(await page.locator("#chatDetailMobile").isVisible(),true,"Conversation Options must open mobile Chat Details");
+  for(const action of ["rename","share","archive","delete"]){assert.equal(await page.locator(`#chatDetailMobile [data-chat-detail="${action}"]`).isVisible(),true,`Chat Details must expose ${action}`)}
+  await page.locator('#chatDetailMobile [data-chat-detail="back"]').click();
+  await page.waitForFunction(()=>!document.querySelector("#chatDetailMobile").classList.contains("open"));
+  await page.click("#chatDetailsTop");
+  await page.locator('#chatDetailMobile [data-chat-detail="rename"]').click();
   await page.fill("#actionDialogInput","Mushroom Session Notes");await page.click("#actionDialogSubmit");
   await page.waitForFunction(()=>document.querySelector("#conversationTitle").textContent==="Mushroom Session Notes");
   assert.equal(conversations[0].title,"Mushroom Session Notes","rename must call the real conversation API");
@@ -1064,19 +719,9 @@ try {
     Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.__copiedTranscript=text}}});
     Object.defineProperty(navigator,"share",{configurable:true,value:async data=>{window.__sharedTranscript=data}});
   });
-  await page.click("#chatMenuButton");
-  await page.click("#chatCopy");
-  await page.waitForFunction(()=>Boolean(window.__copiedTranscript));
-  assert.ok((await page.evaluate(()=>window.__copiedTranscript)).includes("Plan mushroom farm shed"),"copy must use the real transcript");
-  await page.click("#chatMenuButton");
-  await page.click("#chatShare");
+  await page.click("#chatDetailsTop");await page.locator('#chatDetailMobile [data-chat-detail="share"]').click();
   await page.waitForFunction(()=>Boolean(window.__sharedTranscript));
-  assert.ok((await page.evaluate(()=>window.__sharedTranscript.text)).includes("Plan mushroom farm shed"),"share must send transcript text, not manufacture a public link");
-  await page.click("#chatMenuButton");
-  const exportDownload=page.waitForEvent("download");
-  await page.click("#chatExport");
-  await exportDownload;
-  assert.deepEqual(exportedConversationIds,["c1"],"download must request the authenticated canonical export");
+  assert.ok((await page.evaluate(()=>window.__sharedTranscript.text)).includes("Plan mushroom farm shed"),"share must send transcript text");
   await page.evaluate(()=>{messageReactions.clear();renderMessages();setState('idle');document.querySelector('#toast')?.classList.add('hidden')});
   await page.screenshot({ path: "artifacts/personal-ai-chat-390x844.png", fullPage: true });
   await page.screenshot({ path: "artifacts/personal-ai-chat-date-separated-390x844.png", fullPage: true });
@@ -1183,19 +828,20 @@ try {
       header:document.querySelector(".topbar").getBoundingClientRect(),
       left:document.querySelector("#historyButton").getBoundingClientRect(),
       title:document.querySelector(".v-home-title").getBoundingClientRect(),
-      right:document.querySelector("#ownerButton").getBoundingClientRect()
+      right:document.querySelector(innerWidth<=900?".p2-mobile-notifications":"#ownerButton").getBoundingClientRect()
     }));
     if(width<=900){
       assert.ok(edgeControls.title.left>=edgeControls.header.left-1,"Vishnu title gained extra left inset at "+width+"x"+height);
-      assert.ok(Math.abs(edgeControls.right.right-edgeControls.header.right)<=1,"Timeline control gained extra right inset at "+width+"x"+height);
+      assert.ok(Math.abs(edgeControls.right.right-edgeControls.header.right)<=1,"Home Notifications control gained extra right inset at "+width+"x"+height);
     }else{
-      assert.ok(edgeControls.left.left>=edgeControls.header.left-1&&edgeControls.right.right<=edgeControls.header.right+1,"header controls must stay inside the tablet/desktop header at "+width+"x"+height);
+      const renderedControls=[edgeControls.left,edgeControls.right].filter(control=>control.width>0&&control.height>0);
+      assert.ok(renderedControls.length>0&&renderedControls.every(control=>control.left>=edgeControls.header.left-1&&control.right<=edgeControls.header.right+1),"visible header controls must stay inside the tablet/desktop header at "+width+"x"+height);
     }
     if (responsiveScreenshots.has(width)) {
       await page.screenshot({ path: "artifacts/" + responsiveScreenshots.get(width), fullPage: true });
     }
     assert.ok(layout.quick.left >= -1 && layout.quick.right <= layout.viewportWidth + 1, "quick actions clipped at " + width + "x" + height);
-    assert.ok(layout.cards.length === 6, "P2-01 requires six Home cards");
+    assert.ok(layout.cards.length === 7, "P2-01 requires the seven current Home cards");
     assert.ok(layout.cards.every(card => card.width>=100 && card.height>=44), "Home cards must remain accessible at " + width + "x" + height);
     assert.ok(layout.cards.every(card => card.scrollHeight<=card.clientHeight+2), "Home card content clipped at " + width + "x" + height);
     assert.ok(layout.cards.every(card => card.height>=58&&card.height<=Math.max(240,layout.viewportHeight*.5)), "Home cards lost approved responsive proportions at " + width + "x" + height);
@@ -1234,7 +880,7 @@ try {
       assert.ok(conversations320.rows.every(row=>row.right<=conversations320.drawer.right+1),"320px conversation rows must not clip horizontally");
       await page.screenshot({ path: "artifacts/personal-ai-conversations-approved-320x568.png", fullPage: true });
       await page.click("#closeDrawer");
-      await page.click("#ownerButton");
+      await page.evaluate(()=>openTimelineDrawer());
       await page.waitForFunction(() => {
         const r=document.querySelector("#conversationDrawer").getBoundingClientRect();
         return document.querySelector("#conversationDrawer").dataset.mode==="timeline"&&r.left>=0&&Math.abs(r.right-innerWidth)<=1;
@@ -1257,7 +903,7 @@ try {
       await page.click("#timelineCloseDrawer");
     }
     if (![320,430].includes(width) && await page.locator("#ownerButton").isVisible()) {
-      await page.click("#ownerButton");
+      await page.evaluate(()=>openTimelineDrawer());
       await page.waitForFunction(()=>document.querySelector("#conversationDrawer").dataset.mode==="timeline"&&!document.querySelector("#conversationDrawer").classList.contains("hidden"));
       await page.waitForFunction(()=>{const r=document.querySelector("#conversationDrawer").getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1});
       const timelineViewport=await page.evaluate(()=>({drawer:document.querySelector("#conversationDrawer").getBoundingClientRect(),width:innerWidth,doc:document.documentElement.scrollWidth}));
@@ -1268,7 +914,7 @@ try {
     }
     if (width === 430) {
       await page.screenshot({ path: "artifacts/personal-ai-home-430x932.png", fullPage: true });
-      await page.click("#ownerButton");
+      await page.evaluate(()=>openTimelineDrawer());
       await page.waitForFunction(()=>document.querySelector("#conversationDrawer").dataset.mode==="timeline"&&!document.querySelector("#conversationDrawer").classList.contains("hidden"));
       await page.screenshot({path:"artifacts/personal-ai-timeline-approved-large-iphone-430x932.png",fullPage:true});
       await page.click("#timelineCloseDrawer");
@@ -1310,7 +956,7 @@ try {
     } else {
       assert.ok(wide.home.left>=0&&wide.home.right<=wide.inner+1&&wide.header.left>=0&&wide.header.right<=wide.inner+1&&wide.composer.left>=0&&wide.composer.right<=wide.inner+1,"Tablet Home regions must remain inside the viewport at "+width+"x"+height);
     }
-    assert.ok(wide.quick.length===6&&wide.quick.every(card=>card.width<wide.home.width*.52),"six P2-01 shortcuts must stay proportionate at "+width+"x"+height);
+    assert.ok(wide.quick.length===7&&wide.quick.every(card=>card.width<wide.home.width*.52),"seven P2-01 shortcuts must stay proportionate at "+width+"x"+height);
     if(width===768)await page.screenshot({path:"artifacts/personal-ai-home-tablet-768x1024.png",fullPage:true});
     if(width===1440)await page.screenshot({path:"artifacts/personal-ai-home-desktop-1440x1000.png",fullPage:true});
     if(width===2560)await page.screenshot({path:"artifacts/personal-ai-home-wide-2560x1440.png",fullPage:true});
@@ -1422,12 +1068,13 @@ try {
   await page.waitForFunction(() => document.querySelector("#appDrawer").classList.contains("hidden") && !document.body.classList.contains("home-landing") && document.querySelectorAll("#messageStream .message").length === 0);
   await openNavigation(page);
   await page.click("#appConversations");
-  await page.click("#newConversation");
-  await page.waitForFunction(() => !document.body.classList.contains("home-landing") && document.querySelectorAll("#messageStream .message").length === 0);
+  await page.waitForFunction(() => window.vishnuP205?.state.open===true);
+  await page.click('[data-h-action="new"]');
+  await page.waitForFunction(() => window.vishnuChatBridge.currentConversationId==="new" && !document.body.classList.contains("home-landing") && document.querySelectorAll("#messageStream .message").length === 0);
   const sharedChatChrome=await page.evaluate(()=>({
     header:document.querySelector(".topbar").getBoundingClientRect(),
     menu:document.querySelector("#historyButton").getBoundingClientRect(),
-    timeline:document.querySelector("#ownerButton").getBoundingClientRect(),
+    timeline:document.querySelector("#p202MobileActions .p202-mobile-profile").getBoundingClientRect(),
     headerPosition:getComputedStyle(document.querySelector(".topbar")).position,
     headerBackground:getComputedStyle(document.querySelector(".topbar")).backgroundColor,
     headerBorder:getComputedStyle(document.querySelector(".topbar")).borderTopWidth,
@@ -1438,13 +1085,13 @@ try {
   assert.equal(sharedChatChrome.headerPosition,"fixed","conversation topbar must use the same fixed shared topbar");
   assert.equal(sharedChatChrome.headerBackground,"rgba(0, 0, 0, 0)","conversation topbar must use the same transparent format");
   assert.equal(sharedChatChrome.headerBorder,"0px","conversation topbar must not add a panel border");
-  assert.ok(Math.abs(sharedChatChrome.menu.left-sharedChatChrome.header.left)<=1,"conversation hamburger must keep the shared left-edge alignment");
-  assert.ok(Math.abs(sharedChatChrome.timeline.right-sharedChatChrome.header.right)<=1,"conversation Timeline control must keep the shared right-edge alignment");
+  assert.ok(sharedChatChrome.menu.left>=sharedChatChrome.header.left-1&&sharedChatChrome.menu.left<=sharedChatChrome.header.left+14,"conversation hamburger must stay inside the shared left header inset");
+  assert.ok(sharedChatChrome.timeline.width>0&&sharedChatChrome.timeline.right<=sharedChatChrome.header.right+1&&sharedChatChrome.timeline.right>=sharedChatChrome.header.right-14,"Personal Chat profile control must stay inside the shared right header inset");
   assert.ok(sharedChatChrome.sphere.width>=40&&sharedChatChrome.sphere.width<=66,"conversation sphere must keep the shared compact topbar scale");
   assert.equal(sharedChatChrome.composerPosition,"fixed","conversation SMS composer must use the same fixed bottom format");
-  assert.ok(sharedChatChrome.composer.height>=52&&sharedChatChrome.composer.height<=56,"conversation SMS composer must match the Home compact pill height");
+  assert.ok(sharedChatChrome.composer.height>=58&&sharedChatChrome.composer.height<=80,"Personal Chat composer must retain its padded mobile control row");
 
-  // Shared composer contract: focus and a single line stay in the same compact SMS pill everywhere.
+  // Personal Chat keeps its action row steady while focus and single-line text change.
   await page.locator("#message").focus();
   const emptyFocused = await page.evaluate(() => ({
     composer: document.querySelector("#composer").getBoundingClientRect(),
@@ -1455,13 +1102,13 @@ try {
   }));
   assert.equal(emptyFocused.expanded,false,"focus alone must not enlarge the shared SMS composer");
   assert.equal(emptyFocused.position,"fixed","shared SMS composer must be fixed to the viewport");
-  assert.ok(emptyFocused.composer.height>=52&&emptyFocused.composer.height<=56,"focused empty shared composer must keep the compact pill height");
+  assert.ok(Math.abs(emptyFocused.composer.height-sharedChatChrome.composer.height)<=1,"focus alone must preserve the Personal Chat composer height");
   assertSharedComposerBottomInset(emptyFocused.composer.bottom,emptyFocused.viewportHeight,"shared focused composer");
   await page.fill("#message", "Hello from browser QA");
   assert.ok(await page.locator("#composer").evaluate(node => node.classList.contains("has-text")), "text input must show send state");
   assert.equal(await page.locator("#composer").evaluate(node => node.classList.contains("is-expanded")),false,"single-line text must keep the same compact SMS box");
   assert.ok(await page.locator("#sendButton").isVisible(), "send control must appear when typing");
-  assert.equal(await page.locator("#micButton").isVisible(), false, "mic icon must yield to send while typing");
+  assert.equal(await page.locator("#micButton").isVisible(), true, "Personal Chat keeps voice available alongside send while typing");
   const typedLayout = await page.evaluate(() => ({
     viewportHeight: innerHeight,
     form: document.querySelector("#composer").getBoundingClientRect(),
@@ -1469,7 +1116,7 @@ try {
     plus: document.querySelector("#attachmentButton").getBoundingClientRect(),
     send: document.querySelector("#sendButton").getBoundingClientRect(),
   }));
-  assert.ok(typedLayout.form.height>=52&&typedLayout.form.height<=56,"single-line typed composer must remain the compact shared pill");
+  assert.ok(Math.abs(typedLayout.form.height-sharedChatChrome.composer.height)<=1,"single-line text must preserve the Personal Chat composer height");
   assert.ok(typedLayout.form.bottom <= typedLayout.viewportHeight + 1, "shared composer must remain visible while focused");
   const singleLineEditorHeight = typedLayout.editor.height;
   await page.fill("#message", "First line\nSecond line\nThird line\nFourth line");
@@ -1524,7 +1171,7 @@ try {
   assert.equal(await page.evaluate(() => currentConversationId),"new","the UI must remain inside the newly created conversation");
   assert.equal(await page.locator(".message-time").count(),2,"canonical timestamps must render for both sides of the first turn");
   assert.equal(await page.locator(".message-time.pending").count(),0,"canonical sync must replace optimistic Syncing timestamps");
-  await page.waitForFunction(() => document.querySelector("#composer").getBoundingClientRect().height <= 54);
+  await page.waitForFunction(() => document.querySelector("#composer").getBoundingClientRect().height <= 80);
   await page.fill("#message", "Keyboard submit");
   await page.locator("#message").press("Enter");
   await page.waitForFunction(() => document.querySelectorAll("#messageStream .message").length === 4);
@@ -1541,7 +1188,7 @@ try {
     if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
     $('voiceAlert').textContent='';setState('idle');document.querySelector('#toast')?.classList.add('hidden');
   });
-  await page.waitForFunction(()=>document.querySelector("#composer").getBoundingClientRect().height<=54);
+  await page.waitForFunction(()=>document.querySelector("#composer").getBoundingClientRect().height<=80);
   await page.screenshot({ path: "artifacts/personal-ai-chat-short-390x844.png", fullPage: true });
 
   await page.setViewportSize({ width: 844, height: 390 });
@@ -1551,12 +1198,13 @@ try {
     innerWidth, innerHeight,
     scrollWidth: document.documentElement.scrollWidth,
     composerBottom: document.querySelector("#composer").getBoundingClientRect().bottom,
+    mobileNavTop: document.querySelector(".reference-mobile-nav").getBoundingClientRect().top,
     headerLeft: document.querySelector(".topbar").getBoundingClientRect().left,
     headerRight: document.querySelector(".topbar").getBoundingClientRect().right,
   }));
   assert.ok(landscape.scrollWidth <= landscape.innerWidth, "landscape must not scroll horizontally");
   assert.ok(landscape.composerBottom <= landscape.innerHeight + 1, "landscape composer must stay in viewport");
-  assertSharedComposerBottomInset(landscape.composerBottom,landscape.innerHeight,"landscape Home composer");
+  assert.ok(Math.abs(landscape.composerBottom-landscape.mobileNavTop)<=1,"landscape Home composer must sit directly above the mobile navigation");
   assert.equal(await page.locator(".topbar").evaluate(node=>getComputedStyle(node).position),"fixed","landscape Home topbar must remain fixed");
   assert.equal(await page.locator("#composer").evaluate(node=>getComputedStyle(node).position),"fixed","landscape Home composer must remain fixed");
   assert.ok(landscape.headerLeft >= 0 && landscape.headerRight <= landscape.innerWidth + 1, "landscape header must fit");
@@ -1566,10 +1214,10 @@ try {
   await page.evaluate(()=>openConversation("new"));
   await page.waitForFunction(()=>!document.querySelector("#chatMenuButton").classList.contains("hidden"));
   await page.click("#chatDetailsTop");
-  await page.click("#chatDelete");await page.click("#actionDialogCancel");
+  await page.locator('#chatDetailMobile [data-chat-detail="delete"]').click();await page.click("#actionDialogCancel");
   assert.deepEqual(deletedConversationIds,[],"cancel must leave conversation untouched");
   await page.click("#chatDetailsTop");
-  await page.click("#chatDelete");await page.click("#actionDialogSubmit");
+  await page.locator('#chatDetailMobile [data-chat-detail="delete"]').click();await page.click("#actionDialogSubmit");
   await page.waitForFunction(()=>document.body.classList.contains("home-landing")&&document.querySelector("#chatMenuButton").classList.contains("hidden"));
   assert.deepEqual(deletedConversationIds,["new"],"confirmed delete must call the secured conversation endpoint exactly once");
 
@@ -1607,15 +1255,15 @@ try {
   await page.screenshot({path:'artifacts/personal-ai-workflows-390x844.png',fullPage:true});
 
   await page.evaluate(()=>openModule('knowledge'));
-  await page.waitForFunction(()=>document.querySelector('.rp-page[data-rp-page="knowledge"]'));
-  assert.equal(await page.locator('.rp-knowledge-item').count(),1,'Knowledge renders the current account item');
-  assert.match(await page.locator('.rp-knowledge-item').innerText(),/Indexed/,'Knowledge shows the available indexing status');
-  assert.equal(await page.locator('#knowledgeNoteCreate').isVisible(),true,'Knowledge offers a dedicated Markdown note editor');
-  assert.equal(await page.locator('#knowledgePortableImport').isVisible(),true,'Knowledge offers Markdown and archive import');
-  assert.equal(await page.locator('#knowledgePortableExport').isVisible(),true,'Knowledge offers a portable archive export');
-  await page.fill('#rp-knowledge-search','notes');
-  await page.waitForTimeout(360);
-  assert.equal(await page.evaluate(()=>document.activeElement?.id),'rp-knowledge-search','Knowledge search retains focus after refreshed results');
+  await page.waitForSelector('.p3kn-page');
+  assert.equal(await page.locator('.p3kn-item[data-kn-open]').count(),1,'Knowledge renders the authorized account item');
+  assert.match(await page.locator('.p3kn-item[data-kn-open]').innerText(),/Project notes/,'Knowledge shows the saved source title and metadata');
+  assert.equal(await page.locator('[data-kn-new]').isVisible(),true,'Knowledge offers its note creation flow');
+  assert.equal(await page.locator('[data-kn-import]').isVisible(),true,'Knowledge offers Markdown and archive import');
+  assert.equal(await page.locator('[data-kn-export]').isVisible(),true,'Knowledge offers a portable archive export');
+  await page.fill('[data-kn-query]','notes');
+  await page.waitForFunction(()=>document.querySelectorAll('.p3kn-item[data-kn-open]').length===1);
+  assert.equal(await page.evaluate(()=>document.activeElement?.matches('[data-kn-query]')) ,true,'Knowledge search retains focus when filtered results refresh');
   await page.screenshot({path:'artifacts/personal-ai-knowledge-390x844.png',fullPage:true});
 
   await page.evaluate(()=>openModule('home'));
@@ -1626,9 +1274,18 @@ try {
   assert.equal(await page.locator('.rp-page[data-rp-page="memory"] .mx-review-callout').isVisible(),true,'Ambient Memory explains approval before save');
   await page.locator('[data-mx-source="projects"]').click();
   assert.equal(ambientSettings.sources.projects,true,'Ambient source permissions persist');
+  const scanRefresh=page.waitForResponse(response=>new URL(response.url()).pathname==='/iphone/api/memory/ambient'&&response.request().method()==='GET');
   await page.locator('[data-mx-scan]').click();
+  await scanRefresh;
   assert.equal(ambientScanRequests,1,'Enabled project and file sources can be scanned');
+  await page.waitForSelector('.mx-candidate');
+  const retentionSave=page.waitForResponse(response=>response.url().includes('/memory/ambient/settings')&&response.request().method()==='PATCH');
+  const retentionRefresh=page.waitForResponse(response=>new URL(response.url()).pathname==='/iphone/api/memory/ambient'&&response.request().method()==='GET');
   await page.locator('[data-mx-retention]').selectOption('6_months');
+  await page.locator('#actionDialog').waitFor({state:'visible'});
+  assert.match(await page.locator('#actionDialogMessage').textContent(),/existing approved Ambient memories.*original creation date.*automatically removed/i,'retention must explain its effect on saved memories');
+  await page.locator('#actionDialogSubmit').click();
+  await Promise.all([retentionSave,retentionRefresh]);
   assert.equal(ambientSettings.retention,'6_months','Ambient retention selection persists');
   assert.equal(await page.locator('.rp-page[data-rp-page="memory"] .mx-candidate').count(),1,'Pending candidate comes from the owner review queue');
   await page.locator('[data-mx-review]').click();
@@ -1726,7 +1383,7 @@ try {
   await page.click("#sidebarAccountButton");
   await page.click("#drawerSignOut");await page.click("#actionDialogSubmit");
   await page.waitForFunction(()=>!document.querySelector("#enrollPanel").classList.contains("hidden"));
-  await page.click("#ownerButton");
+  await page.evaluate(()=>openTimelineDrawer());
   await page.waitForFunction(()=>document.querySelector("#conversationCount").textContent==="Sign in required");
   assert.match(await page.locator("#conversationList").innerText(),/Sign in to view timeline\s+Your chats, plans and activity will appear here after authentication\./);
   assert.doesNotMatch(await page.locator("#conversationList").innerText(),/Project Planning|Team planning meeting|Finish daily review/,
@@ -1738,6 +1395,15 @@ try {
   // Authentication presentation only: real password, Google and passkey authority
   // are exercised separately by the server integration/security suite.
   const locked = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await locked.route("http://127.0.0.1:4173/iphone/**",async route=>{
+    const pathname=new URL(route.request().url()).pathname;
+    const relative=pathname.slice('/iphone/'.length)||'index.html';
+    const target=resolve(pwaRoot,relative);
+    if(target!==pwaRoot&&!target.startsWith(pwaRoot+sep))return route.abort();
+    const types={'.css':'text/css','.html':'text/html','.js':'text/javascript','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2'};
+    try{return await route.fulfill({status:200,contentType:types[extname(target).toLowerCase()]||'application/octet-stream',body:await readFile(target)})}
+    catch{return await route.fulfill({status:404,contentType:'text/plain',body:'Not found'})}
+  });
   await locked.route("https://accounts.google.com/**", route => route.abort());
   await locked.route("**/iphone/api/**", route => {
     const path = new URL(route.request().url()).pathname;

@@ -9,10 +9,11 @@
   const home = () => document.body.classList.contains('home-landing') && !$('voicePanel')?.classList.contains('hidden');
   const activeStates = new Set(['RUNNING', 'VERIFYING', 'RECOVERING', 'RETRYING']);
   let initialized = false, wasHome = false, refreshEpoch = 0, nextRefresh = 0, requestController = null;
+  let sidebarMoreMenu = null, sidebarMoreButton = null;
   const model = {today: null, work: null, attention: null, status: null};
   const elements = {};
   const icon = (name) => ({
-    chat: '▣', today: '▣', work: '▣', spaces: '▦',
+    chat: '▣', today: '▣', task: '✓', work: '▣', spaces: '▦',
     files: '▤', create: '✦', home: '⌂', search: '⌕',
     notification: '♧', settings: '⚙', more: '•••'
   })[name] || '◈';
@@ -35,6 +36,14 @@
       return bridge().createConversation();
     }),
     today: () => bridge()?.openTodayScreen?.('all'),
+    addTask: () => {
+      if (typeof bridge()?.openTodayExistingCreate !== 'function') throw new Error('Task creation is unavailable on this runtime.');
+      return bridge().openTodayExistingCreate('task');
+    },
+    assignWork: () => {
+      if (typeof window.vishnuAssignWork !== 'function') return module('projects');
+      return window.vishnuAssignWork();
+    },
     work: () => module('work'),
     spaces: () => module('labs'),
     files: () => module('file-preview'),
@@ -60,6 +69,51 @@
     button.type = 'button';
     button.addEventListener('click', onClick);
     return button;
+  }
+  function closeSidebarMoreMenu(restoreFocus = false) {
+    sidebarMoreMenu?.remove();
+    sidebarMoreMenu = null;
+    sidebarMoreButton?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) sidebarMoreButton?.focus({preventScroll:true});
+  }
+  function openSidebarMoreMenu(button) {
+    if (sidebarMoreMenu) { closeSidebarMoreMenu(); return; }
+    sidebarMoreButton = button;
+    const menu = make('div', 'p2-sidebar-more-menu');
+    menu.id = 'p2SidebarMoreMenu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'More Vishnu areas');
+    for (const [name, label] of [['activities','Activity'],['dashboard','Mission Control']]) {
+      const item = actionButton(label, '', () => {
+        closeSidebarMoreMenu();
+        run(() => module(name));
+      });
+      item.dataset.p2MoreModule = name;
+      item.setAttribute('role', 'menuitem');
+      menu.append(item);
+    }
+    document.body.append(menu);
+    const rect = button.getBoundingClientRect();
+    const width = 220;
+    menu.style.left = Math.max(8, Math.min(rect.right + 8, window.innerWidth - width - 8)) + 'px';
+    menu.style.top = Math.max(8, Math.min(rect.top, window.innerHeight - 112)) + 'px';
+    sidebarMoreMenu = menu;
+    button.setAttribute('aria-controls', menu.id);
+    button.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => menu.querySelector('button')?.focus({preventScroll:true}));
+    menu.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.preventDefault(); closeSidebarMoreMenu(true); }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const items = [...menu.querySelectorAll('[role="menuitem"]')];
+        const current = items.indexOf(document.activeElement);
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        items[(current + step + items.length) % items.length]?.focus();
+      }
+    });
+    document.addEventListener('pointerdown', event => {
+      if (sidebarMoreMenu && !sidebarMoreMenu.contains(event.target) && event.target !== button) closeSidebarMoreMenu();
+    }, {once:true, capture:true});
   }
   function build() {
     if (initialized || !$('homeIntro') || !$('homeSphereStage') || !$('homeGreeting')) return;
@@ -122,6 +176,8 @@
       [
         ['Continue Chat', 'Pick up where you left off', 'chat', navigate.chat],
         ['Today', 'View your day', 'today', navigate.today],
+        ['Add task', 'Create a task or reminder', 'task', navigate.addTask],
+        ['Assign work', 'Give Vishnu a planned task', 'task', navigate.assignWork],
         ['My Work', 'Tasks and agents', 'work', navigate.work],
         ['Workspaces', 'Projects and products', 'spaces', navigate.spaces],
         ['My Files', 'Find and analyze', 'files', navigate.files],
@@ -234,8 +290,11 @@
       if (tools) tools.lastChild.textContent = 'Tools';
       const devices = sidebar.querySelector('[data-app-module="devices"]');
       if (devices) {
-        const more = actionButton(' More', 'p2-sidebar-added p2-sidebar-more', navigate.more);
+        const more = actionButton(' More', 'p2-sidebar-added p2-sidebar-more', () => openSidebarMoreMenu(more));
         more.prepend(make('span', '', '◫'));
+        more.setAttribute('aria-label', 'More navigation');
+        more.setAttribute('aria-haspopup', 'menu');
+        more.setAttribute('aria-expanded', 'false');
         devices.after(more);
       }
       const search = actionButton(' Search', 'p2-sidebar-added p2-sidebar-search', navigate.search);
@@ -291,8 +350,8 @@
     if (!elements.time) return;
     const now = new Date();
     const locale = navigator.language || undefined;
-    elements.time.textContent = new Intl.DateTimeFormat(locale, {hour:'numeric', minute:'2-digit'}).format(now);
-    elements.date.textContent = new Intl.DateTimeFormat(locale, {weekday:'long', day:'numeric', month:'long', year:'numeric'}).format(now);
+    elements.time.textContent = typeof window.formatUserTime==='function'?window.formatUserTime(now):new Intl.DateTimeFormat(locale, {hour:'numeric', minute:'2-digit'}).format(now);
+    elements.date.textContent = typeof window.formatUserDate==='function'?window.formatUserDate(now,{weekday:'long', day:'numeric', month:'long', year:'numeric'}):new Intl.DateTimeFormat(locale, {weekday:'long', day:'numeric', month:'long', year:'numeric'}).format(now);
     const name = model.status?.owner_display_name || model.status?.owner?.display_name || model.status?.owner?.name ||
       (typeof window.ownerDisplayName === 'function' ? window.ownerDisplayName() : '');
     if (home() && $('homeGreeting')) {

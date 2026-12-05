@@ -54,6 +54,29 @@ class WorkerRegistry:
             if self._tool_compatible(profile, record)
         )
 
+    def planner_options(
+        self,
+        capabilities: CapabilityRegistry,
+        *,
+        allowed_tools: Iterable[str] | None = None,
+    ) -> tuple[dict[str, object], ...]:
+        """Expose role constraints to planning without granting tool authority."""
+        allowed = None if allowed_tools is None else set(str(item) for item in allowed_tools)
+        return tuple(
+            {
+                "id": profile.id,
+                "description": profile.description[:500],
+                "supported_capabilities": list(profile.supported_capabilities[:30]),
+                "requires_tool": profile.requires_tool,
+                "compatible_tools": [
+                    tool
+                    for tool in self._candidate_tools(profile, capabilities)
+                    if allowed is None or tool in allowed
+                ][:100],
+            }
+            for profile in self._profiles.values()
+        )
+
     def assess_order(self, order: WorkOrder, capabilities: CapabilityRegistry) -> tuple[WorkerAssignment | None, list[str], list[str]]:
         blockers: list[str] = []
         warnings: list[str] = []

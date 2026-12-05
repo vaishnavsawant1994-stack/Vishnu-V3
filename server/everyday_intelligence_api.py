@@ -14,6 +14,7 @@ class TodayItemBody(BaseModel):
     title: str = Field(min_length=1, max_length=160)
     due_at: str = Field(min_length=10, max_length=80)
     timezone: str = Field(min_length=1, max_length=80)
+    recurrence: Literal['daily', 'weekly', 'monthly'] | None = None
 
 
 class SnoozeBody(BaseModel):
@@ -134,6 +135,7 @@ def everyday_intelligence_router(runtime):
                 category, title, due_at=body.due_at,
                 context='personal-ai:today:' + body.category,
                 source='today_ui', timezone_name=body.timezone,
+                **({'recurrence': body.recurrence} if body.recurrence else {}),
             )
         except ValueError as exc:
             raise HTTPException(422, 'Invalid Today date or timezone') from exc
@@ -223,6 +225,17 @@ def everyday_intelligence_router(runtime):
         authenticate(pa_device, pa_token)
         if not everyday.cancel(item_id):
             raise HTTPException(409, 'Everyday item cannot be cancelled')
+        return everyday.get(item_id)
+
+    @router.post('/{item_id}/dismiss')
+    def dismiss(
+        item_id: str,
+        pa_device: str | None = Cookie(default=None),
+        pa_token: str | None = Cookie(default=None),
+    ):
+        authenticate(pa_device, pa_token)
+        if not everyday.dismiss(item_id):
+            raise HTTPException(409, 'Everyday item cannot be dismissed')
         return everyday.get(item_id)
 
     return router

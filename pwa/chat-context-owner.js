@@ -5,7 +5,7 @@
   window.__vishnuChatContextOwner=true;
   const $=id=>document.getElementById(id);
   const bridge=()=>window.vishnuChatBridge;
-  let selectedProjectId='';
+  let selectedProjectId='',sharedContext=false;
 
   // Chat Details remains reachable through the canonical three-dot conversation menu.
   // The responsive Chat stylesheet introduced a second top-details button and hid the
@@ -22,7 +22,7 @@
   document.head.append(menuStyle);
 
   function setLabel(name=''){
-    const label=name?'Project · '+name:'General chat · No project context';
+    const label=name?(sharedContext?'General · '+name:'Project · '+name):'General chat · No project context';
     const chip=$('vContextChip');
     if(chip){
       const span=chip.querySelector('span');
@@ -32,9 +32,9 @@
     const scope=$('vScopeButton');
     if(scope){
       const strong=scope.querySelector('strong'),small=scope.querySelector('span');
-      if(strong)strong.textContent=name?'Project · '+name:'Vishnu · System-wide';
-      if(small)small.textContent=name?'Project-scoped conversation':'Ask anything · Updates · Give Vishnu work';
-      scope.setAttribute('aria-label',name?'Project-scoped chat for '+name+'. Choose context':'Vishnu system-wide chat. Choose a project context');
+      if(strong)strong.textContent=name?(sharedContext?'General · '+name:'Project · '+name):'Vishnu · System-wide';
+      if(small)small.textContent=name?(sharedContext?'Read-only Project reference':'Project-scoped conversation'):'Ask anything · Updates · Give Vishnu work';
+      scope.setAttribute('aria-label',name?(sharedContext?'General chat with read-only Project context for '+name:'Project-scoped chat for '+name)+'. Choose context':'Vishnu system-wide chat. Choose a project context');
     }
   }
 
@@ -48,17 +48,24 @@
   async function chooseContext(){
     const b=bridge();
     if(!b||typeof window.projectDialog!=='function')throw new Error('Project context selection is unavailable.');
-    const rows=await projects();
+    const [rows,preferences]=await Promise.all([projects(),b.api('/preferences')]);
     if(!rows.length){b.showToast('No active projects are available. Create a project first.');return}
     const current=b.current,draft=b.getDraft();
     const inferred=rows.find(project=>project.conversation_id===current?.id);
-    if(inferred)selectedProjectId=inferred.id;
+    const currentContext=current?.id?(await b.api('/conversations/'+encodeURIComponent(current.id))).conversation?.context||{}:{};
+    const existingShared=String(currentContext.shared_project_id||'');
+    selectedProjectId=existingShared||inferred?.id||'';
+    const allowShared=preferences.privacy_allow_project_context_general===true&&!inferred;
     const choice=await window.projectDialog('Choose conversation context',[
       {name:'project_id',label:'Conversation context',type:'select',required:false,value:selectedProjectId,options:[['','General chat · No project context'],...rows.map(project=>[project.id,project.name||'Untitled project'])]},
-      {name:'note',label:'',type:'note',value:'Project conversations use the selected project’s own conversation and remain scoped to that project.'}
+      {name:'note',label:'',type:'note',value:allowShared?'Selecting a Project shares its summary, tasks, milestones and up to six indexed source excerpts as read-only reference. Tools are disabled while attached.':'Project conversations use the selected project’s own conversation and remain scoped to that project.'}
     ]);
     if(!choice)return;
     if(!choice.project_id){
+      if(existingShared&&current?.id){
+        await b.api('/conversations/'+encodeURIComponent(current.id)+'/project-context',{method:'PUT',body:JSON.stringify({project_id:null})});
+        selectedProjectId='';sharedContext=false;setLabel('');window.dispatchEvent(new Event('vishnu:context-updated'));return;
+      }
       if(selectedProjectId||inferred){
         if(draft.trim()){
           const input=$('message');if(input)input.value='';
@@ -67,11 +74,20 @@
         }else await b.createConversation();
       }
       selectedProjectId='';
+      sharedContext=false;
       setLabel('');
       return;
     }
     const project=rows.find(row=>row.id===choice.project_id);
     if(!project)throw new Error('That project is no longer available.');
+    if(allowShared){
+      if(!current?.id){await b.createConversation();if(draft)b.setDraft(draft)}
+      const conversationId=b.current?.id;
+      if(!conversationId)throw new Error('Create a general chat before sharing Project context.');
+      await b.api('/conversations/'+encodeURIComponent(conversationId)+'/project-context',{method:'PUT',body:JSON.stringify({project_id:project.id})});
+      selectedProjectId=project.id;sharedContext=true;setLabel(project.name||'Project');
+      window.dispatchEvent(new Event('vishnu:context-updated'));return;
+    }
     let conversationId=project.conversation_id;
     if(!conversationId){
       const result=await b.api('/projects/'+encodeURIComponent(project.id)+'/conversation',{method:'POST',body:'{}'});
@@ -81,7 +97,9 @@
     await b.openConversation(conversationId);
     if(draft)b.setDraft(draft);
     selectedProjectId=project.id;
+    sharedContext=false;
     setLabel(project.name||'Project');
+    window.dispatchEvent(new Event('vishnu:context-updated'));
   }
 
   function intercept(event){
@@ -95,6 +113,7 @@
   document.addEventListener('click',intercept,true);
   window.addEventListener('vishnu:new-chat',()=>{
     selectedProjectId='';
+    sharedContext=false;
     document.body.classList.remove('home-landing','chat-response-clean');
     document.body.classList.add('chat-new-empty','chat-experience','chat-empty-state');
     setLabel('');
@@ -103,8 +122,9 @@
   queueMicrotask(async()=>{
     try{
       const b=bridge(),current=b?.current;if(!b||!current?.id)return;
-      const rows=await projects(),project=rows.find(row=>row.conversation_id===current.id);
-      selectedProjectId=project?.id||'';setLabel(project?.name||'');
+      const [rows,data]=await Promise.all([projects(),b.api('/conversations/'+encodeURIComponent(current.id))]);
+      const project=rows.find(row=>row.conversation_id===current.id),context=data.conversation?.context||{};
+      selectedProjectId=String(context.shared_project_id||project?.id||'');sharedContext=Boolean(context.shared_project_id);const activeProject=rows.find(row=>row.id===selectedProjectId)||project;setLabel(activeProject?.name||'');
     }catch{}
   });
 })();

@@ -21,7 +21,7 @@ from .media import (
     read_subtitles,
 )
 from .models import ContentKind, ExtractionMethod, SourceReference, VishnuBlock, VishnuDocument
-from .ocr import AdaptiveOcrProvider, OcrUnavailable, TesseractOcrProvider
+from .ocr import AdaptiveOcrProvider, OllamaVisionOcrProvider, OcrUnavailable, TesseractOcrProvider
 from .production import (
     ContentAddressedObjectStore,
     ContentBenchmark,
@@ -77,6 +77,7 @@ __all__ = [
     "MediaUnavailable",
     "MultimodalDocumentGraph",
     "OcrUnavailable",
+    "OllamaVisionOcrProvider",
     "ProductionContentStore",
     "ResourceClass",
     "SourceReference",

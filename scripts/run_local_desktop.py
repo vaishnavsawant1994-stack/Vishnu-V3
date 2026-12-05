@@ -10,11 +10,6 @@ import time
 from urllib.request import urlopen
 
 import uvicorn
-from PyQt6.QtCore import QUrl
-from PyQt6.QtWidgets import QApplication, QMainWindow
-from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
-from PyQt6.QtWebEngineWidgets import QWebEngineView
-
 from core.config import settings
 
 
@@ -45,6 +40,15 @@ def _verify_existing_local_setup(host: str, port: int) -> None:
             "A server is already using Vishnu's desktop port, but its first-run settings could not be verified. "
             "Stop that server and restart it with scripts/start_web_dev.ps1 or scripts/start_windows_dev.ps1."
         ) from exc
+    running_direct_home = options.get("direct_home_dev")
+    if (not isinstance(running_direct_home, bool)
+            or running_direct_home != bool(settings.direct_home_dev)):
+        requested_mode = "Direct Home" if settings.direct_home_dev else "normal sign-in"
+        raise RuntimeError(
+            f"A server is already using Vishnu's desktop port with a different access mode. "
+            f"The desktop was launched for {requested_mode}, but the running server does not match. "
+            "Stop that server and restart it with the same mode; no Vishnu data was changed."
+        )
     if ((options.get("restore_available") or options.get("setup_in_progress"))
             and not options.get("creation_available")
             and not options.get("local_setup_available")):
@@ -81,14 +85,16 @@ def _serve_local_ui() -> tuple[uvicorn.Server | None, threading.Thread | None]:
     raise TimeoutError("Vishnu's local web runtime did not become ready within 30 seconds")
 
 
-def main() -> int:
-    server, server_thread = _serve_local_ui()
-    app = QApplication(sys.argv)
-    app.setApplicationName("Vishnu")
+def _create_web_profile(app, data_dir, *, direct_home: bool):
+    from PyQt6.QtWebEngineCore import QWebEngineProfile
 
-    window = QMainWindow()
-    window.setWindowTitle("Vishnu")
-    profile_dir = settings.data_dir / "browser-profile"
+    if direct_home:
+        # Direct Home issues a new loopback-only synthetic session each run.
+        # Keep its cookies and service worker in memory so a stale persisted
+        # worker/profile cannot intercept the fresh local bootstrap.
+        return QWebEngineProfile(app)
+
+    profile_dir = data_dir / "browser-profile"
     cache_dir = profile_dir / "cache"
     profile_dir.mkdir(parents=True, exist_ok=True)
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -98,10 +104,45 @@ def main() -> int:
     profile.setPersistentCookiesPolicy(
         QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies
     )
+    return profile
+
+
+def main() -> int:
+    # Keep loopback server-mode checks usable without Qt WebEngine installed;
+    # the actual desktop launcher still requires these runtime dependencies.
+    from PyQt6.QtCore import QUrl
+    from PyQt6.QtWidgets import QApplication, QLabel, QMainWindow, QVBoxLayout, QWidget
+    from PyQt6.QtWebEngineCore import QWebEnginePage
+    from PyQt6.QtWebEngineWidgets import QWebEngineView
+
+    server, server_thread = _serve_local_ui()
+    app = QApplication(sys.argv)
+    app.setApplicationName("Vishnu")
+
+    window = QMainWindow()
+    window.setWindowTitle("Vishnu")
+    profile = _create_web_profile(app, settings.data_dir, direct_home=settings.direct_home_dev)
     web_view = QWebEngineView(window)
     web_view.setPage(QWebEnginePage(profile, web_view))
     web_view.setUrl(QUrl(_web_url()))
-    window.setCentralWidget(web_view)
+    content = QWidget(window)
+    layout = QVBoxLayout(content)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(0)
+    if settings.direct_home_dev:
+        notice = QLabel(
+            "LOCAL DEVELOPMENT SESSION — Sign-in is bypassed only for this local run. "
+            "Do not expose this runtime publicly."
+        )
+        notice.setObjectName("directHomeNotice")
+        notice.setWordWrap(True)
+        notice.setStyleSheet(
+            "QLabel#directHomeNotice { background: #382b12; color: #ffe2a1; "
+            "border-bottom: 1px solid #76581f; padding: 8px 12px; font-weight: 600; }"
+        )
+        layout.addWidget(notice)
+    layout.addWidget(web_view, 1)
+    window.setCentralWidget(content)
     # Start maximized so the shared PWA shell is not clipped on displays whose
     # work area is smaller than the former fixed 1440x960 initial size.
     # Give the window a real fallback geometry before maximize; some Windows

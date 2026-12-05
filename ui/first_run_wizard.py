@@ -26,6 +26,7 @@ from PyQt6.QtWidgets import (
 
 from data_plane.runtime import get_data_plane
 from onboarding.first_run import FirstRunCoordinator, SetupMode
+from ui.design_tokens import stylesheet_for_preferences
 
 
 class VishnuCore(QWidget):
@@ -106,7 +107,7 @@ class FirstRunWizard(QDialog):
         self.setModal(True)
         self.resize(1280, 800)
         self.setMinimumSize(900, 680)
-        self.setStyleSheet(self._stylesheet())
+        self.setStyleSheet(self._stylesheet() + stylesheet_for_preferences(self.runtime.get('preferences')))
 
         root = QVBoxLayout(self)
         root.setContentsMargins(38, 32, 38, 32)
@@ -155,9 +156,13 @@ class FirstRunWizard(QDialog):
         footer.addWidget(self.back_button)
         privacy = QPushButton('Privacy')
         privacy.setObjectName('footerLink')
+        privacy.setAccessibleName('Review privacy choices')
+        privacy.clicked.connect(self._open_privacy_help)
         footer.addWidget(privacy)
         accessibility = QPushButton('Accessibility')
         accessibility.setObjectName('footerLink')
+        accessibility.setAccessibleName('Open accessibility settings')
+        accessibility.clicked.connect(self._open_accessibility_settings)
         footer.addWidget(accessibility)
         footer.addStretch(1)
         self.cancel_button = QPushButton('Exit setup')
@@ -172,6 +177,69 @@ class FirstRunWizard(QDialog):
         if state.get('status') == 'restore_failed' and state.get('last_error'):
             QMessageBox.warning(self, 'Restore needs attention', str(state['last_error']))
 
+    def _open_privacy_help(self):
+        if self.mode is SetupMode.CREATE:
+            self.stack.setCurrentIndex(8)
+            return
+        QMessageBox.information(
+            self,
+            'Privacy choices',
+            'Privacy and autonomy choices are available in Create my Vishnu → Privacy and autonomy. '
+            'Connecting to an existing Vishnu or restoring a backup does not change those settings.',
+        )
+
+    def _open_accessibility_settings(self):
+        preferences = self.runtime.get('preferences')
+        dialog = QDialog(self)
+        dialog.setWindowTitle('Accessibility')
+        dialog.setMinimumWidth(420)
+        layout = QVBoxLayout(dialog)
+        description = QLabel('Choose display and motion preferences for this Vishnu installation.')
+        description.setWordWrap(True)
+        layout.addWidget(description)
+        reduced_motion = QCheckBox('Reduce motion')
+        reduced_motion.setChecked(bool(preferences.get('reduce_motion', False)) if preferences else False)
+        layout.addWidget(reduced_motion)
+        high_contrast = QCheckBox('High contrast')
+        high_contrast.setChecked(bool(preferences.get('high_contrast', False)) if preferences else False)
+        layout.addWidget(high_contrast)
+        hint = QLabel('Reduced motion applies immediately. High contrast is fully applied after restarting Vishnu.')
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        buttons = QHBoxLayout()
+        save = QPushButton('Save accessibility settings')
+        cancel = QPushButton('Cancel')
+        buttons.addStretch(1)
+        buttons.addWidget(cancel)
+        buttons.addWidget(save)
+        layout.addLayout(buttons)
+        cancel.clicked.connect(dialog.reject)
+
+        def save_preferences():
+            if preferences is None:
+                QMessageBox.warning(self, 'Accessibility', 'Local preferences are unavailable in this setup runtime.')
+                return
+            try:
+                preferences.update(
+                    reduce_motion=reduced_motion.isChecked(),
+                    high_contrast=high_contrast.isChecked(),
+                )
+            except Exception as exc:
+                QMessageBox.warning(self, 'Accessibility', f'Could not save accessibility settings: {type(exc).__name__}')
+                return
+            for core in self.findChildren(VishnuCore):
+                if reduced_motion.isChecked():
+                    core.motion.stop()
+                else:
+                    core.motion.start()
+            parent = self.parent()
+            pulse = getattr(parent, 'pulse', None) if parent is not None else None
+            if pulse is not None and hasattr(pulse, 'set_reduce_motion'):
+                pulse.set_reduce_motion(reduced_motion.isChecked())
+            dialog.accept()
+
+        save.clicked.connect(save_preferences)
+        dialog.exec()
     def _stylesheet(self) -> str:
         background = (Path(__file__).resolve().parents[1] / 'pwa' / 'assets' / 'genesis' / 'cosmic-desktop.png').as_posix()
         return """

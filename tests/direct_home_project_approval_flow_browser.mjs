@@ -54,6 +54,24 @@ try{
   assert.equal(changed.project.approvals.find(item=>item.id===revision.id).status,'changes_requested');
   assert.equal(changed.project.approvals.find(item=>item.id===revision.id).reviewer_comments,'Name the exact configuration that changes.');
 
+  await page.locator(`#moduleBody [data-proposal-review="${revision.id}"]`).click();
+  const reviseDialog=page.locator('dialog.project-dialog');
+  await reviseDialog.getByRole('heading',{name:'Revise proposal'}).waitFor();
+  await reviseDialog.locator('input[name="title"]').fill('Request a clearer task scope · revised');
+  await reviseDialog.locator('textarea[name="summary"]').fill('The proposal now names the exact task scope.');
+  await reviseDialog.locator('textarea[name="impact_summary"]').fill('One local Project setting, with a clear review boundary.');
+  await reviseDialog.locator('textarea[name="scope_summary"]').fill('This Project only; no task execution is authorized.');
+  const resubmitPromise=page.waitForResponse(response=>response.request().method()==='POST'&&response.url().includes(`/approvals/${revision.id}/resubmit`));
+  await reviseDialog.getByRole('button',{name:'Save'}).click();
+  const resubmittedResponse=await resubmitPromise;
+  assert.equal(resubmittedResponse.status(),200,'the visible Revise action should resubmit through the canonical API');
+  const resubmitted=await resubmittedResponse.json();
+  const revisedProposal=resubmitted.project.approvals.find(item=>item.id===revision.id);
+  assert.equal(revisedProposal.title,'Request a clearer task scope · revised');
+  assert.equal(revisedProposal.status,'pending','resubmission should return the proposal to review');
+  assert.equal(revisedProposal.reviewer_comments,'','prior comments should move to history instead of remaining as active feedback');
+  assert.deepEqual(revisedProposal.history.map(item=>item.decision),['changes_requested','resubmitted']);
+
   const approval=await createProposal('Approve scoped proposal');
   await page.locator(`#moduleBody [data-proposal-review="${approval.id}"]`).click();
   const approveDialog=page.locator('dialog.project-approval-dialog');
@@ -67,5 +85,5 @@ try{
   assert.equal(task.status,'planned','a proposal decision must not start or change the linked task');
   assert.equal(task.execution_run_id,null,'proposal approval must not start an execution run');
   assert.deepEqual(errors,[],'Project proposal review should not raise browser errors');
-  console.log('Direct Home Project approval flow passed: required change comments are enforced and proposal approval does not start work.');
+  console.log('Direct Home Project approval flow passed: required change comments, visible proposal revision/resubmission with retained history, and no-work-started approval semantics.');
 }finally{await browser.close();}

@@ -142,11 +142,25 @@ def agent_workforce_pwa_router(runtime) -> APIRouter:
     ):
         authenticate(pa_device, pa_token, write=True)
         try:
-            return service().promote_version(version_id, state=body.state, qualification=body.qualification)
+            return service().promote_version(version_id, state=body.state)
         except KeyError as exc:
             raise HTTPException(404, "Agent version not found") from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
+
+    @router.post("/versions/{version_id}/qualification")
+    def qualify_version(
+        version_id: str,
+        pa_device: str | None = Cookie(default=None),
+        pa_token: str | None = Cookie(default=None),
+    ):
+        device_id = authenticate(pa_device, pa_token, write=True)
+        try:
+            return service().qualify_version(version_id, qualified_by=device_id)
+        except KeyError as exc:
+            raise HTTPException(404, "Agent version not found") from exc
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
 
     @router.post("/{template_id}/instances", status_code=201)
     def create_instance(
@@ -163,6 +177,48 @@ def agent_workforce_pwa_router(runtime) -> APIRouter:
             raise HTTPException(404, "Agent or version not found") from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
+
+    @router.post("/instances/{instance_id}/stop")
+    def stop_instance(
+        instance_id: str,
+        pa_device: str | None = Cookie(default=None),
+        pa_token: str | None = Cookie(default=None),
+    ):
+        authenticate(pa_device, pa_token, write=True)
+        try:
+            return service().stop_instance(instance_id)
+        except KeyError as exc:
+            raise HTTPException(404, "Agent instance not found") from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @router.post("/instances/{instance_id}/pause")
+    def pause_instance(
+        instance_id: str,
+        pa_device: str | None = Cookie(default=None),
+        pa_token: str | None = Cookie(default=None),
+    ):
+        authenticate(pa_device, pa_token, write=True)
+        try:
+            return service().pause_instance(instance_id)
+        except KeyError as exc:
+            raise HTTPException(404, "Agent instance not found") from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @router.post("/instances/{instance_id}/resume")
+    def resume_instance(
+        instance_id: str,
+        pa_device: str | None = Cookie(default=None),
+        pa_token: str | None = Cookie(default=None),
+    ):
+        authenticate(pa_device, pa_token, write=True)
+        try:
+            return service().resume_instance(instance_id)
+        except KeyError as exc:
+            raise HTTPException(404, "Agent instance not found") from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
 
     @router.get("/projects/{project_id}/team")
     def project_team(
@@ -203,6 +259,27 @@ def agent_workforce_pwa_router(runtime) -> APIRouter:
             return service().assign(instance_id, project_id=body.project_id, work_order_id=body.work_order_id)
         except KeyError as exc:
             raise HTTPException(404, "Agent instance or WorkOrder not found") from exc
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @router.get("/instances/{instance_id}/assignable-work")
+    def assignable_work(
+        instance_id: str,
+        project_id: str = Query(min_length=1, max_length=200),
+        pa_device: str | None = Cookie(default=None),
+        pa_token: str | None = Cookie(default=None),
+    ):
+        authenticate(pa_device, pa_token)
+        project_or_404(project_id)
+        try:
+            return {
+                "project_id": project_id,
+                "work_orders": service().assignable_work_orders(instance_id, project_id=project_id),
+            }
+        except KeyError as exc:
+            raise HTTPException(404, "Agent instance not found") from exc
         except PermissionError as exc:
             raise HTTPException(403, str(exc)) from exc
         except (ValueError, RuntimeError) as exc:

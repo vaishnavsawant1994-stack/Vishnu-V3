@@ -21,6 +21,7 @@ from future_intelligence.release_control.providers import InMemoryReleaseProvide
 from future_intelligence.release_control.runtime import ReleaseControlRuntime
 from future_intelligence.release_control.store import InMemoryReleaseStore
 from security.request_context import TrustedRequestContext, reset_trusted_request, set_trusted_request
+from notifications.service import NotificationService
 from server.owner_release_api import owner_release_router
 from server.owner_release_ui import JS as OWNER_RELEASE_JS
 
@@ -30,6 +31,9 @@ CANDIDATE = "b" * 40
 
 
 class FakeRegistry:
+    def __init__(self):
+        self._metadata = {}
+
     def authenticate(self, device_id, token):
         return device_id == "owner-device" and token == "owner-token"
 
@@ -39,13 +43,32 @@ class FakeRegistry:
     def authorize(self, device_id, scope):
         return device_id == "owner-device" and scope == "device:admin"
 
+    def list(self):
+        return [{"id": "owner-device", "revoked": False, "metadata": self._metadata}]
+
+    def metadata(self, device_id):
+        return self._metadata if device_id == "owner-device" else {}
+
+    def set_metadata(self, device_id, key, value):
+        if device_id != "owner-device":
+            return False
+        self._metadata[key] = value
+        return True
+
 
 class FakeEvents:
     def __init__(self):
         self.rows = []
+        self.listeners = {}
+
+    def subscribe(self, name, callback):
+        self.listeners.setdefault(name, []).append(callback)
+        return lambda: self.listeners[name].remove(callback)
 
     def emit(self, name, **payload):
         self.rows.append((name, payload))
+        for callback in self.listeners.get(name, []):
+            callback(payload)
 
 
 class HealthyEnvironment:
@@ -236,6 +259,80 @@ def test_sensitive_release_requires_explicit_owner_approval_before_promotion(tmp
     promoted = client.post(f"/iphone/api/owner/release/{plan.id}/promote")
     assert promoted.status_code == 200
     assert promoted.json()["release"]["status"] == "monitoring"
+
+
+def test_successful_release_promotion_creates_opt_in_notification(tmp_path):
+    value = runtime(tmp_path)
+    control = value["release_control"]
+    control.update_policy(mode="auto_low_risk")
+    plan = seed_release(value)
+    events = value["events"]
+    notifications = NotificationService(
+        tmp_path / "release-notifications.sqlite3",
+        value["device_registry"],
+        events=events,
+        start_scheduler=False,
+    )
+    original_preferences = notifications.preferences("owner-device")
+    opted_in = {
+        **original_preferences,
+        "quiet_hours": {**original_preferences["quiet_hours"], "enabled": False},
+        "events": {
+            **original_preferences["events"],
+            "product_updates": {"enabled": True, "channels": ["in_app"]},
+        },
+    }
+    notifications.save_preferences("owner-device", opted_in)
+    try:
+        client = owner_client(app_for(value, fresh=True))
+        assert client.post(f"/iphone/api/owner/release/{plan.id}/preview").status_code == 200
+        promoted = client.post(f"/iphone/api/owner/release/{plan.id}/promote")
+        assert promoted.status_code == 200, promoted.text
+        assert promoted.json()["release"]["status"] == "monitoring"
+
+        second_plan = control.controller.create_plan(
+            spec=engineering_spec(surfaces=("pwa/settings",)),
+            report=qualification_report(),
+            provider="memory",
+            target="vishnu-production-secondary",
+            risk_class=ReleaseRiskClass.LOW,
+        )
+        assert second_plan.id != plan.id
+        assert client.post(f"/iphone/api/owner/release/{second_plan.id}/preview").status_code == 200
+        second_promotion = client.post(f"/iphone/api/owner/release/{second_plan.id}/promote")
+        assert second_promotion.status_code == 200, second_promotion.text
+        rows = notifications.list("owner-device")
+        assert len(rows) == 2, "each distinct release promoted by the same owner should create its own notification"
+        assert {row["category"] for row in rows} == {"product_updates"}
+        assert {row["event_type"] for row in rows} == {"owner.release.promoted"}
+        assert {row["source_id"] for row in rows} == {plan.id, second_plan.id}
+        assert {row["title"] for row in rows} == {"Vishnu release promoted"}
+        assert {row["body"] for row in rows} == {"A Vishnu release was promoted in this runtime."}
+        assert all(promoted.json()["release"]["status"] not in row["body"] for row in rows)
+    finally:
+        notifications.close()
+
+
+def test_release_promotion_does_not_notify_when_product_updates_are_off(tmp_path):
+    value = runtime(tmp_path)
+    control = value["release_control"]
+    control.update_policy(mode="auto_low_risk")
+    plan = seed_release(value)
+    notifications = NotificationService(
+        tmp_path / "release-notifications-off.sqlite3",
+        value["device_registry"],
+        events=value["events"],
+        start_scheduler=False,
+    )
+    try:
+        client = owner_client(app_for(value, fresh=True))
+        assert client.post(f"/iphone/api/owner/release/{plan.id}/preview").status_code == 200
+        promoted = client.post(f"/iphone/api/owner/release/{plan.id}/promote")
+        assert promoted.status_code == 200, promoted.text
+        assert notifications.preferences("owner-device")["events"]["product_updates"]["enabled"] is False
+        assert notifications.list("owner-device") == []
+    finally:
+        notifications.close()
 
 
 def test_rollback_requires_literal_confirmation_and_separate_policy_authority(tmp_path):

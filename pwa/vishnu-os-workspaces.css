@@ -160,6 +160,9 @@
  background:rgba(8,28,45,.67);text-align:left;width:100%;display:flex;
  justify-content:space-between;gap:10px;align-items:center;padding:9px 11px;margin:5px 0}
 #vishnuOs1620 .vos-list-row strong{font-size:13px;font-weight:500}
+#vishnuOs1620 .vos-legacy-import-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center}
+#vishnuOs1620 .vos-legacy-import-row>div{min-width:0;overflow-wrap:anywhere}
+#vishnuOs1620 .vos-legacy-import-row>.vos-btn{white-space:nowrap}
 #vishnuOs1620 .vos-list-row>span:not(.vos-badge){color:var(--vos-muted);font-size:11px}
 #vishnuOs1620 .vos-list-row:hover{border-color:rgba(77,220,255,.72)}
 #vishnuOs1620 .vos-studio-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -227,6 +230,7 @@
 #vishnuOs1620 .vos-command-title p{margin:4px 0 12px;color:var(--vos-muted)}
 #vishnuOs1620 .vos-command-input{min-height:55px}
 #vishnuOs1620 .vos-command-panel .vos-list-row{min-height:42px}
+#vishnuOs1620 .vos-evidence-json{white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto;padding:14px;border-radius:10px;background:rgba(0,0,0,.18);font:12px/1.5 ui-monospace,monospace}
 #vishnuOs1620 .vos-mobile-header,#vishnuOs1620 .vos-mobile-nav{display:none}
 @media(max-width:1150px){
  #vishnuOs1620 .vos-workspace-grid,#vishnuOs1620 .vos-pinned{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -287,6 +291,8 @@
  #vishnuOs1620 .vos-command-panel{width:100%;height:100dvh;max-height:100dvh;
  border-radius:0;overflow:auto;padding:calc(22px + env(safe-area-inset-top)) 15px 90px}
  #vishnuOs1620 .vos-list-row{align-items:flex-start}
+ #vishnuOs1620 .vos-legacy-import-row{grid-template-columns:minmax(0,1fr);gap:8px}
+ #vishnuOs1620 .vos-legacy-import-row>.vos-btn{width:100%;min-height:44px}
  #vishnuOs1620 .vos-list-row>span:nth-of-type(1){display:none}
 }
 @media(prefers-reduced-motion:reduce){

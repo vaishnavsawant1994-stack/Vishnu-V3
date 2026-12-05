@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 import hashlib
 import json
 import re
@@ -108,17 +108,44 @@ class GovernedSkillLab:
             raise RuntimeError("governed JSON model callback is unavailable for skill synthesis")
         prompt = (
             "Design a declarative Vishnu Intelligence Lab skill. Return JSON only with keys name, description, "
-            "input_schema (object of input-name to type string), and steps (array). Each step must contain action, "
+            "input_schema (object of input-name to type string; use {} when the skill needs no inputs; every type "
+            "must be exactly one of string, number, integer, boolean, object, array, or any), and steps (array). "
+            "Do not invent type names such as text, simple, or file. Each step must contain action, "
             "parameters, rationale, risk. Actions MUST come from ALLOWED_ACTIONS. Parameter values may use only exact "
             "placeholders like ${input.name}. Do not emit code, shell commands, credentials, approval tokens, security "
             "bypasses, or self-modification. The skill is advisory until Vishnu Core governs every real action.\n"
             f"GOAL={goal[:8000]}\nALLOWED_ACTIONS={json.dumps(actions)}\nEXAMPLES={json.dumps(list(examples)[:10], default=str)}"
         )
-        raw = self.json_model_callback(prompt)
-        if not isinstance(raw, Mapping):
-            raise ValueError("skill model output must be an object")
-        blueprint = self._parse_blueprint(raw)
-        self.validate(blueprint, allowed_actions=actions)
+        blueprint = None
+        for attempt in range(2):
+            raw = self.json_model_callback(prompt)
+            try:
+                if not isinstance(raw, Mapping):
+                    raise ValueError("skill model output must be an object")
+                candidate = self._parse_blueprint(raw)
+                # Models sometimes emit unused input declarations despite
+                # having no parameter placeholders. Such declarations cannot
+                # affect the skill, so discard them instead of rejecting an
+                # otherwise valid data-only draft. Referenced inputs still
+                # require their original strict schema validation.
+                if candidate.input_schema and not self._contains_input_reference(candidate.steps):
+                    candidate = replace(candidate, input_schema={})
+                self.validate(candidate, allowed_actions=actions)
+                blueprint = candidate
+                break
+            except (ValueError, PermissionError):
+                if attempt:
+                    raise
+                # Do not echo rejected model text into the repair prompt. The
+                # second proposal is still untrusted and passes the exact same
+                # parser and validator before it can be stored.
+                prompt += (
+                    "\nREPAIR: the previous proposal failed local validation and was not saved. Return a new JSON "
+                    "object that follows every schema rule and uses only ALLOWED_ACTIONS. Use an empty input_schema "
+                    "and no input placeholders unless an input is essential. Do not include code."
+                )
+        if blueprint is None:
+            raise RuntimeError("skill synthesis did not produce a validated draft")
         self.memory.put(blueprint.id, "skill_blueprint", blueprint.public_dict())
         self.memory.audit(
             "skill_lab",
@@ -223,7 +250,12 @@ class GovernedSkillLab:
         resolved = self._resolve_steps(package.blueprint, dict(inputs))
         results = []
         for step in resolved:
-            proposal = self.bridge.propose(step.action, step.parameters, step.rationale, risk=step.risk)
+            proposal = ActionProposal(step.action, dict(step.parameters), step.rationale, risk=step.risk)
+            verdict = self.safety.evaluate_proposal(proposal)
+            if not verdict.allowed:
+                raise PermissionError("; ".join(verdict.reasons))
+            if execute:
+                proposal = self.bridge.propose(step.action, step.parameters, step.rationale, risk=step.risk)
             simulation = self.simulator.simulate(proposal, world={})
             item: dict[str, Any] = {
                 "proposal": proposal.public_dict(),
@@ -343,6 +375,18 @@ class GovernedSkillLab:
         elif isinstance(value, (list, tuple)):
             for nested in value:
                 cls._validate_templates(nested, schema)
+
+    @classmethod
+    def _contains_input_reference(cls, value: Any) -> bool:
+        if isinstance(value, str):
+            return "${input." in value
+        if isinstance(value, Mapping):
+            return any(cls._contains_input_reference(nested) for nested in value.values())
+        if isinstance(value, (list, tuple)):
+            return any(cls._contains_input_reference(nested) for nested in value)
+        if isinstance(value, SkillStep):
+            return cls._contains_input_reference(value.parameters)
+        return False
 
     @staticmethod
     def _hash(blueprint: SkillBlueprint, evidence: Iterable[str]) -> str:

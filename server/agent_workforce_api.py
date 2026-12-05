@@ -15,6 +15,7 @@ class CustomAgentBody(BaseModel):
     instructions: str = Field(default="", max_length=32000)
     capabilities: list[str] = Field(default_factory=list, max_length=100)
     tools: list[str] = Field(default_factory=list, max_length=100)
+    skill_package_ids: list[str] = Field(default_factory=list, max_length=50)
     model_policy: dict = Field(default_factory=dict)
 
 
@@ -24,12 +25,12 @@ class AgentVersionBody(BaseModel):
     instructions: str = Field(default="", max_length=32000)
     capabilities: list[str] = Field(default_factory=list, max_length=100)
     tools: list[str] = Field(default_factory=list, max_length=100)
+    skill_package_ids: list[str] | None = Field(default=None, max_length=50)
     model_policy: dict = Field(default_factory=dict)
 
 
 class PromoteVersionBody(BaseModel):
     state: str = Field(min_length=1, max_length=40)
-    qualification: dict = Field(default_factory=dict)
 
 
 class AgentInstanceBody(BaseModel):
@@ -136,7 +137,17 @@ def agent_workforce_router(runtime, *, prefix: str = "/owner/agents", require_lo
     def promote_version(version_id: str, body: PromoteVersionBody, request: Request):
         owner_boundary(request)
         try:
-            return service().promote_version(version_id, state=body.state, qualification=body.qualification)
+            return service().promote_version(version_id, state=body.state)
+        except KeyError as exc:
+            raise HTTPException(404, "version not found") from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @router.post("/versions/{version_id}/qualification")
+    def qualify_version(version_id: str, request: Request):
+        owner_boundary(request)
+        try:
+            return service().qualify_version(version_id, qualified_by="loopback-owner")
         except KeyError as exc:
             raise HTTPException(404, "version not found") from exc
         except ValueError as exc:

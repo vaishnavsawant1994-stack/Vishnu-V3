@@ -131,7 +131,7 @@ body.today-command-mode #todayCommandDashboard{min-height:100%;color:#edf7ff;fon
  .p203-metric{display:flex;flex-direction:column;justify-content:center;gap:3px;text-align:center;min-height:78px;padding:8px 3px}
  .p203-metric-icon{width:31px;height:31px;font-size:17px}
  .p203-metric strong{font-size:16px}.p203-metric small{font-size:10px}
- .p203-mobile-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;z-index:90;bottom:0;left:0;right:0;min-height:calc(64px + env(safe-area-inset-bottom));padding:5px 5px env(safe-area-inset-bottom);border-top:1px solid #1c63a8;background:#04152c}
+ .p203-mobile-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));position:fixed;z-index:90;bottom:0;left:0;right:0;min-height:calc(64px + env(safe-area-inset-bottom));padding:5px 5px env(safe-area-inset-bottom);border-top:1px solid #1c63a8;background:#04152c}
  .p203-mobile-nav button{display:grid;justify-items:center;align-content:center;gap:4px;background:transparent;color:#afccea;border:0;font-size:11px}
  .p203-mobile-nav button span{font-size:20px}
  .p203-mobile-nav button[aria-current="page"]{color:#40cbff;background:#0a315b;border-radius:10px}

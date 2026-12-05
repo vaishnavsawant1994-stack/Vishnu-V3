@@ -20,6 +20,7 @@ import android.widget.TextView
 import android.widget.ArrayAdapter
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.journeyapps.barcodescanner.ScanContract
@@ -67,7 +68,10 @@ class ConnectActivity : AppCompatActivity() {
     private lateinit var modelName: EditText
     private lateinit var providerKey: EditText
     private lateinit var privacyChoice: Spinner
+    private lateinit var autonomyChoice: Spinner
     private lateinit var dataPolicyChoice: Spinner
+    private lateinit var dataPolicyDescription: TextView
+    private lateinit var reviewSummary: TextView
     private lateinit var authenticationChoice: Spinner
     private lateinit var firstName: EditText
     private lateinit var lastName: EditText
@@ -140,6 +144,23 @@ class ConnectActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (BuildConfig.DEBUG && BuildConfig.VISHNU_DIRECT_HOME_DEV) {
+            val localHome = LocalDirectHomeLaunch.validatedUri(
+                debugBuild = BuildConfig.DEBUG,
+                explicitlyEnabled = BuildConfig.VISHNU_DIRECT_HOME_DEV,
+                rawUrl = BuildConfig.VISHNU_DIRECT_HOME_URL,
+            )
+            if (localHome == null) {
+                showDirectHomeDevMessage(
+                    "The Android debug Direct Home URL is invalid. Use only http://127.0.0.1:<port>/web/ or disable the explicit development opt-in.",
+                    null,
+                )
+            } else {
+                showDirectHomeDevMessage("Checking the local Direct Home runtime…", null)
+                verifyAndOpenLocalDirectHome(localHome)
+            }
+            return
+        }
         if (!prefs.getString("device", null).isNullOrBlank() && !prefs.getString("bearer", null).isNullOrBlank()) {
             openVishnu()
             return
@@ -323,12 +344,19 @@ class ConnectActivity : AppCompatActivity() {
             setTextColor(PersonalAITheme.ColorToken.secondaryText)
             setPadding(0, dp(20), 0, 0)
         }
-        val safety = TextView(this).apply {
-            text = "Privacy     |     Accessibility"
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(PersonalAITheme.ColorToken.mutedText)
-            setPadding(0, dp(20), 0, 0)
+        val safety = Button(this).apply {
+            text = "Sensorium privacy & permissions"
+            contentDescription = "View and stop active Sensorium permissions"
+            setOnClickListener {
+                startActivity(Intent(this@ConnectActivity, SensoriumPrivacyActivity::class.java))
+            }
+        }
+        val dataStorage = Button(this).apply {
+            text = "Data & storage"
+            contentDescription = "View local data placement and storage status"
+            setOnClickListener {
+                startActivity(Intent(this@ConnectActivity, DataStorageActivity::class.java))
+            }
         }
 
         root.addView(brand)
@@ -351,6 +379,7 @@ class ConnectActivity : AppCompatActivity() {
         root.addView(joinBox)
         root.addView(status)
         root.addView(safety)
+        root.addView(dataStorage)
         setContentView(ScrollView(this).apply {
             isFillViewport = true
             addView(root)
@@ -469,13 +498,20 @@ class ConnectActivity : AppCompatActivity() {
             textSize = 13f
             setTextColor(PersonalAITheme.ColorToken.secondaryText)
             setPadding(0, dp(14), 0, dp(5))
-            tag = "genesis-9"
+            tag = "genesis-4"
         }
         privacyChoice = Spinner(this).apply {
             adapter = ArrayAdapter(this@ConnectActivity,
                 android.R.layout.simple_spinner_dropdown_item,
                 listOf("Local only", "Local preferred", "External providers allowed"))
-            tag = "genesis-9"
+            tag = "genesis-4"
+        }
+        autonomyChoice = Spinner(this).apply {
+            adapter = ArrayAdapter(this@ConnectActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("Observe only", "Suggest actions", "Ask before actions — Recommended", "Act autonomously"))
+            setSelection(2)
+            tag = "genesis-4"
         }
         authenticationChoice = Spinner(this).apply {
             adapter = ArrayAdapter(this@ConnectActivity, android.R.layout.simple_spinner_dropdown_item,
@@ -485,8 +521,9 @@ class ConnectActivity : AppCompatActivity() {
         dataPolicyChoice = Spinner(this).apply {
             adapter = ArrayAdapter(this@ConnectActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("Device Only", "Progress Only — Recommended", "Sync Everywhere", "On Demand"))
-            setSelection(0)
-            tag = "genesis-7"
+            setSelection(1)
+            contentDescription = "Choose where Vishnu stores your data"
+            tag = "genesis-4"
         }
         modelProvider = Spinner(this).apply {
             adapter = ArrayAdapter(this@ConnectActivity,
@@ -537,8 +574,21 @@ class ConnectActivity : AppCompatActivity() {
         val dataNext = stepButton(7, "Continue") { genesisStep = 8; renderGenesisStep() }
         val modelNext = stepButton(8, "Continue") { genesisStep = 9; renderGenesisStep() }
         val privacyNext = stepButton(9, "Continue") { genesisStep = 10; renderGenesisStep() }
-        val reviewSummary = TextView(this).apply {
-            text = "QUICK REVIEW\nOwner security: password\nFirst device: independently trusted\nData: device only on the selected runtime\nAI provider: configure later\nPrivacy: local only by default"
+        val dataPolicyLabel = TextView(this).apply {
+            text = "Where should Vishnu keep your data?"
+            textSize = 16f
+            setTextColor(PersonalAITheme.ColorToken.text)
+            setPadding(0, dp(14), 0, dp(5))
+            tag = "genesis-4"
+        }
+        dataPolicyDescription = TextView(this).apply {
+            textSize = 13f
+            setTextColor(PersonalAITheme.ColorToken.secondaryText)
+            setPadding(0, 0, 0, dp(8))
+            tag = "genesis-4"
+        }
+        reviewSummary = TextView(this).apply {
+            text = ""
             textSize = 15f; setTextColor(PersonalAITheme.ColorToken.text); setPadding(dp(16), dp(16), dp(16), dp(16))
             background = rounded(PersonalAITheme.ColorToken.surface, PersonalAITheme.ColorToken.border); tag = "genesis-4"
         }
@@ -562,9 +612,31 @@ class ConnectActivity : AppCompatActivity() {
         form.addView(downloadCodes)
         form.addView(copyCodes)
         form.addView(recoverySaved)
+        form.addView(dataPolicyLabel)
+        form.addView(dataPolicyChoice)
+        form.addView(dataPolicyDescription)
+        form.addView(privacyLabel)
+        form.addView(privacyChoice)
+        form.addView(autonomyChoice)
         form.addView(reviewSummary)
         form.addView(finishButton)
 
+        dataPolicyChoice.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                updateDataPolicyReview()
+            }
+        }
+        privacyChoice.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) = updateDataPolicyReview()
+        }
+        autonomyChoice.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) = updateDataPolicyReview()
+        }
+        updateDataPolicyReview()
+        recoverySaved.setOnCheckedChangeListener { _, _ -> updateDataPolicyReview() }
         createButton.setOnClickListener { createNativeFirstRun() }
         finishButton.setOnClickListener { completeNativeFirstRun() }
         prefs.getString("pending_recovery_codes", null)?.let { saved ->
@@ -581,11 +653,52 @@ class ConnectActivity : AppCompatActivity() {
         return form
     }
 
-    private fun renderGenesisStep(container: LinearLayout = createBox) {
+    private fun selectedDataPolicy(): String = when (dataPolicyChoice.selectedItemPosition) {
+        0 -> "device_only"
+        1 -> "progress_only"
+        2 -> "sync_everywhere"
+        3 -> "on_demand"
+        else -> "progress_only"
+    }
+
+    private fun selectedPrivacyMode(): String = when (privacyChoice.selectedItemPosition) {
+        1 -> "local_preferred"
+        2 -> "external_allowed"
+        else -> "local_only"
+    }
+
+    private fun selectedAutonomyMode(): String = when (autonomyChoice.selectedItemPosition) {
+        0 -> "observe"
+        1 -> "suggest"
+        3 -> "act"
+        else -> "ask"
+    }
+
+    private fun updateDataPolicyReview() {
+        val label = dataPolicyChoice.selectedItem?.toString() ?: "Progress Only — Recommended"
+        val runtimeHost = runCatching { android.net.Uri.parse(firstRunBase.text.toString().trim()).host }.getOrNull().orEmpty()
+        val runtimeLocation = runtimeHost.ifBlank { "the selected Vishnu runtime" }
+        val ownerName = displayName.text.toString().trim()
+            .ifBlank { firstName.text.toString().trim() }
+            .ifBlank { "Owner name pending" }
+        val deviceName = firstDeviceName.text.toString().trim().ifBlank { "Android device" }
+        val recoveryStatus = if (recoverySaved.isChecked) "Saved and confirmed" else "Not yet confirmed"
+        dataPolicyDescription.text = when (dataPolicyChoice.selectedItemPosition) {
+            0 -> "Keep data only on the primary device running $runtimeLocation. No automatic copies are created."
+            1 -> "Share only the minimum continuation state needed across trusted devices. Recommended for most owners."
+            2 -> "Keep permitted data available on trusted devices. Changing this default never moves existing data."
+            3 -> "Keep data at its current location and reach it securely only when needed. No automatic copies are made."
+            else -> "Choose how Vishnu stores and reaches your information."
+        }
+        val privacyLabel = privacyChoice.selectedItem?.toString() ?: "Local only"
+        val autonomyLabel = autonomyChoice.selectedItem?.toString() ?: "Ask before actions — Recommended"
+        reviewSummary.text = "QUICK REVIEW\nOwner: $ownerName\nSign-in: Owner password\nFirst trusted device: $deviceName\nRecovery codes: $recoveryStatus\nData placement: $label\nAI provider: Configure later\nPrivacy: $privacyLabel\nAutonomy: $autonomyLabel\n\nThese preferences apply on $runtimeLocation. Data placement changes do not silently move existing data."
+
+        finishButton.isEnabled = recoverySaved.isChecked && ownerRecoveryCodesText() != null    }    private fun renderGenesisStep(container: LinearLayout = createBox) {
         val titles = mapOf(
             2 to ("What should Vishnu call you?" to "Tell Vishnu your name. Personalize later."),
             3 to ("Secure Your Vishnu" to "Create a password and name your first device."),
-            4 to ("Save Your Recovery Codes" to "One-time access recovery codes are not a data backup."),
+            4 to ("Save Your Recovery Codes & Review" to "Confirm your recovery codes, privacy and autonomy choices, and the default for new data. Existing data will not be moved."),
         )
         genesisProgress.text = "Create Vishnu · Step $genesisStep of 4\n" + (1..4).joinToString(" ") { if (it <= genesisStep) "●" else "○" }
         genesisHeading.text = titles[genesisStep]?.first.orEmpty()
@@ -600,6 +713,7 @@ class ConnectActivity : AppCompatActivity() {
             modelName.visibility = if (needsCredentials) View.VISIBLE else View.GONE
             providerKey.visibility = if (needsCredentials) View.VISIBLE else View.GONE
         }
+        if (genesisStep == 4) updateDataPolicyReview()
         createStatus.text = ""
     }
 
@@ -681,7 +795,8 @@ class ConnectActivity : AppCompatActivity() {
                                 restoreStatus.text = "Vishnu did not confirm the device restore. Retry safely."
                                 return@runOnUiThread
                             }
-                            prefs.edit().putString("base", origin).putString("device", deviceId)
+                            prefs.edit().putString("base", origin).putString("vishnu_web_base", origin)
+                                .putString("device", deviceId)
                                 .putString("bearer", deviceToken).remove("pending_restore_device")
                                 .remove("pending_restore_bearer").remove("pending_restore_base").apply()
                             recoveryCodeInput.setText("")
@@ -824,8 +939,9 @@ class ConnectActivity : AppCompatActivity() {
             .put("device_id", prefs.getString("pending_device", ""))
             .put("device_token", prefs.getString("pending_bearer", ""))
             .put("recovery_saved", true)
-            .put("privacy_mode", "local_only")
-            .put("data_policy", "device_only")
+            .put("privacy_mode", selectedPrivacyMode())
+            .put("autonomy_mode", selectedAutonomyMode())
+            .put("data_policy", selectedDataPolicy())
             .put("model_choice", if (modelConfigured) "configured" else "configure_later")
         createStatus.text = "Verifying your recovery and privacy choices…"
         val request = Request.Builder().url("${origin.trimEnd('/')}/iphone/api/first-run/native/complete")
@@ -862,6 +978,7 @@ class ConnectActivity : AppCompatActivity() {
     private fun activatePendingDevice() {
         prefs.edit()
             .putString("base", prefs.getString("pending_base", ""))
+            .putString("vishnu_web_base", prefs.getString("pending_base", ""))
             .putString("device", prefs.getString("pending_device", ""))
             .putString("bearer", prefs.getString("pending_bearer", ""))
             .remove("pending_base").remove("pending_device").remove("pending_bearer")
@@ -954,6 +1071,7 @@ class ConnectActivity : AppCompatActivity() {
                     }
                     val edit = prefs.edit()
                         .putString("base", origin)
+                        .putString("vishnu_web_base", origin)
                         .putString("device", device)
                         .putString("bearer", bearer)
                     if (tlsPin != null && serviceId != null) {
@@ -1015,6 +1133,88 @@ class ConnectActivity : AppCompatActivity() {
         cornerRadius = dp(PersonalAITheme.cornerRadiusDp).toFloat()
         setColor(fill)
         setStroke(dp(1), stroke)
+    }
+
+    private fun verifyAndOpenLocalDirectHome(home: android.net.Uri) {
+        val accessOptions = home.buildUpon()
+            .path("/iphone/api/access/options")
+            .query(null)
+            .fragment(null)
+            .build()
+        val request = Request.Builder()
+            .url(accessOptions.toString())
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        PinnedTls.client(null).newCall(request).enqueue(object : Callback {
+            override fun onFailure(call: Call, error: IOException) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        showDirectHomeDevMessage(
+                            "The local Vishnu runtime is unavailable. Start it with Direct Home enabled, run adb reverse tcp:${home.port} tcp:${home.port}, then retry.",
+                            home,
+                        )
+                    }
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val directHomeIsActive = response.use {
+                    if (!it.isSuccessful) return@use false
+                    val options = runCatching { JSONObject(boundedBody(it)) }.getOrNull() ?: return@use false
+                    options.optBoolean("direct_home_dev", false) &&
+                        !options.optBoolean("creation_available", true) &&
+                        !options.optBoolean("restore_available", true) &&
+                        !options.optBoolean("local_setup_available", true)
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (!directHomeIsActive) {
+                        showDirectHomeDevMessage(
+                            "This local server has not confirmed Direct Home mode. Start Vishnu with the loopback-only Direct Home development launcher, then retry.",
+                            home,
+                        )
+                        return@runOnUiThread
+                    }
+                    try {
+                        startActivity(LocalDirectHomeLaunch.browserIntent(home))
+                        finish()
+                    } catch (_: Exception) {
+                        showDirectHomeDevMessage("No browser is available to open the local Vishnu Home.", home)
+                    }
+                }
+            }
+        })
+    }
+
+    private fun showDirectHomeDevMessage(message: String, retryUrl: android.net.Uri?) {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(28), dp(34), dp(28), dp(34))
+            setBackgroundColor(PersonalAITheme.ColorToken.background)
+        }
+        panel.addView(TextView(this).apply {
+            text = "V I S H N U  ·  LOCAL DEVELOPMENT"
+            textSize = 18f
+            setTextColor(PersonalAITheme.ColorToken.text)
+        })
+        panel.addView(TextView(this).apply {
+            text = message
+            textSize = 15f
+            setTextColor(PersonalAITheme.ColorToken.secondaryText)
+            setPadding(0, dp(18), 0, dp(18))
+        })
+        if (retryUrl != null) {
+            panel.addView(Button(this).apply {
+                text = "Retry local connection"
+                setOnClickListener {
+                    showDirectHomeDevMessage("Checking the local Direct Home runtime…", null)
+                    verifyAndOpenLocalDirectHome(retryUrl)
+                }
+            })
+        }
+        setContentView(ScrollView(this).apply { isFillViewport = true; addView(panel) })
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

@@ -93,6 +93,9 @@ body.global-search-mode .global-search-page{height:100%;max-height:100%;width:10
 .gs-recent button{background:#092448;border:1px solid #174777;color:#d0e6ff;border-radius:8px;min-height:26px;padding:4px 9px;white-space:nowrap;font-size:10px}
 .gs-recent .gs-recent-clear{margin-left:auto;color:#48c9ff}
 .gs-notice{font-size:10px;min-height:12px;color:#77b5df;flex:none}
+.gs-filter-notice{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #825b22;border-radius:9px;background:#30230f;color:#ffdfa3;padding:8px 11px;font-size:11px;flex:none}
+.gs-filter-notice[hidden]{display:none}
+.gs-filter-notice button{flex:none;border:1px solid #a67b35;border-radius:7px;background:#4a3515;color:#fff0cc;padding:6px 10px;min-height:32px}
 .gs-error,.gs-empty,.gs-loading{padding:25px 12px;text-align:center;color:#bdd0e8}
 .gs-error p{font-size:12px}.gs-error button{background:#0c4d90;border:1px solid #1674d5;border-radius:8px;padding:9px 15px}
 @media(max-width:1220px){
@@ -119,6 +122,7 @@ body.global-search-mode .global-search-page{height:100%;max-height:100%;width:10
  .gs-advanced.expanded{display:flex;max-height:200px;overflow:auto}
  .gs-advanced label,.gs-advanced button{width:100%;min-height:36px;flex:none}
  .gs-advanced label{font-size:10px}
+ .gs-filter-notice{align-items:stretch;flex-direction:column}
  .gs-coverage{font-size:10px;max-height:31px}
  .gs-main{display:block;min-height:0;overflow:auto}
  .gs-result-panel{min-height:100%;overflow:visible;padding:6px 4px}

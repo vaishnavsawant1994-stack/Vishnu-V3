@@ -12,6 +12,17 @@ _BASE_CONFIG = {
     'PERSONAL_AI_STRICT_CONFIG': '0',
     'RAILWAY_ENVIRONMENT_ID': '',
     'RAILWAY_PROJECT_ID': '',
+    'RENDER_SERVICE_ID': '',
+    'RENDER_INSTANCE_ID': '',
+    'RENDER': '',
+    'VERCEL': '',
+    'VERCEL_ENV': '',
+    'NETLIFY': '',
+    'FLY_APP_NAME': '',
+    'DYNO': '',
+    'K_SERVICE': '',
+    'WEBSITE_INSTANCE_ID': '',
+    'AWS_LAMBDA_FUNCTION_NAME': '',
     'MODEL_RETRY_ATTEMPTS': '1',
     'MODEL_RETRY_BACKOFF_SECONDS': '0.05',
     'MODEL_MAX_FAILOVERS': '5',
@@ -81,6 +92,17 @@ def test_hosted_runtime_enables_strict_validation_automatically(tmp_path):
     result = _run_config(
         tmp_path,
         RAILWAY_PROJECT_ID='test-project',
+        CONTROL_SERVER_PORT='not-a-number',
+    )
+
+    assert result.returncode != 0
+    assert 'CONTROL_SERVER_PORT must be an integer' in result.stderr
+
+
+def test_render_hosted_runtime_enables_strict_validation_automatically(tmp_path):
+    result = _run_config(
+        tmp_path,
+        RENDER_SERVICE_ID='srv-vishnu',
         CONTROL_SERVER_PORT='not-a-number',
     )
 
@@ -205,3 +227,75 @@ def test_render_blueprint_keeps_existing_owner_bootstrap_key_compatible():
     # Do not silently change the required Render setup prompt in existing deployments.
     blueprint = (ROOT / 'render.yaml').read_text(encoding='utf-8')
     assert '- key: PERSONAL_AI_OWNER_BOOTSTRAP_SECRET' in blueprint
+
+
+def _read_direct_home_setting(tmp_path: Path, **overrides: str) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    env.update(_BASE_CONFIG)
+    env.pop('VISHNU_DIRECT_HOME_DEV', None)
+    env['PERSONAL_AI_DATA_DIR'] = str(tmp_path / 'direct-home-data')
+    env.update(overrides)
+    return subprocess.run(
+        [sys.executable, '-c',
+         'from core.config import settings; print(settings.direct_home_dev)'],
+        cwd=ROOT, env=env, capture_output=True, text=True, check=False,
+    )
+
+
+def test_direct_home_is_disabled_by_default_and_explicit_opt_in_is_required(tmp_path):
+    default = _read_direct_home_setting(tmp_path / 'default')
+    assert default.returncode == 0, default.stderr
+    assert default.stdout.strip() == 'False'
+
+    opted_in = _read_direct_home_setting(tmp_path / 'opted-in', VISHNU_DIRECT_HOME_DEV='true')
+    assert opted_in.returncode == 0, opted_in.stderr
+    assert opted_in.stdout.strip() == 'True'
+
+
+def test_malformed_local_direct_home_opt_in_is_treated_as_off(tmp_path):
+    result = _read_direct_home_setting(tmp_path, VISHNU_DIRECT_HOME_DEV='sometimes')
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == 'False'
+
+
+def test_malformed_hosted_direct_home_opt_in_is_rejected(tmp_path):
+    result = _read_direct_home_setting(
+        tmp_path, VISHNU_DIRECT_HOME_DEV='sometimes', RAILWAY_PROJECT_ID='test-project',
+    )
+
+    assert result.returncode != 0
+    assert 'VISHNU_DIRECT_HOME_DEV must be a boolean' in result.stderr
+
+
+def _read_workspace_auto_sync_interval(tmp_path: Path, **overrides: str) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    env.update(_BASE_CONFIG)
+    env.pop('VISHNU_WORKSPACE_AUTO_SYNC_INTERVAL_SECONDS', None)
+    env['PERSONAL_AI_DATA_DIR'] = str(tmp_path / 'workspace-auto-sync-data')
+    env.update(overrides)
+    return subprocess.run(
+        [sys.executable, '-c',
+         'from core.config import settings; print(settings.workspace_auto_sync_interval_seconds)'],
+        cwd=ROOT, env=env, capture_output=True, text=True, check=False,
+    )
+
+
+def test_workspace_auto_sync_interval_defaults_to_15_minutes_and_accepts_minimum(tmp_path):
+    default = _read_workspace_auto_sync_interval(tmp_path / 'default')
+    assert default.returncode == 0, default.stderr
+    assert default.stdout.strip() == '900'
+
+    minimum = _read_workspace_auto_sync_interval(tmp_path / 'minimum',
+                                                  VISHNU_WORKSPACE_AUTO_SYNC_INTERVAL_SECONDS='60')
+    assert minimum.returncode == 0, minimum.stderr
+    assert minimum.stdout.strip() == '60'
+
+
+def test_hosted_workspace_auto_sync_interval_rejects_out_of_range_value(tmp_path):
+    result = _read_workspace_auto_sync_interval(
+        tmp_path, VISHNU_WORKSPACE_AUTO_SYNC_INTERVAL_SECONDS='59', RAILWAY_PROJECT_ID='test-project',
+    )
+
+    assert result.returncode != 0
+    assert 'VISHNU_WORKSPACE_AUTO_SYNC_INTERVAL_SECONDS must be >= 60' in result.stderr

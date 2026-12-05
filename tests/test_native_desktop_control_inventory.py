@@ -1,0 +1,25 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from scripts.audit_native_desktop_controls import build_inventory
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_desktop_control_inventory_matches_current_source_and_keeps_button_wiring():
+    generated = build_inventory()
+    saved = json.loads((ROOT / "docs/audit/NATIVE_DESKTOP_CONTROL_INVENTORY.json").read_text(encoding="utf-8"))
+    assert saved == generated, "regenerate NATIVE_DESKTOP_CONTROL_INVENTORY.json from the current ui/*.py sources"
+
+    buttons = [
+        row for row in generated["controls"]
+        if row["kind"] in {"QPushButton", "QToolButton", "QCommandLinkButton"}
+    ]
+    assert buttons, "the audit should find desktop button construction sites"
+    assert all(row["wiring"] == "connected" and row["connections"] for row in buttons)
+    assert generated["summary"]["buttons_with_no_connection_found_in_same_method"] == 0
+    assert generated["audit_provenance"]["base_sha"]
+    assert generated["audit_provenance"]["worktree_state"] in {"clean", "dirty"}

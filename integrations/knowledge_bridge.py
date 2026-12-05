@@ -1,10 +1,18 @@
 from __future__ import annotations
-import csv, io, json
+import csv, io, json, hashlib
 from integrations.google_read import safe_cell_for_export
 from integrations.gateway import ConnectorError
 
 class ConnectorKnowledgeIngestor:
-    def __init__(self,knowledge_store):self.knowledge=knowledge_store
+    def __init__(self,knowledge_store,on_created=None):self.knowledge=knowledge_store;self.on_created=on_created
+    def _ingest(self, **kwargs):
+        data=kwargs.get('data') or b''
+        checksum_check=getattr(self.knowledge,'has_current_checksum',None)
+        is_new=(not checksum_check(hashlib.sha256(bytes(data)).hexdigest())) if callable(checksum_check) else False
+        document=self.knowledge.ingest(**kwargs)
+        if is_new and self.on_created is not None:
+            self.on_created(document, str(kwargs.get('access_class') or 'owner'))
+        return document
     @staticmethod
     def _authorize(*,approved,owner_id,device_id,session_id,never_store=False):
         if never_store:raise PermissionError('NEVER_STORE content cannot be ingested into Knowledge')
@@ -21,7 +29,7 @@ class ConnectorKnowledgeIngestor:
         try:
             item=adapter.read_file(file_id,export_mime=export_mime,owner_id=owner_id,device_id=device_id,session_id=session_id)
             meta={**dict(item.get('provenance') or {}),'authorized_owner_id':owner_id,'authorized_device_id':device_id,'authorized_session_id':session_id,'access_classification':access_class}
-            doc=self.knowledge.ingest(filename=item['filename'],data=item['content'],media_type=item.get('media_type') or 'application/octet-stream',source=f'google-drive:{file_id}',access_class=access_class,metadata=meta)
+            doc=self._ingest(filename=item['filename'],data=item['content'],media_type=item.get('media_type') or 'application/octet-stream',source=f'google-drive:{file_id}',access_class=access_class,metadata=meta)
             adapter.audit('knowledge.ingestion.completed',owner_id=owner_id,device_id=device_id,session_id=session_id,payload={'source':'drive','file_id':str(file_id),'knowledge_document_id':doc.get('id'),'version':doc.get('version')})
             return doc
         except Exception:
@@ -38,7 +46,7 @@ class ConnectorKnowledgeIngestor:
             source=f'google-sheets:{spreadsheet_id}:{result["range"]}'
             meta={'connector_id':'sheets','provider':'google','provider_spreadsheet_id':str(spreadsheet_id),'spreadsheet_title':spreadsheet_title,'worksheet_id':worksheet_id,'worksheet_title':worksheet_title,'range':result['range'],'bounds':result['bounds'],'retrieval_time':result['retrieval_time'],'modified_time':modified_time,'version':version,'source_reference':source_reference,'value_mode':result['value_mode'],'authorized_owner_id':owner_id,'authorized_device_id':device_id,'authorized_session_id':session_id,'access_classification':access_class}
             filename=f'{spreadsheet_title or spreadsheet_id}-{str(result["range"]).replace("!","-").replace(":","-")}.csv'
-            doc=self.knowledge.ingest(filename=filename,data=data,media_type='text/csv',source=source,access_class=access_class,metadata=meta)
+            doc=self._ingest(filename=filename,data=data,media_type='text/csv',source=source,access_class=access_class,metadata=meta)
             adapter.audit('knowledge.ingestion.completed',owner_id=owner_id,device_id=device_id,session_id=session_id,payload={'source':'sheets','spreadsheet_id':str(spreadsheet_id),'range':result['range'],'knowledge_document_id':doc.get('id'),'version':doc.get('version')})
             return doc
         except Exception:

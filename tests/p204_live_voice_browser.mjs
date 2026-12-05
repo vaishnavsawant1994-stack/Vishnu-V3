@@ -8,10 +8,10 @@ const css=await readFile(new URL('../pwa/p204-live-voice.css',import.meta.url),'
 const dir=process.env.P204_SCREENSHOT_DIR;
 if(dir)await mkdir(dir,{recursive:true});
 const workspace={id:'workspace-one',name:'Product Development'},project={id:'project-one',name:'Vishnu UI'};
-let voice=[],reads=[],created=0;
+let voice=[],reads=[],created=0,localSpeechReady=false,localAudioUploads=[],screenUploads=[];
 const active={id:null,context:null};
 const html='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css"></head><body><aside id="p204Root" class="hidden" aria-hidden="true"></aside><dialog id="p204Dialog" class="p204-dialog"><h2 id="p204DialogTitle"></h2><p id="p204DialogInfo"></p><div id="p204DialogButtons" class="p204-dialog-options"></div></dialog><script>'+
-'window.moves=[];window.vishnuVoiceBridge={api:async(path,options={})=>{const r=await fetch("/iphone/api"+path,{method:options.method||"GET",headers:{"content-type":"application/json",...(options.headers||{})},body:options.body});const v=await r.json();if(!r.ok){const e=new Error(v.detail||"Unsuccessful request");e.status=r.status;throw e}return v},onClose:()=>window.moves.push("closed"),navigate:x=>window.moves.push(x)};'+
+'window.moves=[];window.vishnuVoiceBridge={api:async(path,options={})=>{const r=await fetch("/iphone/api"+path,{method:options.method||"GET",headers:{"Content-Type":"application/json",...(options.headers||{})},body:options.body});const v=await r.json();if(!r.ok){const e=new Error(v.detail||"Unsuccessful request");e.status=r.status;throw e}return v},onClose:()=>window.moves.push("closed"),navigate:x=>window.moves.push(x)};'+
 '</script><script src="/js"></script><script>window.vishnuP204.open();</script></body></html>';
 const server=createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost');
@@ -20,7 +20,11 @@ const server=createServer(async(req,res)=>{
  if(url.pathname==='/js')return out(js,200,'application/javascript; charset=utf-8');
  if(url.pathname==='/css')return out(css,200,'text/css');
  reads.push(req.method+' '+url.pathname);
- let body={};if(req.method==='POST'){let raw='';for await(const part of req)raw+=part.toString();body=JSON.parse(raw||'{}')}
+ let body={},rawBody=Buffer.alloc(0);if(req.method==='POST'){const chunks=[];for await(const part of req)chunks.push(Buffer.from(part));rawBody=Buffer.concat(chunks);if(String(req.headers['content-type']||'').startsWith('application/json'))body=JSON.parse(rawBody.toString('utf8')||'{}')}
+ if(url.pathname==='/iphone/api/voice/local-status'&&req.method==='GET')return out({available:localSpeechReady,mode:localSpeechReady?'local':'unavailable'});
+ if(url.pathname==='/iphone/api/voice/transcribe'&&req.method==='POST'){localAudioUploads.push({bytes:rawBody.length,type:req.headers['content-type'],filename:req.headers['x-audio-filename']});return out({transcript:'Local offline voice marker 7615',language:'en',local_only:true})}
+ if(url.pathname==='/iphone/api/voice/screen-status'&&req.method==='GET')return out({available:true,mode:'local',max_bytes:5*1024*1024});
+ if(url.pathname==='/iphone/api/voice/screen-ocr'&&req.method==='POST'){screenUploads.push({bytes:rawBody.length,type:req.headers['content-type'],filename:req.headers['x-screen-filename']});return out({text:'Local screen marker 5824',local_only:true,persisted:false})}
  if(url.pathname==='/iphone/api/work/attention')return out({items:[]});
  if(url.pathname==='/iphone/api/everyday/timeline')return out({items:[{id:'today-item',title:'Verified Today event',status:'scheduled'}]});
  if(url.pathname==='/iphone/api/projects'&&req.method==='GET')return out({projects:[project]});
@@ -46,20 +50,30 @@ const server=createServer(async(req,res)=>{
  return out({detail:'No handler: '+path},404);
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH}:{})});
 try{
  for(const width of [390,1440]){
-  reads=[];voice=[];created=0;active.id=null;
+  reads=[];voice=[];created=0;active.id=null;localSpeechReady=false;localAudioUploads=[];screenUploads=[];
   const page=await browser.newPage({viewport:{width,height:width<500?844:980},deviceScaleFactor:width<500?2:1,isMobile:width<500,hasTouch:width<500});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',d=>d.accept());
   await page.addInitScript(()=>{
-   window.__micRequests=0;window.__micStops=0;
+   window.__micRequests=0;window.__micStops=0;window.__spoken=[];window.__synthCancelCount=0;
+   Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:class{constructor(text){this.text=text}}});
+   Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{cancel(){window.__synthCancelCount++},speak(utterance){window.__spoken.push(utterance.text);queueMicrotask(()=>utterance.onstart?.())}}});
    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{
     window.__micRequests++;const track={enabled:true,stop:()=>window.__micStops++,addEventListener:()=>{}};
     return {getTracks:()=>[track],getAudioTracks:()=>[track]};
-   },enumerateDevices:async()=>[],getDisplayMedia:async()=>{throw Error('Unavailable in fixture')}}});
+   },enumerateDevices:async()=>[],getDisplayMedia:async()=>{const track={stop(){},addEventListener(){}};return {getTracks:()=>[track],getVideoTracks:()=>[track]}}}});
+   Object.defineProperty(window.HTMLMediaElement.prototype,'srcObject',{configurable:true,get(){return this.__mediaStream},set(value){this.__mediaStream=value}});
+   window.HTMLVideoElement.prototype.play=async function(){Object.defineProperty(this,'videoWidth',{configurable:true,value:640});Object.defineProperty(this,'videoHeight',{configurable:true,value:360});Object.defineProperty(this,'readyState',{configurable:true,value:2});this.dispatchEvent(new Event('loadeddata'))};
+   window.HTMLVideoElement.prototype.pause=function(){};
+   const nativeGetContext=window.HTMLCanvasElement.prototype.getContext,nativeToBlob=window.HTMLCanvasElement.prototype.toBlob;
+   window.HTMLCanvasElement.prototype.getContext=function(...args){return this.dataset.p204Capture==='true'?{drawImage(){}}:nativeGetContext.apply(this,args)};
+   window.HTMLCanvasElement.prototype.toBlob=function(callback,type,...args){if(this.dataset.p204Capture==='true'){callback(new Blob(['screen fixture pixels'],{type}));return}return nativeToBlob.call(this,callback,type,...args)};
    window.SpeechRecognition=class{start(){window.__rec=this;queueMicrotask(()=>this.onstart?.())}stop(){this.onend?.()}};
+   class LocalRecorder{constructor(stream,options={}){this.stream=stream;this.mimeType=options.mimeType||'audio/webm';this.state='inactive'}start(){this.state='recording';queueMicrotask(()=>this.onstart?.())}stop(){this.state='inactive';queueMicrotask(()=>{this.ondataavailable?.({data:new Blob(['local-only fixture audio'],{type:this.mimeType})});this.onstop?.()})}}
+   LocalRecorder.isTypeSupported=()=>true;Object.defineProperty(window,'MediaRecorder',{configurable:true,value:LocalRecorder});
   });
   await page.goto('http://127.0.0.1:'+server.address().port+'/');
   await page.locator('.p204-shell').waitFor();
@@ -78,7 +92,7 @@ try{
   await page.getByText('Voice is ready').waitFor();
   await page.locator('#p204Text').fill('Hello from canonical voice UI');
   await page.locator('#p204Form').evaluate(form=>form.requestSubmit());
-  await page.getByText('Verified canonical response').waitFor();
+  await page.getByText('Verified canonical response').first().waitFor();
   assert.equal(created,1);
   assert.ok(reads.includes('POST /iphone/api/voice/turn'));
   await page.locator('[data-p204="context:workspace"]').click();
@@ -90,6 +104,39 @@ try{
   assert.equal(active.context.workspace_id,workspace.id);
   await page.locator('[data-p204-tab="context"]').click();
   await page.getByText('Scope: '+workspace.name).waitFor();
+  await page.evaluate(()=>window.vishnuP204.close());
+  localSpeechReady=true;
+  await page.evaluate(()=>window.vishnuP204.open());
+  await page.waitForFunction(()=>window.vishnuP204.state.localSpeech===true);
+  await page.locator('[data-p204-tab="conversation"]').click();
+  await page.locator('#p204Start').click();
+  await page.getByText('Local recording is active. Vishnu will discard the audio after transcription.').waitFor();
+  assert.equal(await page.locator('#p204MuteLabel').textContent(),'Transcribe');
+  await page.locator('#p204Mute').click();
+  await page.getByText('Local offline voice marker 7615').waitFor();
+  assert.equal(localAudioUploads.at(-1)?.type,'audio/webm;codecs=opus');
+  assert.equal(localAudioUploads.at(-1)?.filename,'voice.webm');
+  assert.ok(localAudioUploads.at(-1)?.bytes>0,'local capture uploads recorded audio');
+  assert.ok(voice.some(event=>event.kind==='user_message'&&event.payload.text==='Local offline voice marker 7615'),'local transcript uses the canonical voice turn');
+  await page.getByText('Vishnu is speaking…').waitFor();
+  assert.ok(await page.evaluate(()=>window.__spoken.includes('Verified canonical response')),'spoken turns read the canonical response aloud');
+  const cancelCount=await page.evaluate(()=>window.__synthCancelCount);
+  await page.locator('#p204Orb').click();
+  await page.waitForFunction(count=>window.__synthCancelCount>count, cancelCount);
+  assert.ok(reads.includes('POST /iphone/api/voice/barge'),'the central control interrupts active voice playback through the canonical barge endpoint');
+  await page.locator('[data-p204="context:general"]').click();
+  await page.locator('#p204Share').click();
+  await page.locator('#p204AnalyzeScreen').waitFor({state:'visible'});
+  await page.locator('#p204AnalyzeScreen').click();
+  await page.waitForFunction(()=>document.querySelector('#p204Text').value.includes('Local screen marker 5824'));
+  assert.equal(screenUploads[0]?.type,'image/jpeg');
+  assert.equal(screenUploads[0]?.filename,'screen.jpg');
+  assert.ok(screenUploads[0]?.bytes>0,'the selected frame is sent to the local OCR endpoint only after Analyze Screen is activated');
+  assert.ok(!voice.some(event=>event.kind==='user_message'&&event.payload.text.includes('Local screen marker 5824')),'extracted screen text is not sent until the owner submits the reviewed draft');
+  await page.locator('#p204Form').evaluate(form=>form.requestSubmit());
+  await page.getByText('Verified canonical response').first().waitFor();
+  assert.ok(voice.some(event=>event.kind==='user_message'&&event.payload.text.includes('Local screen marker 5824')),'reviewed screen text enters the canonical voice conversation only on explicit submit');
+  await page.locator('#p204Share').click();
   if(width<500){
     const overflow=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));
     assert.ok(overflow.scroll<=overflow.width+3,'mobile overflow '+JSON.stringify(overflow));
@@ -98,6 +145,13 @@ try{
   await page.locator('#p204End').click();
   await page.waitForFunction(()=>document.querySelector('#p204Root')?.classList.contains('hidden'));
   assert.ok(await page.evaluate(()=>window.__micStops)>0,'End releases microphone tracks');
+  await page.evaluate(()=>window.vishnuP204.open());
+  await page.locator('#p204Root:not(.hidden)').waitFor();
+  await page.locator('.p204-page-head .p204-actions [data-p204="more"]').click();
+  await page.locator('#p204DialogButtons').getByRole('button',{name:'Settings'}).click();
+  await page.locator('#p204DialogButtons').getByRole('button',{name:'AI Settings'}).click();
+  await page.waitForFunction(()=>window.moves.includes('ai-settings'));
+  assert.ok(await page.evaluate(()=>window.moves.includes('closed')),'leaving Voice closes its local session before navigation');
   assert.deepEqual(errors,[],errors.join(' | '));
   await page.close();
  }

@@ -7,6 +7,96 @@ from notifications.service import EVENTS
 
 
 WORK_NOTIFICATION_EVENTS = {
+    "work.goal.created": (
+        "workflow_updates",
+        "Work goal created",
+        "A governed Work goal was created.",
+    ),
+    "work.goal.failed": (
+        "blocked_work",
+        "Work goal stopped",
+        "A governed Work goal could not be completed.",
+    ),
+    "work.plan.created": (
+        "workflow_updates",
+        "Work plan created",
+        "A governed Work plan was created.",
+    ),
+    "work.plan.reviewed": (
+        "workflow_updates",
+        "Work plan reviewed",
+        "A governed Work plan was reviewed.",
+    ),
+    "work.plan.ready": (
+        "workflow_updates",
+        "Work plan ready",
+        "A governed Work plan is ready for its next step.",
+    ),
+    "work.plan.hold": (
+        "needs_review",
+        "Work plan needs review",
+        "A governed Work plan was held for owner review.",
+    ),
+    "work.order.queued": (
+        "workflow_updates",
+        "Work queued",
+        "A governed WorkOrder is queued.",
+    ),
+    "work.order.started": (
+        "workflow_updates",
+        "Work started",
+        "A governed WorkOrder started.",
+    ),
+    "work.order.verifying": (
+        "workflow_updates",
+        "Work verification started",
+        "A governed WorkOrder is being verified.",
+    ),
+    "work.order.reviewing": (
+        "workflow_updates",
+        "Work review started",
+        "A governed WorkOrder is being reviewed.",
+    ),
+    "work.evidence.recorded": (
+        "workflow_updates",
+        "Work evidence recorded",
+        "New evidence was recorded for governed Work.",
+    ),
+    "work.claim.proposed": (
+        "needs_review",
+        "Work claim needs review",
+        "A governed Work completion claim is ready for review.",
+    ),
+    "work.claim.verified": (
+        "workflow_updates",
+        "Work claim verified",
+        "Evidence supports a governed Work completion claim.",
+    ),
+    "work.review.passed": (
+        "workflow_updates",
+        "Work review passed",
+        "A governed Work review passed.",
+    ),
+    "work.retest.started": (
+        "workflow_updates",
+        "Work retest started",
+        "A governed Work retest started.",
+    ),
+    "work.retest.completed": (
+        "workflow_updates",
+        "Work retest completed",
+        "A governed Work retest completed.",
+    ),
+    "work.replan.started": (
+        "workflow_updates",
+        "Work replanning started",
+        "A governed Work plan is being updated.",
+    ),
+    "work.replan.completed": (
+        "workflow_updates",
+        "Work replanned",
+        "A governed Work plan update completed.",
+    ),
     "work.order.waiting_approval": (
         "needs_review",
         "Needs your review",
@@ -108,6 +198,10 @@ class WorkNotificationBridge:
             "plan_id": source.get("plan_id"),
             "task_id": source.get("task_id"),
             "work_order_id": source.get("work_order_id"),
+            "project_id": source.get("project_id"),
+            "work_plan_id": source.get("work_plan_id"),
+            "claim_id": source.get("claim_id"),
+            "evidence_id": source.get("evidence_id"),
             "operation_id": source.get("operation_id"),
             "state": source.get("state"),
             "authority": "notification_projection_only",

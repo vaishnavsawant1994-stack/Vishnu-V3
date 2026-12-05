@@ -34,11 +34,12 @@
     try{
       const conversationId=await ensureConversation(agentId,projectId);
       appendMessage('user',prompt,'creating canonical Work…');
-      if(input)input.value='';
       const response=await fetch(`/iphone/api/agents/${encodeURIComponent(agentId)}/work-requests`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({project_id:projectId,prompt,conversation_id:conversationId})});
       const data=await json(response);
-      appendMessage('assistant',data.message||'Canonical Work created.','Vishnu Work Orchestrator');
-      toast('Canonical Project Work created');
+      const created=data.work?.created===true;
+      appendMessage('assistant',data.message||(created?'Canonical Project Work created.':'Work planning is on hold. No work was dispatched.'),'Vishnu Work Orchestrator');
+      if(created){if(input)input.value='';toast('Canonical Project Work created')}
+      else toast('Work planning is on hold; your request is still in the composer.',true);
     }catch(error){toast(error.message||String(error),true)}finally{button.disabled=false;if(input){input.disabled=false;input.focus()}}
   }
   function enhanceChat(){

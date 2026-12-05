@@ -9,6 +9,8 @@ from tools.registry import ToolRegistry
 def registry(tmp_path):
     settings=SimpleNamespace(data_dir=tmp_path,autonomy_mode='ask')
     reg=ToolRegistry(settings)
+    reg.device_registry=SimpleNamespace(authorize=lambda device_id,scope: device_id=='device-1' and scope=='computer:control')
+    reg.computer_control_enabled=True
     desktop_file.register(reg,settings)
     return reg
 

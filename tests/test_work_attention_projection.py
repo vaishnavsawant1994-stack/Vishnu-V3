@@ -126,6 +126,20 @@ def test_attention_projection_never_duplicates_mapped_waiting_approval():
     assert ids.count("wo-a") == 1
 
 
+def test_attention_projection_pages_stable_sorted_rows_without_changing_page_counts():
+    service = _service()
+    first = service.summary(device_id="device-1", session_id="session-1", limit=2)
+    second = service.summary(device_id="device-1", session_id="session-1", limit=2, offset=2)
+
+    assert first["total_count"] == second["total_count"] == 4
+    assert first["next_offset"] == 2
+    assert second["next_offset"] is None
+    assert first["counts"]["total"] == second["counts"]["total"] == 2
+    assert [item["kind"] for item in first["items"] + second["items"]] == [
+        "uncertain_effect", "approval_required", "verification_failed", "blocked"
+    ]
+
+
 def test_attention_detail_is_stable_and_owner_scoped():
     service = _service()
     result = service.summary(device_id="device-1", session_id="session-1")

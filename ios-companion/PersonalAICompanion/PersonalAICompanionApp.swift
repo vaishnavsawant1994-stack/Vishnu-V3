@@ -117,6 +117,11 @@ struct PersonalAICompanionApp: App {
                         .font(PersonalAITheme.Typography.supporting).foregroundStyle(.secondary)
                 }
                 Section("Local data") {
+                    NavigationLink {
+                        NativeDataStorageView(companion: store)
+                    } label: {
+                        Label("Data & Storage", systemImage: "externaldrive")
+                    }
                     Text("Project/progress continuation metadata can be kept on this iPhone with complete file protection. Device-only files remain on this iPhone; remote view does not grant permanent copy authority.")
                         .font(PersonalAITheme.Typography.supporting).foregroundStyle(.secondary)
                 }

@@ -6,6 +6,59 @@ from projects.store import ProjectStore
 
 
 class ProjectStoreTests(unittest.TestCase):
+    def test_required_project_task_and_milestone_titles_fail_before_persistence(self):
+        with TemporaryDirectory() as folder:
+            store = ProjectStore(Path(folder) / 'projects.sqlite3')
+            with self.assertRaisesRegex(ValueError, 'Project name'):
+                store.create(name='   ')
+            with self.assertRaisesRegex(ValueError, 'Task title'):
+                store.create(name='Invalid task plan', tasks=[{'client_id': 'task-1', 'title': '   '}])
+            with self.assertRaisesRegex(ValueError, 'Milestone title'):
+                store.create(name='Invalid milestone plan', milestones=[{'client_id': 'phase-1', 'title': '   '}])
+            self.assertEqual(store.list(), [])
+
+            project = store.create(name='Valid Project')
+            with self.assertRaisesRegex(ValueError, 'Project name'):
+                store.update(project['id'], {'name': '   '})
+            self.assertEqual(store.get(project['id'])['name'], 'Valid Project')
+            with self.assertRaisesRegex(ValueError, 'Task title'):
+                store.add_task(project['id'], title='   ')
+            with self.assertRaisesRegex(ValueError, 'Milestone title'):
+                store.add_milestone(project['id'], title='   ')
+            self.assertEqual(store.get(project['id'])['tasks'], [])
+            self.assertEqual(store.get(project['id'])['milestones'], [])
+
+    def test_task_dependencies_persist_reject_cross_project_links_and_cycles(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'projects.sqlite3'
+            store = ProjectStore(path)
+            project = store.create(name='Ordered work')
+            other = store.create(name='Separate project')
+            project_id = project['id']
+            first = store.add_task(project_id, title='Prepare source')['tasks'][0]
+            second = next(task for task in store.add_task(project_id, title='Build from source',
+                                                         dependency_task_ids=[first['id']])['tasks']
+                          if task['title'] == 'Build from source')
+            self.assertEqual(second['dependency_task_ids'], [first['id']])
+            self.assertEqual(second['dependencies'][0]['title'], 'Prepare source')
+            self.assertEqual(second['blocked_by_dependencies'][0]['status'], 'planned')
+
+            project = store.update_task(project_id, first['id'], {'status': 'done'})
+            second = next(task for task in project['tasks'] if task['id'] == second['id'])
+            self.assertEqual(second['blocked_by_dependencies'], [])
+            store.update_task(project_id, second['id'], {'dependency_task_ids': []})
+            self.assertEqual(ProjectStore(path).get(project_id)['tasks'][1]['dependency_task_ids'], [])
+
+            foreign = store.add_task(other['id'], title='Foreign task')['tasks'][0]
+            with self.assertRaisesRegex(ValueError, 'does not belong'):
+                store.update_task(project_id, second['id'], {'dependency_task_ids': [foreign['id']]})
+            with self.assertRaisesRegex(ValueError, 'cannot depend on itself'):
+                store.update_task(project_id, second['id'], {'dependency_task_ids': [second['id']]})
+
+            store.update_task(project_id, second['id'], {'dependency_task_ids': [first['id']]})
+            with self.assertRaisesRegex(ValueError, 'cannot contain a cycle'):
+                store.update_task(project_id, first['id'], {'dependency_task_ids': [second['id']]})
+
     def test_activity_feed_can_be_scoped_to_linked_projects(self):
         with TemporaryDirectory() as folder:
             store = ProjectStore(Path(folder) / 'projects.sqlite3')
@@ -61,6 +114,36 @@ class ProjectStoreTests(unittest.TestCase):
             self.assertTrue(store.archive(first['id']))
             self.assertIsNone(store.get(first['id']))
             self.assertEqual([item['name'] for item in store.list()], ['Second'])
+
+    def test_archived_project_rejects_file_source_and_discussion_mutations(self):
+        with TemporaryDirectory() as folder:
+            store = ProjectStore(Path(folder) / 'projects.sqlite3')
+            project = store.create(name='Archive boundary')
+            project_id = project['id']
+            project = store.add_upload(project_id, title='notes.md', media_type='text/markdown', content=b'Original')
+            file_id = next(item['id'] for item in project['files'] if item['title'] == 'notes.md')
+            project = store.add_drive_source(project_id, title='drive.md', media_type='text/markdown',
+                                             content=b'Drive original', provider_file_id='drive-1')
+            drive_file_id = next(item['id'] for item in project['files'] if item.get('source_provider') == 'google_drive')
+            project = store.add_thread(project_id, title='Decision', content='Original question')
+            thread_id = project['threads'][0]['id']
+            store.archive(project_id)
+
+            self.assertIsNone(store.update_file(project_id, file_id, {'is_pinned': True}))
+            self.assertIsNone(store.update_drive_source(project_id, drive_file_id, title='Changed',
+                media_type='text/markdown', content=b'Changed source'))
+            self.assertIsNone(store.add_drive_source(project_id, title='new.md', media_type='text/markdown',
+                content=b'New source', provider_file_id='drive-2'))
+            self.assertIsNone(store.update_thread(project_id, thread_id, {'status': 'resolved'}))
+            self.assertIsNone(store.add_reply(project_id, thread_id, author='owner', content='Late reply'))
+
+            archived = store.get(project_id, include_archived=True)
+            by_title = {item['title']: item for item in archived['files']}
+            self.assertFalse(by_title['notes.md']['is_pinned'])
+            self.assertEqual(by_title['drive.md']['version_count'], 1)
+            self.assertNotIn('new.md', by_title)
+            self.assertEqual(archived['threads'][0]['status'], 'open')
+            self.assertEqual([reply['content'] for reply in archived['threads'][0]['replies']], ['Original question'])
 
     def test_milestone_task_links_stay_consistent_when_moved_or_cleared(self):
         with TemporaryDirectory() as folder:

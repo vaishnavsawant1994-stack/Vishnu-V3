@@ -70,27 +70,30 @@ class AdvancedAutonomy:
     def _emit(self,name,**payload):
         if self.events: self.events.emit(name,**payload)
 
-    def _event(self,kind,*,goal_id=None,plan_id=None,**safe):
+    def _event(self,kind,*,goal_id=None,plan_id=None,_commit=True,_dispatch=True,**safe):
         clean={k:v for k,v in safe.items() if k not in {'prompt','memory','knowledge','secret','token','approval_token','raw_context'}}
         if self._db is not None:
             self._db.execute('INSERT INTO p10_events(goal_id,plan_id,kind,safe_json,created_at) VALUES(?,?,?,?,?)',(goal_id,plan_id,kind,json.dumps(clean,default=str,sort_keys=True)[:4000],time.time()))
-            self._db.execute('DELETE FROM p10_events WHERE id NOT IN (SELECT id FROM p10_events ORDER BY id DESC LIMIT ?)',(self.MAX_HISTORY,)); self._db.commit()
-        self._emit('p10.'+kind,goal_id=goal_id,plan_id=plan_id,**clean)
+            self._db.execute('DELETE FROM p10_events WHERE id NOT IN (SELECT id FROM p10_events ORDER BY id DESC LIMIT ?)',(self.MAX_HISTORY,))
+            if _commit:self._db.commit()
+        if _dispatch:self._emit('p10.'+kind,goal_id=goal_id,plan_id=plan_id,**clean)
 
     def _save_agent(self,agent):
         if self._db is not None:
             self._db.execute('INSERT OR REPLACE INTO agents(id,document) VALUES(?,?)',(agent['id'],json.dumps(agent,sort_keys=True))); self._db.commit()
 
-    def _save_goal(self,goal:dict):
+    def _save_goal(self,goal:dict,*,commit=True):
         goal['updated_at']=time.time()
         if self._db is not None:
-            self._db.execute('INSERT OR REPLACE INTO p10_goals(id,owner_id,document,updated_at) VALUES(?,?,?,?)',(goal['id'],goal['owner_id'],json.dumps(goal,sort_keys=True),goal['updated_at'])); self._db.commit()
+            self._db.execute('INSERT OR REPLACE INTO p10_goals(id,owner_id,document,updated_at) VALUES(?,?,?,?)',(goal['id'],goal['owner_id'],json.dumps(goal,sort_keys=True),goal['updated_at']))
+            if commit:self._db.commit()
         return goal
 
-    def _save_plan(self,plan):
+    def _save_plan(self,plan,*,commit=True):
         plan['updated_at']=time.time()
         if self._db is not None:
-            self._db.execute('INSERT OR REPLACE INTO p10_plans(id,goal_id,owner_id,state,document,updated_at) VALUES(?,?,?,?,?,?)',(plan['id'],plan['goal_id'],plan['owner_id'],plan['state'],json.dumps(plan,sort_keys=True),plan['updated_at'])); self._db.commit()
+            self._db.execute('INSERT OR REPLACE INTO p10_plans(id,goal_id,owner_id,state,document,updated_at) VALUES(?,?,?,?,?,?)',(plan['id'],plan['goal_id'],plan['owner_id'],plan['state'],json.dumps(plan,sort_keys=True),plan['updated_at']))
+            if commit:self._db.commit()
         return plan
 
     def _recover_after_restart(self):
@@ -121,7 +124,17 @@ class AdvancedAutonomy:
     def create_goal(self,description:str,*,owner_id='owner',desired_outcome='',request_id=None,session_id=None,constraints=None,priority=50,deadline=None,privacy='internal',risk='low',allowed_capabilities=None,prohibited_actions=None,success_criteria=None,failure_criteria=None,dependencies=None):
         if not str(description).strip(): raise ValueError('goal description required')
         g=Goal(id=str(uuid.uuid4()),owner_id=str(owner_id),description=str(description)[:4000],desired_outcome=str(desired_outcome)[:2000],request_id=request_id,session_id=session_id,constraints=list(constraints or [])[:30],priority=max(0,min(int(priority),100)),deadline=deadline,privacy=str(privacy),risk=str(risk),allowed_capabilities=list(dict.fromkeys(allowed_capabilities or []))[:50],prohibited_actions=list(dict.fromkeys(prohibited_actions or []))[:50],success_criteria=list(success_criteria or [])[:30],failure_criteria=list(failure_criteria or [])[:30],dependencies=list(dict.fromkeys(dependencies or []))[:50])
-        out=asdict(g); self._save_goal(out); self._event('goal_created',goal_id=g.id,owner_id=g.owner_id,risk=g.risk,privacy=g.privacy); return out
+        out=asdict(g)
+        with self._lock:
+            try:
+                self._save_goal(out,commit=False)
+                self._event('goal_created',goal_id=g.id,_commit=False,_dispatch=False,owner_id=g.owner_id,risk=g.risk,privacy=g.privacy)
+                if self._db is not None:self._db.commit()
+            except Exception:
+                if self._db is not None:self._db.rollback()
+                raise
+        self._emit('p10.goal_created',goal_id=g.id,owner_id=g.owner_id,risk=g.risk,privacy=g.privacy)
+        return out
 
     def goal(self,goal_id,*,owner_id=None):
         if self._db is None: raise KeyError('goal store not configured')
@@ -165,9 +178,20 @@ class AdvancedAutonomy:
         for node in graph:visit(node)
 
     def create_plan(self,goal_id,tasks,*,owner_id='owner'):
-        goal=self.goal(goal_id,owner_id=owner_id); clean=self._validate_tasks(tasks,goal); stamp=time.time()
-        plan={'id':str(uuid.uuid4()),'goal_id':goal_id,'owner_id':owner_id,'state':PlanState.READY.value,'tasks':clean,'replan_count':0,'created_at':stamp,'updated_at':stamp,'security_epoch':None,'device_id':None,'session_id':goal.get('session_id')}
-        self._save_plan(plan); goal['state']=GoalState.READY.value; self._save_goal(goal); self._event('plan_ready',goal_id=goal_id,plan_id=plan['id'],task_count=len(clean)); return plan
+        with self._lock:
+            goal=self.goal(goal_id,owner_id=owner_id); clean=self._validate_tasks(tasks,goal); stamp=time.time()
+            plan={'id':str(uuid.uuid4()),'goal_id':goal_id,'owner_id':owner_id,'state':PlanState.READY.value,'tasks':clean,'replan_count':0,'created_at':stamp,'updated_at':stamp,'security_epoch':None,'device_id':None,'session_id':goal.get('session_id')}
+            goal['state']=GoalState.READY.value
+            try:
+                self._save_plan(plan,commit=False)
+                self._save_goal(goal,commit=False)
+                self._event('plan_ready',goal_id=goal_id,plan_id=plan['id'],_commit=False,_dispatch=False,task_count=len(clean))
+                if self._db is not None:self._db.commit()
+            except Exception:
+                if self._db is not None:self._db.rollback()
+                raise
+        self._emit('p10.plan_ready',goal_id=goal_id,plan_id=plan['id'],task_count=len(clean))
+        return plan
 
     def plan(self,plan_id,*,owner_id=None):
         if self._db is None: raise KeyError('plan store not configured')

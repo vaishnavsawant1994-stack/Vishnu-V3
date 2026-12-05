@@ -5,6 +5,8 @@ import html
 import io
 import json
 import re
+from threading import Lock, RLock
+import uuid
 import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
@@ -116,6 +118,8 @@ class ProductArtifactBuilder:
         self.lifecycle = lifecycle
         self.artifact_root = Path(artifact_root)
         self.artifact_root.mkdir(parents=True, exist_ok=True)
+        self._execution_lock_guard = Lock()
+        self._execution_locks: dict[tuple[str, str], tuple[RLock, int]] = {}
 
     def available_targets(self) -> tuple[str, ...]:
         return LOCAL_BUILD_TARGETS
@@ -193,6 +197,27 @@ class ProductArtifactBuilder:
         return _zip(files)
 
     def execute(self, product_id: str, build_id: str) -> dict:
+        key = (str(product_id), str(build_id))
+        with self._execution_lock_guard:
+            entry = self._execution_locks.get(key)
+            if entry is None:
+                lock = RLock()
+                self._execution_locks[key] = (lock, 1)
+            else:
+                lock, users = entry
+                self._execution_locks[key] = (lock, users + 1)
+        try:
+            with lock:
+                return self._execute_locked(product_id, build_id)
+        finally:
+            with self._execution_lock_guard:
+                current_lock, users = self._execution_locks[key]
+                if users <= 1:
+                    del self._execution_locks[key]
+                else:
+                    self._execution_locks[key] = (current_lock, users - 1)
+
+    def _execute_locked(self, product_id: str, build_id: str) -> dict:
         raw = self._raw_build(product_id, build_id)
         if raw is None:
             raise KeyError(build_id)
@@ -216,8 +241,10 @@ class ProductArtifactBuilder:
         try:
             spec = self._spec_for(raw)
             payload = self._bundle(spec, target)
-            stem = _safe_stem(spec.manifest.get("name", "product"), "product")
-            version = _safe_stem(spec.version, "0.0.0")
+            # Keep generated paths below Windows' legacy path limit when the
+            # owner data directory and user supplied product name are long.
+            stem = _safe_stem(spec.manifest.get("name", "product"), "product")[:16].rstrip("-._") or "product"
+            version = _safe_stem(spec.version, "0.0.0")[:16].rstrip("-._") or "0.0.0"
             filename = f"{stem}-{version}-{target}.zip"
             directory = (self.artifact_root / product_id / build_id).resolve()
             root = self.artifact_root.resolve()
@@ -227,9 +254,15 @@ class ProductArtifactBuilder:
                 raise ArtifactBuilderError("Invalid artifact destination") from exc
             directory.mkdir(parents=True, exist_ok=True)
             final = directory / filename
-            temporary = directory / f".{filename}.tmp"
+            # Separate concurrent retries of the same build before atomically
+            # replacing the canonical artifact. Sharing one .tmp path lets one
+            # request move another request's file out from under it.
+            temporary = directory / f".{uuid.uuid4().hex[:12]}.partial"
             temporary.write_bytes(payload)
-            temporary.replace(final)
+            try:
+                temporary.replace(final)
+            finally:
+                temporary.unlink(missing_ok=True)
             checksum = _sha256(payload)
             if _sha256(final.read_bytes()) != checksum:
                 raise ArtifactBuilderError("Artifact checksum verification failed after write")

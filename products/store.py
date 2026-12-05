@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
 
-from core.sqlite import connect_sqlite, run_script_migration, sqlite_connection
+from core.sqlite import Migration, connect_sqlite, run_migrations, run_script_migration, sqlite_connection
 
 from .models import AI_MODES, PLATFORM_TARGETS, PRODUCT_STATUSES, PRODUCT_TYPES, ensure_choice
 
@@ -146,6 +146,14 @@ class ProductStore:
             CREATE INDEX IF NOT EXISTS idx_product_activity_created ON product_activity(created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_product_builds_product ON product_builds(product_id,created_at DESC);
             """)
+            def add_archive_restore_status(connection):
+                columns = {row["name"] for row in connection.execute("PRAGMA table_info(products)")}
+                if "archived_from_status" not in columns:
+                    connection.execute("ALTER TABLE products ADD COLUMN archived_from_status TEXT")
+
+            run_migrations(con, component="products.store.reversible_archive", migrations=(
+                Migration(1, "preserve product status across archive", add_archive_restore_status),
+            ))
 
     def _activity(self, con, product_id, event_type, message, metadata=None):
         con.execute(
@@ -165,8 +173,8 @@ class ProductStore:
         item["component_count"] = self.component_count(item["id"])
         return item
 
-    def list(self, query="", *, product_type="all", status="all", sort="recent"):
-        clauses = ["status!='archived'"]
+    def list(self, query="", *, product_type="all", status="all", sort="recent", include_archived=False):
+        clauses = [] if include_archived or status == "archived" else ["status!='archived'"]
         values = []
         query = str(query or "").strip()
         if query:
@@ -184,8 +192,9 @@ class ProductStore:
             "name": "name COLLATE NOCASE ASC",
             "created": "created_at DESC",
         }.get(sort, "updated_at DESC")
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with sqlite_connection(self.con()) as con:
-            rows = con.execute(f"SELECT * FROM products WHERE {' AND '.join(clauses)} ORDER BY {order}", values).fetchall()
+            rows = con.execute(f"SELECT * FROM products {where} ORDER BY {order}", values).fetchall()
         return [self._row(row) for row in rows]
 
     def get(self, product_id: str):
@@ -254,8 +263,14 @@ class ProductStore:
         if not values:
             return self.get(product_id)
         values["updated_at"] = _now()
-        assignment = ",".join(f"{key}=?" for key in values)
         with self.lock, sqlite_connection(self.con()) as con:
+            if values.get("status") == "archived":
+                current = con.execute("SELECT status,archived_from_status FROM products WHERE id=?", (product_id,)).fetchone()
+                if current and current["status"] != "archived":
+                    values["archived_from_status"] = current["status"]
+            elif "status" in values:
+                values["archived_from_status"] = None
+            assignment = ",".join(f"{key}=?" for key in values)
             cur = con.execute(f"UPDATE products SET {assignment} WHERE id=?", (*values.values(), product_id))
             if not cur.rowcount:
                 return None
@@ -264,10 +279,36 @@ class ProductStore:
 
     def archive(self, product_id: str) -> bool:
         with self.lock, sqlite_connection(self.con()) as con:
-            cur = con.execute("UPDATE products SET status='archived',updated_at=? WHERE id=?", (_now(), product_id))
-            if cur.rowcount:
-                self._activity(con, product_id, "product.archived", "Product archived")
-            return bool(cur.rowcount)
+            row = con.execute("SELECT status FROM products WHERE id=?", (product_id,)).fetchone()
+            if not row:
+                return False
+            if row["status"] == "archived":
+                return True
+            con.execute(
+                "UPDATE products SET status='archived',archived_from_status=?,updated_at=? WHERE id=?",
+                (row["status"], _now(), product_id),
+            )
+            self._activity(con, product_id, "product.archived", "Product archived")
+            return True
+
+    def restore(self, product_id: str):
+        with self.lock, sqlite_connection(self.con()) as con:
+            row = con.execute(
+                "SELECT status,archived_from_status FROM products WHERE id=?", (product_id,)
+            ).fetchone()
+            if not row:
+                return None
+            if row["status"] != "archived":
+                return self.get(product_id)
+            previous = row["archived_from_status"]
+            if previous not in PRODUCT_STATUSES or previous == "archived":
+                previous = "development"
+            con.execute(
+                "UPDATE products SET status=?,archived_from_status=NULL,updated_at=? WHERE id=?",
+                (previous, _now(), product_id),
+            )
+            self._activity(con, product_id, "product.restored", "Product restored", {"status": previous})
+        return self.get(product_id)
 
     def set_ai_policy(self, product_id: str, policy: dict):
         _reject_embedded_secrets(policy, "ai_policy")
@@ -394,6 +435,14 @@ class ProductStore:
         except sqlite3.IntegrityError as exc:
             raise ValueError(f"Version {version} already exists") from exc
         return {"id": version_id, "product_id": product_id, "version": version, "manifest": manifest, "notes": str(notes or ""), "created_at": stamp}
+
+    def versions(self, product_id: str, *, limit=100):
+        with sqlite_connection(self.con()) as con:
+            rows = con.execute(
+                "SELECT id,product_id,version,manifest_json,notes,created_at FROM product_versions WHERE product_id=? ORDER BY created_at DESC LIMIT ?",
+                (product_id, max(1, min(int(limit), 500))),
+            ).fetchall()
+        return [{**dict(row), 'manifest': _loads(row['manifest_json'], {})} for row in rows]
 
     def request_build(self, product_id: str, *, target: str, version: str | None = None):
         product = self.get(product_id)

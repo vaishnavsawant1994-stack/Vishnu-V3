@@ -48,7 +48,7 @@ class _FakeWorkService:
         self._snapshot = snapshot
         self._resolved_autonomy = autonomy
 
-    def summary(self, *, work_order_limit=500):
+    def summary(self, *, project_limit=100, work_order_limit=500):
         return {
             **self._snapshot,
             "work_orders": [dict(item) for item in self._snapshot.get("work_orders", [])[:work_order_limit]],

@@ -1,0 +1,4243 @@
+{
+  "generated_at": "2026-11-20T22:33:06.107Z",
+  "application": "Main Vishnu PWA",
+  "mode": "loopback Direct Home development",
+  "scope": "Visible controls in the Home landing plus all 18 primary modules; excludes hidden dialogs, expanded secondary states, non-PWA surfaces and exhaustive action outcomes.",
+  "modules": [
+    {
+      "module": "home",
+      "visibleControls": 60,
+      "buttons": 59,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "⌂ Home",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "home"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Work Conversation",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "◌ Chat",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "conversations"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▣ Today",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "today"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▦ Workspaces",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "labs"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "⚗ Labs",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "labs-directory"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "□ Projects",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "projects"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "♧ Agents",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-reference-agents": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "＋ Create",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-reference-create": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "? AI Intelligence",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "ai-intelligence"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "? Memory",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "memory"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "? Files",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "file-preview"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▤ Library",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "knowledge"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▦ Tools",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "tools"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▯ Devices",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "devices"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "◫ More",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "⌁ Live work",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "work"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "⤨ Workflows",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "workflows"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Live Voice",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-p204-entry": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Notifications and Alerts",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-p207-entry": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Global Search",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-reference-search": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "ϟ Command Center",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-command-center-entry": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "⌕ Search",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "♧ Notifications",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "⚙ Settings",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "settings"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Our Products",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-vishnu-our-products-entry": "true"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Capability Forge",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Collapse navigation",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Search",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-reference-search": "",
+            "data-p202b-original": " Search anything… "
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Command Center",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-command-center-entry": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Profile",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-app-module": "settings"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Checking AI status…",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "View system status",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▣ Upcoming meetings Loading Home information… ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "✓ Important tasks Loading Home information… ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "♙ Approval requests Loading Home information… ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "◈ Active work Loading Home information… ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Attach a file",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "textarea",
+          "role": "",
+          "type": "",
+          "name": "Message Vishnu",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-adaptive-composer-bound": "true"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "submit",
+          "name": "Send message",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Start hands-free conversation",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▣ Continue Chat Pick up where you left off ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▣ Today View your day ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "✓ Add task Create a task or reminder ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▣ My Work Tasks and agents ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▦ Workspaces Projects and products ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▤ My Files Find and analyze ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "✦ Create Generate with AI ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "See all ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Primary Vishnu Context",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Conversation options for Primary Vishnu Context",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "View all ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-p2-view-work": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Attention Center",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-open-work-attention": "all"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Edit",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-p2-edit-tools": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▤ Summarize",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▥ Analyze",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "☷ Plan",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "⌘ Code",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▧ Create Image",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "⌕ Research",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        }
+      ]
+    },
+    {
+      "module": "conversations",
+      "visibleControls": 22,
+      "buttons": 20,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Home",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "home"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Conversations",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "conversations"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Today",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "today"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Memory",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "memory"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Knowledge",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "knowledge"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Projects",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "projects"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Agents",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-vishnu-agents-entry": "true"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Activity",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "activities"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Tools",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "tools"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Workflows",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "workflows"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Settings",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "settings"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Owner Controls",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "owner"
+          }
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "search",
+          "name": "Search conversations",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "All",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "all",
+            "data-rp-group": "conversationFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Pinned",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "pinned",
+            "data-rp-group": "conversationFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Archived",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "archived",
+            "data-rp-group": "conversationFilters"
+          }
+        },
+        {
+          "tag": "select",
+          "role": "",
+          "type": "",
+          "name": "Sort conversations",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Primary Vishnu Context No messages yet [object Object] 21 Nov 2026, 03:58",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-conv": "23ecebd7-5820-492b-8fa6-142825b3e654"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Pin Primary Vishnu Context",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-pin": "23ecebd7-5820-492b-8fa6-142825b3e654"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Archive Primary Vishnu Context",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-archive": "23ecebd7-5820-492b-8fa6-142825b3e654"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "",
+          "name": "Open conversation →",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-open-conv": "23ecebd7-5820-492b-8fa6-142825b3e654"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "＋ New chat",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-new-chat": ""
+          }
+        }
+      ]
+    },
+    {
+      "module": "today",
+      "visibleControls": 19,
+      "buttons": 19,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Home",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "home"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Conversations",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "conversations"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Today",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-today": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Memory",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "memory"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Knowledge",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "knowledge"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Projects",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "projects"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Agents",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-vishnu-agents-entry": "true"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Activity",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "activities"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Tools",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "tools"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Workflows",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "workflows"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Settings",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "settings"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Owner Controls",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "owner"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Previous day",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-day": "-1"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Next day",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-day": "1"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "✓ 0 Tasks ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-jump": "tasks"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▦ 0 Meetings ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-jump": "meetings"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▤ 0 Plans ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-jump": "plans"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "☏ New chat",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-new-chat": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "＋ Add task, meeting or plan",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-add": ""
+          }
+        }
+      ]
+    },
+    {
+      "module": "labs",
+      "visibleControls": 27,
+      "buttons": 26,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "⌂ Home",
+          "disabled": false,
+          "target": "nav:home",
+          "dataAttributes": {
+            "data-vos": "nav:home"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▦ Workspaces",
+          "disabled": false,
+          "target": "nav:workspaces",
+          "dataAttributes": {
+            "data-vos": "nav:workspaces"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▷ Work",
+          "disabled": false,
+          "target": "nav:work",
+          "dataAttributes": {
+            "data-vos": "nav:work"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▱ Projects",
+          "disabled": false,
+          "target": "nav:projects",
+          "dataAttributes": {
+            "data-vos": "nav:projects"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "♧ Agents",
+          "disabled": false,
+          "target": "nav:agents",
+          "dataAttributes": {
+            "data-vos": "nav:agents"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "✧ Create",
+          "disabled": false,
+          "target": "nav:create",
+          "dataAttributes": {
+            "data-vos": "nav:create"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "◫ Memory & Knowledge",
+          "disabled": false,
+          "target": "nav:memory",
+          "dataAttributes": {
+            "data-vos": "nav:memory"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "☷ Apps & Capabilities",
+          "disabled": false,
+          "target": "nav:tools",
+          "dataAttributes": {
+            "data-vos": "nav:tools"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▣ Devices",
+          "disabled": false,
+          "target": "nav:devices",
+          "dataAttributes": {
+            "data-vos": "nav:devices"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "⌁ Activity",
+          "disabled": false,
+          "target": "nav:activities",
+          "dataAttributes": {
+            "data-vos": "nav:activities"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "⚙ Settings",
+          "disabled": false,
+          "target": "nav:settings",
+          "dataAttributes": {
+            "data-vos": "nav:settings"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "←",
+          "disabled": false,
+          "target": "back",
+          "dataAttributes": {
+            "data-vos": "back"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Personal ▾",
+          "disabled": false,
+          "target": "workspaces",
+          "dataAttributes": {
+            "data-vos": "workspaces"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "⌕ Search or command Ctrl K",
+          "disabled": false,
+          "target": "command",
+          "dataAttributes": {
+            "data-vos": "command"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "♢ Attention",
+          "disabled": false,
+          "target": "attention",
+          "dataAttributes": {
+            "data-vos": "attention"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open classic library",
+          "disabled": false,
+          "target": "classic-workspaces",
+          "dataAttributes": {
+            "data-vos": "classic-workspaces"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Bring in existing Workspaces",
+          "disabled": false,
+          "target": "import-legacy-list",
+          "dataAttributes": {
+            "data-vos": "import-legacy-list"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "＋ New Workspace",
+          "disabled": false,
+          "target": "create",
+          "dataAttributes": {
+            "data-vos": "create"
+          }
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "",
+          "name": "Search workspaces",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-vos-input": "workspace-search"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "All",
+          "disabled": false,
+          "target": "filter:all",
+          "dataAttributes": {
+            "data-vos": "filter:all"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Pinned",
+          "disabled": false,
+          "target": "filter:pinned",
+          "dataAttributes": {
+            "data-vos": "filter:pinned"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Active",
+          "disabled": false,
+          "target": "filter:active",
+          "dataAttributes": {
+            "data-vos": "filter:active"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Business",
+          "disabled": false,
+          "target": "filter:business",
+          "dataAttributes": {
+            "data-vos": "filter:business"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Development",
+          "disabled": false,
+          "target": "filter:software",
+          "dataAttributes": {
+            "data-vos": "filter:software"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Research",
+          "disabled": false,
+          "target": "filter:research",
+          "dataAttributes": {
+            "data-vos": "filter:research"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Archived",
+          "disabled": false,
+          "target": "filter:archived",
+          "dataAttributes": {
+            "data-vos": "filter:archived"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Create Workspace",
+          "disabled": false,
+          "target": "create",
+          "dataAttributes": {
+            "data-vos": "create"
+          }
+        }
+      ]
+    },
+    {
+      "module": "labs-directory",
+      "visibleControls": 29,
+      "buttons": 29,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Go back",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-section-back": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Close Labs & modules",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-section-close": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Workspaces",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "labs"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Projects",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "projects"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Visualize",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "visualize"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Agents",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-href": "/web/agents.html"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Products",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-href": "/web/our-products.html"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Home",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "home"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Conversations",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "conversations"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Today",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "today"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Global Search",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "search"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open AI Intelligence & Models",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "ai-intelligence"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Memory",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "memory"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open My Files & AI Analysis",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "file-preview"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Knowledge & Notes",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "knowledge"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Activity",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "activities"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Live Work",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "work"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Workflows",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "workflows"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Apps & Tools",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "tools"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Trusted Devices",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "devices"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Mission Control",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "dashboard"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Settings",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "settings"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Vishnu Owner",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "owner"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open System Status",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-module": "system"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Capability Forge",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-href": "/capabilities/forge"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Production readiness",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-href": "/capabilities/forge/production-readiness"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Advanced Settings",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-lab-settings": "advanced"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Voice Lab",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-open-voice-lab": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Skills Lab",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-open-skills-lab": ""
+          }
+        }
+      ]
+    },
+    {
+      "module": "projects",
+      "visibleControls": 14,
+      "buttons": 11,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "+ New project",
+          "disabled": false,
+          "target": "new-project",
+          "dataAttributes": {
+            "data-project-action": "new-project",
+            "data-bound": "1"
+          }
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "search",
+          "name": "Search projects",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "All projects",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-project-filter": "all"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Active",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-project-filter": "active"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Needs review",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-project-filter": "needs_review"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Completed",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-project-filter": "completed"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Archived",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-project-filter": "archived"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Manage folders",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Create project folder",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "select",
+          "role": "",
+          "type": "",
+          "name": "Filter by project folder",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "select",
+          "role": "",
+          "type": "",
+          "name": "Sort projects",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Grid view",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-project-view": "grid"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "List view",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-project-view": "list"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Create walkthrough data",
+          "disabled": false,
+          "target": "create-walkthrough",
+          "dataAttributes": {
+            "data-project-action": "create-walkthrough",
+            "data-bound": "1"
+          }
+        }
+      ]
+    },
+    {
+      "module": "search",
+      "visibleControls": 21,
+      "buttons": 13,
+      "unlabeled": 0,
+      "disabled": 1,
+      "controls": [
+        {
+          "tag": "input",
+          "role": "",
+          "type": "search",
+          "name": "Search all Vishnu resources",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Clear search",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-action": "clear"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "submit",
+          "name": "Run search",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "⌕ All",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-category": "all"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "◉ Chats",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-category": "conversations"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▦ Workspaces",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-category": "workspaces"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "⬡ Projects",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-category": "projects"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▤ Files",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-category": "files"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▣ Work",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-category": "work"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "♧ Agents",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-category": "agents"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "▧ Knowledge",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-category": "knowledge"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "✧ Memory",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-category": "memory"
+          }
+        },
+        {
+          "tag": "select",
+          "role": "",
+          "type": "",
+          "name": "Relevance Most recent Oldest Title",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-filter": "sort"
+          }
+        },
+        {
+          "tag": "select",
+          "role": "",
+          "type": "",
+          "name": "Any time Today Last 7 days Last 30 days Custom range (UTC)",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-filter": "time"
+          }
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "date",
+          "name": "From date UTC",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-filter": "dateFrom"
+          }
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "date",
+          "name": "To date UTC",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-filter": "dateTo"
+          }
+        },
+        {
+          "tag": "select",
+          "role": "",
+          "type": "",
+          "name": "All workspaces",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-filter": "workspace"
+          }
+        },
+        {
+          "tag": "select",
+          "role": "",
+          "type": "",
+          "name": "All projects",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-filter": "project"
+          }
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "",
+          "name": "Search tag",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-filter": "tag"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Reset",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-action": "reset"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Clear all",
+          "disabled": true,
+          "target": "",
+          "dataAttributes": {
+            "data-gs-action": "clear-recent"
+          }
+        }
+      ]
+    },
+    {
+      "module": "ai-intelligence",
+      "visibleControls": 20,
+      "buttons": 12,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Refresh",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-ai-refresh": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Overview",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-ai-tab": "Overview"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Models",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-ai-tab": "Models"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Providers",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-ai-tab": "Providers"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Routing",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-ai-tab": "Routing"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Reasoning",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-ai-tab": "Reasoning"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Tools & Agents",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-ai-tab": "Tools & Agents"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Usage & Costs",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-ai-tab": "Usage & Costs"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Advanced",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-ai-tab": "Advanced"
+          }
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "checkbox",
+          "name": "Intelligence layer Allow the configured reasoning layer to apply these settings.",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "select",
+          "role": "",
+          "type": "",
+          "name": "Standard Smart Deep Offline",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "select",
+          "role": "",
+          "type": "",
+          "name": "Fast Balanced Quality",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "number",
+          "name": "Maximum models per request",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "checkbox",
+          "name": "Automatic escalation Allow supported requests to use the configured escalation policy.",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "checkbox",
+          "name": "Verification Use configured response verification where available.",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "checkbox",
+          "name": "Performance learning Record governed performance signals for recommendations.",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "number",
+          "name": "Maximum cost per request",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "submit",
+          "name": "Save Changes",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Models & Intelligence Settings",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-open-settings": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open AI Providers",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-open-providers": ""
+          }
+        }
+      ]
+    },
+    {
+      "module": "memory",
+      "visibleControls": 26,
+      "buttons": 25,
+      "unlabeled": 0,
+      "disabled": 1,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Home",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-nav": "home"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Conversations",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-nav": "conversations"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Today",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-nav": "today"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Memory",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-nav": "memory"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Knowledge",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-nav": "knowledge"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Projects",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-nav": "projects"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Agents",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-vishnu-agents-entry": "true"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Activity",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-nav": "activities"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Tools",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-nav": "tools"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Workflows",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-nav": "workflows"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Settings",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-nav": "settings"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Owner Controls",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-nav": "owner"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Ambient",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-view": "ambient"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Tree",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-view": "tree"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Graph",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-view": "graph"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "switch",
+          "type": "",
+          "name": "Ambient memory enabled",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-enabled": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "",
+          "name": "Scan enabled sources",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-scan": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "",
+          "name": "View all",
+          "disabled": true,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-review-all": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "switch",
+          "type": "",
+          "name": "Chats source on",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-source": "chats"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "",
+          "name": "Manage",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-manage": "files"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "switch",
+          "type": "",
+          "name": "Projects source off",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-source": "projects"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "switch",
+          "type": "",
+          "name": "Files source off",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-source": "files"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "",
+          "name": "Pause 1 hour",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-pause": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "",
+          "name": "Select",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-exclude": ""
+          }
+        },
+        {
+          "tag": "select",
+          "role": "",
+          "type": "",
+          "name": "Memory retention",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-retention": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "",
+          "name": "View",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-mx-activity": ""
+          }
+        }
+      ]
+    },
+    {
+      "module": "file-preview",
+      "visibleControls": 8,
+      "buttons": 6,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Refresh",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-p3fl-refresh": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Project files",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-p3fl-view": "files"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Agents",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-vishnu-agents-entry": "true"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Trash",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-p3fl-view": "trash"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Connected Storage",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-p3fl-view": "storage"
+          }
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "search",
+          "name": "Search project files",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-p3fl-query": ""
+          }
+        },
+        {
+          "tag": "select",
+          "role": "",
+          "type": "",
+          "name": "All types",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-p3fl-type": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Clear filters",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-p3fl-clear": ""
+          }
+        }
+      ]
+    },
+    {
+      "module": "knowledge",
+      "visibleControls": 15,
+      "buttons": 14,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "＋ New",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-new": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Import",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-import": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Export archive",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-export": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Refresh",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-refresh": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Overview",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-view": "overview"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Knowledge",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-view": "knowledge"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Notes",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-view": "notes"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Sources",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-view": "sources"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Collections",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-view": "collections"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Shared",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-view": "shared"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Trash",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-view": "trash"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "＋",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-collection": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "All authorized knowledge 0",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-collection-filter": "all"
+          }
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "search",
+          "name": "Search knowledge and notes",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-query": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Upload source",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-kn-upload": ""
+          }
+        }
+      ]
+    },
+    {
+      "module": "tools",
+      "visibleControls": 30,
+      "buttons": 28,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Home",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "home"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Conversations",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "conversations"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Today",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "today"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Memory",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "memory"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Knowledge",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "knowledge"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Projects",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "projects"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Agents",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-vishnu-agents-entry": "true"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Activity",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "activities"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Tools",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "tools"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Workflows",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "workflows"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Settings",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "settings"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Owner Controls",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "owner"
+          }
+        },
+        {
+          "tag": "a",
+          "role": "",
+          "type": "",
+          "name": "Manage API and MCP capabilities",
+          "disabled": false,
+          "target": "/capabilities/",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "search",
+          "name": "Search tools",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "All tools",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "all",
+            "data-rp-group": "toolFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Research",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "research",
+            "data-rp-group": "toolFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Create",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "create",
+            "data-rp-group": "toolFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Analyze",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "analyze",
+            "data-rp-group": "toolFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Plan",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "plan",
+            "data-rp-group": "toolFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Connected services",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "connected",
+            "data-rp-group": "toolFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Web research Search and summarize current public information. ● Available",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-tool-select": "web-research"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Use in chat",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-tool-use": "project-planning"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "File analysis Ask questions about documents you add. ● Permission blocked",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-tool-select": "file-analysis"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Image creation Generate visuals from a prompt. ● Setup required",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-tool-select": "image-creation"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Writing & documents Draft, rewrite, and organize content. ● Available",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-tool-select": "writing-documents"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Project planning Turn goals into an editable plan. ● Available",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-tool-select": "project-planning"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Setup",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-manage-service": "home_assistant"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Start with Vishnu",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-tool-use": "web-research"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "☏ New chat",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-new-chat": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Manage connections ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-manage-connections": ""
+          }
+        }
+      ]
+    },
+    {
+      "module": "devices",
+      "visibleControls": 4,
+      "buttons": 4,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Go back",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-section-back": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Close Trusted Devices",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-section-close": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Refresh",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Details",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-device-detail": "1626699a-d32e-4616-a4a7-a0aa39b194a6"
+          }
+        }
+      ]
+    },
+    {
+      "module": "activities",
+      "visibleControls": 26,
+      "buttons": 22,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Home",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "home"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Conversations",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "conversations"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Today",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "today"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Memory",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "memory",
+            "data-rp-group": "activityFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Knowledge",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "knowledge",
+            "data-rp-group": "activityFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Projects",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "projects",
+            "data-rp-group": "activityFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Activity",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "activities"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Tools",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "tools"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Workflows",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "workflows"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Settings",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "settings"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Owner Controls",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "owner"
+          }
+        },
+        {
+          "tag": "select",
+          "role": "",
+          "type": "",
+          "name": "Activity date range",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "search",
+          "name": "Search activity",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "search",
+          "name": "Project ID",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "search",
+          "name": "System or integration",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "All activity",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "all",
+            "data-rp-group": "activityFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Chats",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "chats",
+            "data-rp-group": "activityFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Tasks",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "tasks",
+            "data-rp-group": "activityFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Selected Model · self_hosted Other 21 Nov 2026, 04:03 ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-activity": "594041e8-2da3-487f-8e63-9033a9bf9dfa"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Selected Model · self_hosted Other 21 Nov 2026, 04:02 ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-activity": "4685b006-2140-443d-90fa-e1c2c616a297"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Selected Model · self_hosted Other 21 Nov 2026, 04:00 ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-activity": "06fe2898-bd62-4ff6-9223-0e995b35caec"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Life Graph.Timeline.Inspected Owner action · 1626699a-d32e-4616-a4a7-a0aa39b194a6 Other 21 Nov 2026, 04:00 ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-activity": "38c2c003-9e99-41a6-a4a5-2322a5dad96d"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Selected Model · self_hosted Other 21 Nov 2026, 03:59 ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-activity": "b80fc052-76d6-4d28-a025-d63677d5f6f9"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Selected Model · self_hosted Other 21 Nov 2026, 03:58 ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-activity": "6e8534ef-4259-48e3-914d-adbd9310efd2"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "☏ New chat",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-new-chat": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "＋ Add task, meeting or plan",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-add": ""
+          }
+        }
+      ]
+    },
+    {
+      "module": "work",
+      "visibleControls": 3,
+      "buttons": 3,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Home",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-live-work-home": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Workflows",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-live-work-workflows": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Refresh",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-live-work-refresh": ""
+          }
+        }
+      ]
+    },
+    {
+      "module": "dashboard",
+      "visibleControls": 10,
+      "buttons": 10,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Refresh overview",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-dashboard-refresh": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open System Status diagnostics",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-dashboard-module": "system"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Models & Intelligence settings",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-dashboard-module": "models"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Review trusted devices",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-dashboard-module": "devices"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "View workflows",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-dashboard-module": "workflows"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Review automations and workflows",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-dashboard-module": "automations"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Live Work",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-dashboard-module": "work"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Review Attention Center",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-dashboard-module": "attention"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Open Data & Storage",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-dashboard-module": "storage"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Review Apps & Tools",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-dashboard-module": "integrations"
+          }
+        }
+      ]
+    },
+    {
+      "module": "settings",
+      "visibleControls": 23,
+      "buttons": 23,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Go back",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-home-back": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "P Vishnu Owner Connected Manage account ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-open-owner": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Profile Personal details and sign-in methods ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "profile"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Appearance Theme, color and density ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "appearance"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Accessibility Text size, motion and contrast ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "accessibility"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Notifications Choose which alerts Vishnu sends ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "notifications"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Chat preferences Choose how conversations work ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "chat"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Privacy & data Control saved information and privacy ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "data"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Language & region App language, dates, times and regional formats ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "personal"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Models Choose and configure AI models ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "models"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Voice Voice settings, languages and speech ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "voice"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Memory & Privacy Control what AI remembers ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "memory"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Apps & Tools Manage connected apps and tools ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "apps"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Approvals Review and control approval settings ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "approvals"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Manage ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "models"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Security Authentication, sessions and recovery ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "security"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Data & Storage Where data lives and how it syncs ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "storage"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Privacy Manage memory access and privacy controls ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "memory"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Devices Manage trusted devices and permissions ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "devices"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "System Runtime, diagnostics and health ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "system"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Computer & Browser Control Runtime status, trusted device and safety boundary ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "computer-control"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "About & Updates Build identity and update support ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "about"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Advanced Developer and qualification controls ›",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-settings-section": "advanced"
+          }
+        }
+      ]
+    },
+    {
+      "module": "workflows",
+      "visibleControls": 20,
+      "buttons": 19,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Home",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "home"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Conversations",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "conversations"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Today",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "today"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Memory",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "memory"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Knowledge",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "knowledge"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Projects",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "projects"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Agents",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-vishnu-agents-entry": "true"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Activity",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "activities"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Tools",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "tools"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Workflows",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "workflows"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Settings",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "settings"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Owner Controls",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-nav": "owner"
+          }
+        },
+        {
+          "tag": "input",
+          "role": "",
+          "type": "search",
+          "name": "Search workflows",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "◷ Run history",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-run-history": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "All",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "all",
+            "data-rp-group": "workflowFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Active",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "active",
+            "data-rp-group": "workflowFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Paused",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "paused",
+            "data-rp-group": "workflowFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Needs review",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-filter": "needs_review",
+            "data-rp-group": "workflowFilters"
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "☏ New chat",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-new-chat": ""
+          }
+        },
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "＋ Create workflow ⌄",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {
+            "data-rp-create-workflow": ""
+          }
+        }
+      ]
+    },
+    {
+      "module": "system",
+      "visibleControls": 1,
+      "buttons": 1,
+      "unlabeled": 0,
+      "disabled": 0,
+      "controls": [
+        {
+          "tag": "button",
+          "role": "",
+          "type": "button",
+          "name": "Refresh status",
+          "disabled": false,
+          "target": "",
+          "dataAttributes": {}
+        }
+      ]
+    }
+  ]
+}

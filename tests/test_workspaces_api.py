@@ -72,6 +72,7 @@ def test_workspace_api_requires_trust_for_reads_and_fresh_trusted_context_for_wr
         client = make_client(Path(directory) / 'workspaces.sqlite3')
         anonymous = TestClient(client.app)
         assert anonymous.get('/iphone/api/workspaces').status_code == 401
+        assert anonymous.get('/iphone/api/workspaces/missing/backup').status_code == 401
         created = client.post('/iphone/api/workspaces', json={
             'name': 'Personal workspace', 'description': 'A genuine persisted owner record', 'workspace_type': 'personal'})
         assert created.status_code == 201, created.text
@@ -105,6 +106,95 @@ def test_reference_fixture_is_explicit_idempotent_and_studio_saves_only_layout()
         assert rejected.status_code==422
 
 
+def test_workspace_backup_restores_profile_canonical_references_and_studio_as_new_record():
+    with TemporaryDirectory() as directory:
+        projects = ProjectStore(Path(directory) / 'projects.sqlite3')
+        project = projects.create(name='Canonical source', goal='Keep the source record intact')
+        client = make_client(Path(directory) / 'workspaces.sqlite3', projects)
+        original = client.post('/iphone/api/workspaces', json={
+            'name': 'Portable Workspace', 'description': 'Keep my setup', 'workspace_type': 'research'}).json()['workspace']
+        wid = original['id']
+        client.patch(f'/iphone/api/workspaces/{wid}', json={'is_pinned': True})
+        assert client.post(f'/iphone/api/workspaces/{wid}/resources', json={
+            'resource_type': 'project', 'resource_id': project['id']}).status_code == 201
+        layout = {'version': 1, 'mode': 'grid', 'split_ratio': 50, 'panels': [
+            {'type': 'project', 'resource_type': 'project', 'resource_id': project['id'], 'x': 0, 'y': 0}]}
+        assert client.put(f'/iphone/api/workspaces/{wid}/studio/views', json={
+            'name': 'Research board', 'layout': layout}).status_code == 200
+
+        backup_response = client.get(f'/iphone/api/workspaces/{wid}/backup')
+        assert backup_response.status_code == 200
+        assert backup_response.headers['cache-control'] == 'no-store'
+        backup = backup_response.json()
+        assert backup['format'] == 'vishnu.workspace-backup' and backup['version'] == 1
+        assert backup['references'] == {'projects': [project['id']], 'knowledge': [], 'agents': []}
+        assert 'owner_id' not in backup['profile'] and 'status' not in backup['profile']
+
+        restored = client.post('/iphone/api/workspaces/backup/restore', json=backup)
+        assert restored.status_code == 201, restored.text
+        result = restored.json()
+        assert result['created_new_workspace'] is True
+        assert result['workspace']['id'] != wid
+        assert result['workspace']['name'] == 'Portable Workspace'
+        assert result['workspace']['is_pinned'] is True
+        assert result['restored_references']['projects'] == [project['id']]
+        assert result['skipped_references'] == []
+        views = client.get(f"/iphone/api/workspaces/{result['workspace']['id']}/studio/views").json()['views']
+        assert [(view['name'], view['layout']) for view in views] == [('Research board', layout)]
+        assert projects.get(project['id'])['name'] == 'Canonical source'
+
+
+def test_workspace_backup_restore_revalidates_missing_references_and_rejects_unknown_schema():
+    with TemporaryDirectory() as directory:
+        client = make_client(Path(directory) / 'workspaces.sqlite3')
+        payload = {
+            'format': 'vishnu.workspace-backup', 'version': 1,
+            'profile': {'name': 'Restored', 'description': '', 'workspace_type': 'personal', 'is_pinned': False},
+            'references': {'projects': ['missing-project'], 'knowledge': [], 'agents': []},
+            'studio_views': [{'name': 'Invalid view', 'layout': {'panels': [{'type': 'unsafe'}]}}],
+        }
+        restored = client.post('/iphone/api/workspaces/backup/restore', json=payload)
+        assert restored.status_code == 201, restored.text
+        result = restored.json()
+        assert result['skipped_references'] == [
+            {'type': 'project', 'id': 'missing-project', 'reason': 'missing_or_not_permitted'}]
+        assert result['restored_references']['projects'] == []
+        assert result['skipped_studio_views'] == ['Invalid view']
+        assert client.get('/iphone/api/workspaces').json()['counts']['all'] == 1
+        payload['version'] = 2
+        assert client.post('/iphone/api/workspaces/backup/restore', json=payload).status_code == 422
+        payload['version'] = 1
+        payload['profile']['owner_id'] = 'attacker'
+        assert client.post('/iphone/api/workspaces/backup/restore', json=payload).status_code == 422
+
+
+def test_workspace_backup_restore_skips_knowledge_outside_current_device_scope():
+    class RestrictedRegistry(Registry):
+        def authorize(self, device, scope):
+            return device == 'trusted-1' and scope == 'ai:chat'
+
+    class PrivateKnowledge:
+        def detail(self, document_id, include_history=False):
+            if document_id == 'private-doc':
+                return {'id': document_id, 'current': True, 'access_class': 'private'}
+            return None
+
+    with TemporaryDirectory() as directory:
+        client = make_client(Path(directory) / 'workspaces.sqlite3',
+                             knowledge_store=PrivateKnowledge(), registry=RestrictedRegistry())
+        payload = {
+            'format': 'vishnu.workspace-backup', 'version': 1,
+            'profile': {'name': 'Scoped restore', 'description': '', 'workspace_type': 'personal', 'is_pinned': False},
+            'references': {'projects': [], 'knowledge': ['private-doc'], 'agents': []},
+            'studio_views': [],
+        }
+        result = client.post('/iphone/api/workspaces/backup/restore', json=payload)
+        assert result.status_code == 201, result.text
+        assert result.json()['restored_references']['knowledge'] == []
+        assert result.json()['skipped_references'] == [
+            {'type': 'knowledge', 'id': 'private-doc', 'reason': 'missing_or_not_permitted'}]
+
+
 def test_workspace_write_rejects_session_without_trusted_request_context():
     with TemporaryDirectory() as directory:
         app = FastAPI()
@@ -123,6 +213,11 @@ def test_workspace_can_link_a_real_canonical_project_without_copying_it():
         workspace=client.post('/iphone/api/workspaces',json={'name':'Healthcare','workspace_type':'business'}).json()['workspace']
         linked=client.post(f"/iphone/api/workspaces/{workspace['id']}/resources",json={'resource_type':'project','resource_id':project['id']})
         assert linked.status_code==201,linked.text
+        searchable = client.get('/iphone/api/workspaces', params={'q': 'patient CRM'})
+        assert searchable.status_code == 200, searchable.text
+        assert searchable.json()['workspaces'][0]['id'] == workspace['id']
+        assert searchable.json()['workspaces'][0]['searchable_projects'][0]['name'] == 'Patient CRM implementation'
+        assert client.get('/iphone/api/workspaces', params={'q': 'missing project term'}).json()['workspaces'] == []
         document=linked.json()
         assert document['workspace']['linked_project_count']==1
         assert document['projects'][0]['project']['id']==project['id']
@@ -183,12 +278,21 @@ def test_workspace_can_link_and_unlink_permitted_canonical_knowledge_without_cop
                              json={'resource_type': 'knowledge', 'resource_id': public['id']})
         assert linked.status_code == 201, linked.text
         assert knowledge.detail(public['id'])['title'] == 'Architecture'
+        searchable = client.get('/iphone/api/workspaces', params={'q': 'Architecture'})
+        assert searchable.status_code == 200, searchable.text
+        assert searchable.json()['workspaces'][0]['id'] == workspace['id']
+        assert searchable.json()['workspaces'][0]['searchable_knowledge'] == [
+            {'title': 'Architecture', 'filename': 'architecture.md'}]
         denied = client.post(f"/iphone/api/workspaces/{workspace['id']}/resources",
                              json={'resource_type': 'knowledge', 'resource_id': private['id']})
         assert denied.status_code == 404
 
         without_knowledge_scope = make_client(Path(directory) / 'workspaces.sqlite3', knowledge_store=knowledge)
         assert without_knowledge_scope.get('/iphone/api/workspaces/resources/knowledge').status_code == 403
+        no_scope_list = without_knowledge_scope.get('/iphone/api/workspaces')
+        assert no_scope_list.status_code == 200, no_scope_list.text
+        assert no_scope_list.json()['workspaces'][0]['searchable_knowledge'] == []
+        assert without_knowledge_scope.get('/iphone/api/workspaces', params={'q': 'Architecture'}).json()['workspaces'] == []
         assert without_knowledge_scope.post(f"/iphone/api/workspaces/{workspace['id']}/resources",
                                             json={'resource_type': 'knowledge', 'resource_id': public['id']}).status_code == 403
 
@@ -200,7 +304,56 @@ def test_workspace_can_link_and_unlink_permitted_canonical_knowledge_without_cop
         gc.collect()
 
 
-def test_workspace_knowledge_link_migration_preserves_existing_project_references():
+def test_workspace_can_link_and_unlink_canonical_agent_references_without_granting_access():
+    class Workforce:
+        def __init__(self):
+            self.agent = {'id': 'agent-reference-1', 'name': 'Research Agent', 'role': 'research',
+                          'description': 'Find and summarize sources.', 'system_owned': False,
+                          'instructions': 'private agent instructions', 'tools': ['web_search']}
+
+        def catalog(self):
+            return [self.agent]
+
+        def detail(self, agent_id):
+            if agent_id != self.agent['id']:
+                raise KeyError(agent_id)
+            return self.agent
+
+    with TemporaryDirectory() as directory:
+        workforce = Workforce()
+        path = Path(directory) / 'workspaces.sqlite3'
+        client = make_client(path, workforce=workforce)
+        workspace = client.post('/iphone/api/workspaces', json={'name': 'Research'}).json()['workspace']
+
+        picker = client.get('/iphone/api/workspaces/resources/agents')
+        assert picker.status_code == 200, picker.text
+        assert picker.json()['agents'] == [{key: workforce.agent[key] for key in
+                                            ('id', 'name', 'role', 'description', 'system_owned')}]
+        linked = client.post(f"/iphone/api/workspaces/{workspace['id']}/resources",
+                             json={'resource_type': 'agent', 'resource_id': workforce.agent['id']})
+        assert linked.status_code == 201, linked.text
+        references = client.get(f"/iphone/api/workspaces/{workspace['id']}/resources/agents")
+        assert references.status_code == 200, references.text
+        assert references.json()['agents'] == [{key: workforce.agent[key] for key in
+                                                ('id', 'name', 'role', 'description', 'system_owned')}]
+        assert 'instructions' not in references.json()['agents'][0]
+        workspace_list = client.get('/iphone/api/workspaces', params={'q': 'Research Agent'})
+        assert workspace_list.status_code == 200, workspace_list.text
+        assert workspace_list.json()['workspaces'][0]['linked_agent_count'] == 1
+        assert workspace_list.json()['workspaces'][0]['searchable_agents'] == [
+            {'name': 'Research Agent', 'role': 'research', 'description': 'Find and summarize sources.'}]
+
+        unlinked = client.delete(f"/iphone/api/workspaces/{workspace['id']}/resources/agents/{workforce.agent['id']}")
+        assert unlinked.status_code == 200, unlinked.text
+        assert client.get(f"/iphone/api/workspaces/{workspace['id']}/resources/agents").json()['agents'] == []
+        assert workforce.detail(workforce.agent['id'])['id'] == workforce.agent['id']
+        assert client.post(f"/iphone/api/workspaces/{workspace['id']}/resources",
+                           json={'resource_type': 'agent', 'resource_id': 'missing'}).status_code == 404
+        assert TestClient(client.app).get('/iphone/api/workspaces/resources/agents').status_code == 401
+        gc.collect()
+
+
+def test_workspace_agent_link_migration_preserves_existing_project_and_knowledge_references():
     with TemporaryDirectory() as directory:
         path = Path(directory) / 'workspaces.sqlite3'
         con = connect_sqlite(path)
@@ -219,6 +372,9 @@ def test_workspace_knowledge_link_migration_preserves_existing_project_reference
         assert migrated.linked_projects('owner', 'ws-1') == [{'resource_id': 'project-1', 'created_at': 'now'}]
         migrated.link_resource('owner', 'ws-1', 'knowledge', 'knowledge-1')
         assert [row['resource_id'] for row in migrated.linked_resources('owner', 'ws-1', 'knowledge')] == ['knowledge-1']
+        migrated.link_resource('owner', 'ws-1', 'agent', 'agent-1')
+        assert migrated.linked_projects('owner', 'ws-1') == [{'resource_id': 'project-1', 'created_at': 'now'}]
+        assert [row['resource_id'] for row in migrated.linked_resources('owner', 'ws-1', 'agent')] == ['agent-1']
 
 
 def test_workspace_library_counts_only_real_canonical_files_and_project_team_members():
@@ -226,7 +382,7 @@ def test_workspace_library_counts_only_real_canonical_files_and_project_team_mem
         def get(self, project_id):
             if project_id != 'project-1':
                 return None
-            return {'id': project_id, 'name': 'Vishnu', 'status': 'active', 'files': [{}, {}], 'tasks': []}
+            return {'id': project_id, 'name': 'Vishnu', 'status': 'active', 'files': [{}, {}, {'trashed_at': '2026-11-16T00:00:00Z'}], 'tasks': []}
 
     class Workforce:
         def project_team(self, project_id):

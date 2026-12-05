@@ -5,6 +5,8 @@ import threading
 import urllib.parse
 import urllib.request
 
+import pytest
+
 from ui.native_auth import LoopbackCallback, make_pkce_pair
 
 
@@ -48,6 +50,49 @@ def test_desktop_callback_wait_can_be_cancelled():
     assert outcome.get("cancelled") is True
 
 
+def test_capability_requests_ignore_ambient_proxy_settings(monkeypatch):
+    pytest.importorskip("PyQt6")
+    from PyQt6.QtWidgets import QApplication
+    from ui import capability_manager
+
+    application = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(capability_manager.keyring, "get_password", lambda *_args: None)
+    monkeypatch.setattr(capability_manager.keyring, "delete_password", lambda *_args: None)
+
+    observed = {}
+
+    class Response:
+        status_code = 200
+
+        def iter_content(self, chunk_size):
+            assert chunk_size == 8192
+            yield b'{"ok":true}'
+
+        def close(self):
+            observed["response_closed"] = True
+
+    class Session:
+        trust_env = True
+
+        def request(self, method, url, **kwargs):
+            observed.update(trust_env=self.trust_env, method=method, url=url, kwargs=kwargs)
+            return Response()
+
+        def close(self):
+            observed["session_closed"] = True
+
+    monkeypatch.setattr(capability_manager.requests, "Session", Session)
+    manager = capability_manager.NativeCapabilityManager("https://vishnu.example")
+    manager._token = "owner-session-secret"
+    manager._expires = 2**31
+    assert manager._request("GET", "/apps-tools/capabilities") == {"ok": True}
+    assert observed["trust_env"] is False
+    assert observed["kwargs"]["headers"]["Authorization"] == "Bearer owner-session-secret"
+    assert observed["response_closed"] and observed["session_closed"]
+    manager.close()
+    assert application is not None
+
+
 def test_mobile_capability_clients_fail_closed_without_production_associations():
     from pathlib import Path
 
@@ -56,6 +101,7 @@ def test_mobile_capability_clients_fail_closed_without_production_associations()
     android_client = (root / "android-companion/app/src/main/java/ai/personal/companion/MainActivity.kt").read_text()
     ios_entitlements = (root / "ios-companion/PersonalAICompanion/PersonalAICompanion.entitlements").read_text()
     ios_project = (root / "ios-companion/project.yml").read_text()
+    ios_info = (root / "ios-companion/PersonalAICompanion/Info.plist").read_text()
     ios_client = (root / "ios-companion/PersonalAICompanion/NativeCapabilities.swift").read_text()
     ios_app = (root / "ios-companion/PersonalAICompanion/PersonalAICompanionApp.swift").read_text()
 
@@ -64,7 +110,10 @@ def test_mobile_capability_clients_fail_closed_without_production_associations()
     assert "android:autoVerify" not in android_manifest
     assert 'const val NATIVE_AUTH_URL = ""' in android_client
     assert 'const val API_BASE = ""' in android_client
-    assert 'private let host = ""' in ios_client
+    assert 'VISHNU_CAPABILITY_HOST: ""' in ios_project
+    assert '<key>VishnuCapabilityHost</key><string>$(VISHNU_CAPABILITY_HOST)</string>' in ios_info
+    assert 'Bundle.main.object(forInfoDictionaryKey: "VishnuCapabilityHost")' in ios_client
+    assert 'guard !host.isEmpty' in ios_client
     # Native passkeys need Apple's webcredentials entitlement, but the checked-in
     # build remains fail-closed until release configuration replaces this invalid
     # sentinel with the explicitly approved runtime domain.

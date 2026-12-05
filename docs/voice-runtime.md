@@ -8,6 +8,14 @@ The provider runtime is disabled by default. Enable it explicitly with `VISHNU_V
 
 When disabled, `VoiceRuntime.start()` allocates no worker and creates no workspace. The legacy listening/frame/speak API remains unchanged.
 
+## Local Live Voice input in Direct Home
+
+An explicitly Direct Home development runtime can expose `/iphone/api/voice/local-status` and `/iphone/api/voice/transcribe` when an existing local speech model and audio decoder are ready. Both routes require the current trusted device with `ai:chat`; transcription is unavailable unless the server runtime itself has confirmed Direct Home mode. The endpoint accepts audio only, caps uploads at 10 MiB and 30 seconds, and uses the same local model path documented for Knowledge media. It does not discover a remote speech provider or download model files.
+
+The Live Voice PWA asks before opening the microphone. When local speech is ready, it records in the browser, sends the bounded recording to the same-origin Vishnu runtime, transcribes locally, discards the recording, then passes only transcript text through the existing canonical authenticated voice-turn route. Ending or backgrounding the page discards an unfinished recording. Without a configured local provider, the existing browser speech-recognition path remains available with its external-processing warning. This adds local STT input; it does not qualify physical microphone acoustics, native client routing, or the browser/OS TTS output path.
+
+Live Voice screen analysis is also available only in explicit Direct Home development mode when the authenticated runtime confirms a ready local OCR provider. The owner starts browser screen capture and separately selects **Analyze Screen**. The bounded frame is normalized by the existing image sanitizer and passed to Knowledge's OCR provider as private content; external providers are rejected. The screenshot is not stored. Extracted text is placed in the editable composer as untrusted reference text and reaches the canonical conversation only after the owner submits it. Production routes return unavailable/404 and do not enable this local analysis path.
+
 ## Boundaries
 
 - Each running `VoiceRuntime` receives a unique ephemeral workspace that is deleted during clean shutdown.

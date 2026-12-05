@@ -78,21 +78,38 @@ def memory_ambient_router(runtime):
 
     @router.post('/scan')
     def scan_enabled_sources():
-        """Generate review-only candidates from owner-authorized project/file sources."""
+        """Generate review-only candidates from explicitly enabled owner sources."""
         context = require_owner('memory:write')
         settings = governed.ambient_settings(owner_id='owner')
         if not settings.get('enabled') or not settings.get('memory_enabled'):
             raise HTTPException(409, 'Enable Ambient Memory and Memory before scanning sources')
         if settings.get('pause_until') and float(settings['pause_until']) > __import__('time').time():
             raise HTTPException(409, 'Ambient Memory capture is paused')
-        if projects is None:
-            if not settings['sources'].get('files') or runtime.get('knowledge_store') is None:
-                raise HTTPException(503, 'Project sources are not available on this installation')
+        if settings['sources'].get('projects') and projects is None:
+            raise HTTPException(503, 'Project sources are not available on this installation')
+        if settings['sources'].get('files') and projects is None and (knowledge_store is None or knowledge is None):
+            raise HTTPException(503, 'File sources are not available on this installation')
         model_router = getattr(governed._brain, 'models', None)
         if model_router is None or (hasattr(model_router, 'eligible_providers') and not model_router.eligible_providers('json', 'sensitive')):
             raise HTTPException(503, 'No configured model is allowed to process private memory sources')
         created = 0
-        scanned_projects = scanned_files = 0
+        scanned_chats = scanned_projects = scanned_files = 0
+        if settings['sources'].get('chats') and continuity is not None:
+            for thread in continuity.list_threads(limit=60, include_closed=False, kind='personal'):
+                conversation_id = str(thread.get('id') or '')
+                if not conversation_id or not governed.ambient_can_capture('chats', conversation_id, owner_id='owner'):
+                    continue
+                user_messages = [item['content'] for item in continuity.conversation_history(conversation_id, limit=64)
+                                 if item.get('role') == 'user' and str(item.get('content') or '').strip()]
+                text = '\n'.join(user_messages)[-24000:]
+                if not text:
+                    continue
+                scanned_chats += 1
+                candidates = governed._brain.extract_candidates(text, sensitivity='sensitive')
+                for candidate in candidates:
+                    candidate_id = governed.remember_ambient(candidate, source_type='chats',
+                        conversation_id=conversation_id, owner_id='owner')
+                    created += int(bool(candidate_id))
         for summary in (projects.list(status='all') if projects is not None else [])[:60]:
             project_id = str(summary.get('id') or '')
             if not project_id or summary.get('is_walkthrough'):
@@ -116,7 +133,7 @@ def memory_ambient_router(runtime):
                         created += int(bool(candidate_id))
             if settings['sources'].get('files') and governed.ambient_can_capture('files', owner_id='owner'):
                 for item in (project.get('files') or [])[:100]:
-                    if item.get('kind') == 'link' or item.get('indexing_state') not in {'indexed', 'ready'}:
+                    if item.get('trashed_at') or item.get('kind') == 'link' or item.get('indexing_state') not in {'indexed', 'ready'}:
                         continue
                     indexed = projects.file_index(project_id, str(item.get('id') or ''))
                     text = str((indexed or {}).get('extracted_text') or '').strip()[:24000]
@@ -143,10 +160,11 @@ def memory_ambient_router(runtime):
         if created:
             memory.audit('owner-product', 'memory.ambient.sources_scanned', {
                 'device_id': context.device_id, 'candidates_created': created,
-                'projects_scanned': scanned_projects, 'files_scanned': scanned_files,
+                'chats_scanned': scanned_chats, 'projects_scanned': scanned_projects, 'files_scanned': scanned_files,
             })
-        return {'candidates_created': created, 'projects_scanned': scanned_projects,
-                'files_scanned': scanned_files, 'requires_owner_review': True}
+        return {'candidates_created': created, 'chats_scanned': scanned_chats,
+                'projects_scanned': scanned_projects, 'files_scanned': scanned_files,
+                'requires_owner_review': True}
 
     @router.patch('/settings')
     def update_settings(body: AmbientSettingsPatch):

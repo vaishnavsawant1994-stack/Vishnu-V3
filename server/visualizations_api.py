@@ -173,7 +173,7 @@ def visualizations_router(runtime):
             'tasks': project.get('tasks', []),
             'milestones': project.get('milestones', []),
             'agents': [{'name': name.title(), 'status': 'active'} for name in agent_names],
-            'sources': [{'title': item.get('title'), 'status': item.get('indexing_state', 'stored'), 'kind': item.get('kind'), 'id': item.get('id')} for item in project.get('files', [])],
+            'sources': [{'title': item.get('title'), 'status': item.get('indexing_state', 'stored'), 'kind': item.get('kind'), 'id': item.get('id')} for item in project.get('files', []) if not item.get('trashed_at')],
             'work': work,
         }
         return str(project.get('name') or 'Project'), context

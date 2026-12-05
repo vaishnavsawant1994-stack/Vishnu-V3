@@ -2,11 +2,21 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
+from functools import wraps
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .migrations import migrate_evidence_schema
 from .models import Claim, ClaimState, Evidence, Receipt, VerificationState
+
+
+def _serialized(method):
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return wrapper
 
 
 def _now() -> str:
@@ -27,11 +37,13 @@ class EvidenceStore:
         if connection is not None and db_path is not None:
             raise ValueError("provide db_path or connection, not both")
         self._owns_connection = connection is None
-        self.connection = connection or sqlite3.connect(str(db_path or ":memory:"))
+        self._lock = threading.RLock()
+        self.connection = connection or sqlite3.connect(str(db_path or ":memory:"), check_same_thread=False)
         self.connection.row_factory = sqlite3.Row
         self.connection.execute("PRAGMA foreign_keys = ON")
         migrate_evidence_schema(self.connection)
 
+    @_serialized
     def close(self) -> None:
         if self._owns_connection:
             self.connection.close()
@@ -42,6 +54,7 @@ class EvidenceStore:
     def __exit__(self, *_exc_info: object) -> None:
         self.close()
 
+    @_serialized
     def record_evidence(self, evidence: Evidence) -> Evidence:
         with self.connection:
             self.connection.execute(
@@ -66,12 +79,14 @@ class EvidenceStore:
             )
         return evidence
 
+    @_serialized
     def get_evidence(self, evidence_id: str) -> Evidence | None:
         row = self.connection.execute(
             "SELECT payload_json FROM evidence WHERE id = ?", (evidence_id,)
         ).fetchone()
         return Evidence.from_dict(json.loads(row[0])) if row else None
 
+    @_serialized
     def list_evidence(
         self,
         *,
@@ -99,6 +114,7 @@ class EvidenceStore:
             for row in self.connection.execute(sql, tuple(params)).fetchall()
         ]
 
+    @_serialized
     def record_receipt(self, receipt: Receipt) -> Receipt:
         with self.connection:
             self.connection.execute(
@@ -121,12 +137,14 @@ class EvidenceStore:
             )
         return receipt
 
+    @_serialized
     def get_receipt(self, receipt_id: str) -> Receipt | None:
         row = self.connection.execute(
             "SELECT payload_json FROM receipts WHERE id = ?", (receipt_id,)
         ).fetchone()
         return Receipt.from_dict(json.loads(row[0])) if row else None
 
+    @_serialized
     def list_receipts(
         self,
         *,
@@ -154,6 +172,7 @@ class EvidenceStore:
             for row in self.connection.execute(sql, tuple(params)).fetchall()
         ]
 
+    @_serialized
     def create_claim(self, claim: Claim) -> Claim:
         with self.connection:
             self.connection.execute(
@@ -175,12 +194,14 @@ class EvidenceStore:
             )
         return claim
 
+    @_serialized
     def get_claim(self, claim_id: str) -> Claim | None:
         row = self.connection.execute(
             "SELECT payload_json FROM claims WHERE id = ?", (claim_id,)
         ).fetchone()
         return Claim.from_dict(json.loads(row[0])) if row else None
 
+    @_serialized
     def list_claims(
         self,
         *,
@@ -208,6 +229,7 @@ class EvidenceStore:
             for row in self.connection.execute(sql, tuple(params)).fetchall()
         ]
 
+    @_serialized
     def update_claim_state(
         self,
         claim_id: str,
@@ -239,6 +261,7 @@ class EvidenceStore:
             )
         return updated
 
+    @_serialized
     def link_evidence(
         self,
         claim_id: str,
@@ -257,6 +280,7 @@ class EvidenceStore:
                 (claim_id, evidence_id, relationship),
             )
 
+    @_serialized
     def evidence_for_claim(self, claim_id: str) -> list[Evidence]:
         rows = self.connection.execute(
             """

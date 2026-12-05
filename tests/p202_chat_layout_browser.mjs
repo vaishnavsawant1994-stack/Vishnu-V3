@@ -9,14 +9,15 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, ser
 const pageErrors = [];
 page.on('pageerror', error => pageErrors.push(error.message));
 await page.route('https://accounts.google.com/gsi/client', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
-await page.route('**/iphone/api/**', async route => {
+await page.route('**/api/**', async route => {
   const request = route.request();
   const url = new URL(request.url());
-  const path = url.pathname.replace('/iphone/api', '');
+  const path = url.pathname.slice(url.pathname.lastIndexOf('/api/') + 4);
   let body = {};
   if (path === '/status') body = { ok: true, owner_display_name: 'Layout Test Owner', model: { state: 'ready' }, conversation: null, conversations: [], memory_count: 0 };
   else if (path === '/preferences') body = { continuous_voice: false, voice_rate: 1, quiet_hours: false };
   else if (path === '/conversations' && request.method() === 'POST') body = { conversation: { id: 'layout-chat', title: 'New conversation' }, events: [] };
+  else if (path === '/conversations/layout-chat/activate') body = { conversation: { id: 'layout-chat', title: 'Layout Test Conversation' }, events: [{ id: 'layout-user-event', kind: 'user_message', payload: { text: 'Open my saved conversation.' } }, { id: 'layout-assistant-event', kind: 'assistant_message', payload: { text: 'This fixture activates the existing conversation layout.' } }] };
   else if (path === '/conversations' && request.method() === 'GET') body = { conversations: [] };
   else if (path === '/projects' || path === '/projects?status=active') body = { projects: [{ id: 'project-layout', name: 'Layout Test Project' }] };
   else if (path === '/everyday/active' || path === '/everyday/timeline') body = { items: [] };
@@ -33,8 +34,10 @@ try {
   await page.locator('#conversationDrawer').waitFor({ state: 'visible', timeout: 5000 });
   await page.locator('#newConversation').click();
   await page.waitForFunction(() => document.body.classList.contains('chat-new-empty'));
-  await page.locator('#referenceSidebarToggle').click();
-  await page.locator('.reference-desktop-sidebar').waitFor({ state: 'visible' });
+  await page.evaluate(() => window.openConversation('layout-chat'));
+  await page.waitForFunction(() => document.body.classList.contains('has-conversation') && document.body.classList.contains('p202-personal-chat'));
+  await page.waitForFunction(() => document.querySelector('.reference-desktop-sidebar')?.getAttribute('aria-hidden') === 'false');
+  await page.waitForFunction(() => document.querySelector('#conversationDrawer')?.classList.contains('hidden'));
   await page.waitForTimeout(250);
   assert.equal(await page.locator('#conversationDrawer').isVisible(), false, 'opening primary navigation closes conversation history');
   const navigationLabels = await page.locator('.reference-desktop-sidebar nav button').evaluateAll(buttons => buttons.map(button => button.innerText.trim()));
@@ -60,7 +63,7 @@ try {
   await page.screenshot({ path: 'artifacts/p202-chat-navigation-collapsed.png', fullPage: true });
 
   await page.locator('#referenceSidebarToggle').click();
-  await page.locator('.reference-desktop-sidebar').waitFor({ state: 'visible' });
+  await page.waitForFunction(() => document.querySelector('.reference-desktop-sidebar')?.getAttribute('aria-hidden') === 'false');
   await page.locator('.reference-desktop-sidebar [data-app-module="conversations"]').click();
   await page.locator('#conversationDrawer').waitFor({ state: 'visible' });
   await page.waitForTimeout(300);

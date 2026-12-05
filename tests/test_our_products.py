@@ -84,6 +84,36 @@ def test_product_definitions_reject_raw_secrets():
         directory.cleanup()
 
 
+def test_product_archive_and_restore_preserve_status_and_related_records():
+    directory, store = make_store()
+    try:
+        product = store.create(
+            name="Recoverable product", product_type="custom", status="live", targets=["web"]
+        )
+        component = store.add_component(
+            product["id"], component_type="tool", name="Existing component", component_ref="tool:existing"
+        )
+        assert store.archive(product["id"]) is True
+        assert store.get(product["id"])["status"] == "archived"
+        assert store.list() == []
+        archived = store.list(include_archived=True)
+        assert len(archived) == 1 and archived[0]["status"] == "archived"
+        assert store.list(status="archived")[0]["id"] == product["id"]
+        assert store.summary()["total"] == 0
+
+        restored = store.restore(product["id"])
+        assert restored["status"] == "live"
+        assert restored["targets"] == product["targets"]
+        assert store.components(product["id"])[0]["id"] == component["id"]
+        assert store.list()[0]["id"] == product["id"]
+        assert store.summary()["live"] == 1
+        assert store.restore(product["id"])["status"] == "live"
+        assert store.archive("missing") is False
+        assert store.restore("missing") is None
+    finally:
+        directory.cleanup()
+
+
 def test_build_request_does_not_claim_artifact_exists():
     directory, store = make_store()
     try:

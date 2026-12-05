@@ -81,6 +81,7 @@ def build_intelligence_lab(
     phase3_settings: Phase3Settings | None = None,
     owner_promotion_verifier: Callable[[], bool] | None = None,
     use_core_model: bool = True,
+    register_core_compute: bool = True,
 ) -> IntelligenceLabRuntime:
     stable_data_dir: Path | None = None
     if core_runtime is not None:
@@ -94,7 +95,10 @@ def build_intelligence_lab(
     model_callback = _core_model_callback(core_runtime) if use_core_model and settings.enabled else None
     model_json_callback = _core_json_callback(core_runtime) if use_core_model and settings.enabled else None
     core_models = core_runtime.get("models") if core_runtime is not None and use_core_model else None
-    compute_tool_registered = _register_phase3_core_compute(core_runtime, settings)
+    compute_tool_registered = (
+        _register_phase3_core_compute(core_runtime, settings)
+        if register_core_compute else False
+    )
     runtime = IntelligenceLabRuntime(
         settings,
         memory,
@@ -134,6 +138,7 @@ def attach_intelligence_lab(
     phase3_settings: Phase3Settings | None = None,
     owner_promotion_verifier: Callable[[], bool] | None = None,
     use_core_model: bool = True,
+    register_core_compute: bool = True,
 ) -> IntelligenceLabRuntime:
     """Explicitly attach Lab to a built stable runtime.
 
@@ -154,6 +159,7 @@ def attach_intelligence_lab(
         phase3_settings=phase3_settings,
         owner_promotion_verifier=owner_promotion_verifier,
         use_core_model=use_core_model,
+        register_core_compute=register_core_compute,
     )
     core_runtime["intelligence_lab"] = lab
     return lab

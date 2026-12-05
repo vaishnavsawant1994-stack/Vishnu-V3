@@ -71,6 +71,13 @@ def _add_message_context_fields(con: sqlite3.Connection) -> None:
     )
 
 
+def _add_bounded_graph_indexes(con: sqlite3.Connection) -> None:
+    con.execute('CREATE INDEX IF NOT EXISTS idx_relations_source_id ON relations(source_id)')
+    con.execute('CREATE INDEX IF NOT EXISTS idx_relations_target_id ON relations(target_id)')
+    con.execute('CREATE INDEX IF NOT EXISTS idx_memory_conflicts_older_id ON memory_conflicts(older_id,created_at)')
+    con.execute('CREATE INDEX IF NOT EXISTS idx_memory_conflicts_newer_id ON memory_conflicts(newer_id,created_at)')
+
+
 MEMORY_STORE_MIGRATIONS = (
     Migration(1, 'baseline-memory-store-schema', _create_baseline),
     Migration(2, 'memory-lifecycle-fields-and-indexes', _add_memory_lifecycle_fields),
@@ -145,4 +152,5 @@ def memory_store_migrations(cipher):
     """Return the schema history including the key-bound at-rest migration."""
     return MEMORY_STORE_MIGRATIONS + (
         Migration(4, 'encrypt-sensitive-memory-store-fields', _encryption_migration(cipher)),
+        Migration(5, 'bounded-memory-graph-lookups', _add_bounded_graph_indexes),
     )

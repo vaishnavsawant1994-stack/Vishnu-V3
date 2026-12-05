@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require=createRequire(import.meta.url);
+const {chromium}=require('playwright');
+const base=(process.env.PWA_PREVIEW_URL||'http://127.0.0.1:8786').replace(/\/$/,'');
+const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined});
+try{
+  const page=await browser.newPage({viewport:{width:1440,height:1000}});
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(`${base}/web/`,{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
+  await page.waitForFunction(()=>document.querySelector('#devicePill')?.textContent==='Trusted device');
+  const navigation=page.locator('#referenceDesktopSidebar [data-app-module="automations"]');
+  assert.equal(await navigation.isVisible(),true,'Automations should be directly discoverable in the main sidebar');
+  const response=page.waitForResponse(item=>item.url().endsWith('/automation-visibility/automations?limit=100'));
+  await navigation.click();
+  assert.equal((await response).status(),200,'Automations should load the trusted owner visibility projection');
+  await page.locator('.rp-page[data-rp-page="automations"] h1').waitFor();
+  assert.equal(await page.locator('#modulePanel').getAttribute('data-surface'),'automations');
+  assert.match(await page.locator('.rp-page[data-rp-page="automations"]').innerText(),/No saved automations|Enabled|Paused/);
+  const createAutomation=page.locator('[data-rp-automation-create]');
+  assert.equal(await createAutomation.isVisible(),true,'Automations should offer a discoverable create action');
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Automations should remain within the phone viewport');
+  await page.setViewportSize({width:1440,height:1000});
+  await createAutomation.click();
+  await page.locator('#workflowEditorDialog').waitFor({state:'visible'});
+  assert.equal(await page.locator('#modulePanel').getAttribute('data-surface'),'workflows','Create automation should open the canonical governed Workflow editor');
+  await page.locator('#workflowEditorCancel').click();
+  assert.equal(await page.locator('#workflowEditorDialog').evaluate(dialog=>dialog.open),false,'Opening creation must not save until the owner submits the editor');
+  assert.deepEqual(errors,[],'Automations navigation should not produce browser errors');
+  console.log('Direct Home Automations navigation passed: owner projection, Pause/Enable, phone-width layout, and Create automation opening the governed Workflow editor without saving.');
+}finally{await browser.close()}

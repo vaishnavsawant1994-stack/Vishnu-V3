@@ -9,9 +9,9 @@
 
 Vishnu is a substantial single-owner personal AI repository with Python/FastAPI runtime compositions, a PyQt desktop surface, PWA/web owner product, Android and iOS companions, model and content intelligence, Memory and Knowledge, tools and governed capabilities, device trust, local-first storage, automation/work, Sensorium, voice, product runners, release controls, and a large test/qualification program.
 
-This audit inventories 58 top-level subsystems, 240 PR records (204 merged, 36 closed without merge, 0 open at retrieval), 2,407 Git commits, 818 statically discovered API-style route declarations, and 33 domain-level feature records. GitHub reported seven exact-SHA checks passed on current `main`: `test`, `assurance`, `release-authority`, `local-first-security-and-recovery`, `voice-lab`, `qualification-evidence`, and `sbom`.
+The 2026-10-16 baseline audit inventoried 58 top-level subsystems, 240 PR records (204 merged, 36 closed without merge, 0 open at retrieval), 2,407 Git commits, 818 statically discovered API-style route declarations, and 33 domain-level feature records. GitHub reported seven exact-SHA checks passed on that baseline `main`: `test`, `assurance`, `release-authority`, `local-first-security-and-recovery`, `voice-lab`, `qualification-evidence`, and `sbom`.
 
-This does **not** establish that every product feature is complete. The machine feature map records 23 partial, 4 blocked, 5 experimental and 1 scoped internal-complete item. It intentionally uses conservative status: a source file or CI check does not prove the full user flow. The browser/native screens and each API's authorization edges were not exhaustively executed in this pass. Real external providers, physical devices, public signing, live production runtime, and production backup/restore remain unverified or blocked.
+This baseline did **not** establish that every product feature was complete. Its machine feature map recorded 23 partial, 4 blocked, 5 experimental and 1 narrowly scoped complete item. The current 39-row map, including supplemental worktree evidence updated through 2026-11-27, is summarized below. Status remains conservative: a source file or CI check does not prove the full user flow. The browser/native screens and each API's authorization edges were not exhaustively executed in the baseline audit. Real external providers, physical devices, public signing, live production runtime, and production backup/restore remain unverified or blocked.
 
 ## 2. Architecture and source authority
 
@@ -29,19 +29,23 @@ Top-level architecture files `ARCHITECTURE.md`, `ARCHITECTURE_V4.md`, and `ARCHI
 
 ## 4. Feature truth
 
-The feature map is [`product_truth.json`](product_truth.json), validated by `scripts/validate_product_truth.py`. Counts are scoped to 33 audited product-domain records:
+The feature map is [`product_truth.json`](product_truth.json), validated by `scripts/validate_product_truth.py`. Counts cover 39 records: the 33-row 2026-10-16 baseline plus six explicitly scoped dirty-worktree addendum rows (`DEV-002`, `WSP-001`, `SKILL-001`, `PRJ-001`, `PROD-005`, and `AGT-001`).
 
 | Primary status | Count | Meaning |
 |---|---:|---|
 | Complete | 1 | Narrowly scoped internal root-key rotation behavior with regression evidence |
-| Partial | 23 | Meaningful implementation exists; some wiring, platform, failure, provider or E2E layer is not proven |
+| Partial | 28 | Meaningful implementation exists; some wiring, platform, failure, provider or E2E layer is not proven |
 | Internal | 0 | Internal behavior is represented as subfeatures in current rows; no whole product domain was promoted to this status |
-| Experimental | 5 | Lab, research, gated, or not normal production owner behavior |
+| Experimental | 6 | Lab, research, gated, or not normal production owner behavior |
 | Blocked | 4 | Owner/external dependency prevents full qualification |
 | Missing / broken | 0 | No row is asserted absent without a focused full-tree absence audit |
 | Legacy / dead | 0 | No row is asserted dead without usage/import/runtime analysis |
 
 Zero missing/dead entries means “not assigned,” not “none exist.” No positive claim about no-op controls, unreachable pages, unused APIs or orphan modules is made without runtime/AST usage evidence. Those are explicit follow-up verification gaps.
+
+### Focused worktree addendum (updated 2026-11-27)
+
+The supplemental rows were added after the original baseline to explicitly track local Direct Home, Workspace libraries, Skills Lab, Projects, Product preview, and Agent Workforce areas omitted by the original 33-row feature map. Their evidence comes from a dirty worktree based on `cecf9431ae55bc5b05cac96f91fabadc7082bdbe`; it is not a committed exact-SHA audit. The original 33 rows, repository/PR/commit totals and GitHub checks above retain their 2026-10-16 baseline meaning. The addendum's statuses are conservative and its listed gaps remain open.
 
 Major implemented areas reflected in main include:
 
@@ -117,3 +121,7 @@ The repository has 647 Python test modules, plus browser/mobile/CI qualification
 ## 12. Confidence statement
 
 The repository's current architecture, major subsystems and historical PR/commit lineage are now inventoried from `main` at a pinned SHA. Product feature records carry explicit status and evidence limitations. This is a source-level and CI-history audit with conservative gaps; it is not a declaration that every UI control, screen, provider, physical device or production deployment has been accepted. Any unknown is called out as `NOT VERIFIED` rather than treated as complete.
+
+### Agent Workforce follow-up — 2026-11-28
+
+A live loopback Direct Home browser journey now verifies stopped-worker replacement for built-in and user-created Agent roles: exact same Project and catalog template, one idle replacement added only after confirmation, no write on cancel, retained stopped history and Project Manager anchor, and roster recovery after an outage. The phone layout and WCAG 2.1 A/AA checks passed. See AGT-001 evidence in [`product_truth.json`](product_truth.json). Agent Workforce remains PARTIAL; provider quality, active-work and approval outcomes, broader catalog/import validation failures, and native client acceptance remain open.

@@ -218,9 +218,9 @@ class SecondBrain:
             return True
         return bool(project_id and scoped_project and str(scoped_project) == str(project_id))
 
-    def _visible_graph(self, allowed_sensitivities, project_id: str | None = None):
+    def _visible_graph(self, allowed_sensitivities, project_id: str | None = None, memory_ids=None):
         allowed = self._allowed(allowed_sensitivities)
-        graph = self.store.graph()
+        graph = self.store.graph_for(memory_ids) if memory_ids is not None else self.store.graph()
         nodes = {
             str(node['id']): node
             for node in graph.get('nodes', [])
@@ -237,7 +237,7 @@ class SecondBrain:
     def _relationship_context(self, combined: dict, *, allowed_sensitivities, max_related: int, project_id: str | None = None):
         if not combined or max_related <= 0:
             return
-        nodes, edges = self._visible_graph(allowed_sensitivities, project_id)
+        nodes, edges = self._visible_graph(allowed_sensitivities, project_id, memory_ids=list(combined))
         adjacency: dict[str, set[str]] = {}
         for edge in edges:
             source_id = str(edge.get('source_id') or '')
@@ -255,8 +255,8 @@ class SecondBrain:
                 if added >= max_related:
                     return
 
-    def _explanation_maps(self, allowed_sensitivities):
-        nodes, edges = self._visible_graph(allowed_sensitivities)
+    def _explanation_maps(self, allowed_sensitivities, memory_ids):
+        nodes, edges = self._visible_graph(allowed_sensitivities, memory_ids=memory_ids)
         relationship_counts: dict[str, int] = {}
         for edge in edges:
             for key in ('source_id', 'target_id'):
@@ -265,7 +265,7 @@ class SecondBrain:
                     relationship_counts[memory_id] = relationship_counts.get(memory_id, 0) + 1
         conflict_map: dict[str, list[dict]] = {}
         try:
-            conflicts = self.store.conflicts(1000)
+            conflicts = self.store.conflicts_for(memory_ids, 1000)
         except Exception:
             conflicts = []
         for conflict in conflicts:
@@ -372,8 +372,13 @@ class SecondBrain:
         combined = {}
         if self.vector_store and query:
             try:
-                graph_nodes, _ = self._visible_graph(allowed, project_id)
-                for hit in self.vector_store.search(query, limit=max(bounded_limit * 3, 12)):
+                hits = self.vector_store.search(query, limit=max(bounded_limit * 3, 12))
+                graph_nodes, _ = self._visible_graph(
+                    allowed,
+                    project_id,
+                    memory_ids=[hit['memory_id'] for hit in hits],
+                )
+                for hit in hits:
                     if hit['memory_id'] in graph_nodes:
                         combined[hit['memory_id']] = {
                             **graph_nodes[hit['memory_id']],
@@ -433,7 +438,7 @@ class SecondBrain:
             if len(selected) >= bounded_limit:
                 break
 
-        relationship_counts, conflict_map = self._explanation_maps(allowed)
+        relationship_counts, conflict_map = self._explanation_maps(allowed, [row['id'] for row in selected])
         for row in selected:
             used_at = None
             try:

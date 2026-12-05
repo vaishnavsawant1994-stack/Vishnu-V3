@@ -213,6 +213,9 @@ class PwaSessionMiddleware(BaseHTTPMiddleware):
             path.startswith('/iphone/api/apps-tools')
             or path.startswith('/iphone/api/native/sessions/')
             or path.startswith('/iphone/api/owner/forge/v3')
+            or path == '/iphone/api/native/recovery/status'
+            or path == '/iphone/api/sessions'
+            or path.startswith('/iphone/api/sessions/')
         )
 
         if not _is_public(path):

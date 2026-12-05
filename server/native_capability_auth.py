@@ -145,6 +145,8 @@ def native_capability_auth_router(runtime):
 
     def emit(name: str, **payload):
         if events is not None:
+            if name in {'owner.security.configured', 'owner.passkey.registered'} and not payload.get('event_id'):
+                payload['event_id'] = uuid.uuid4().hex
             events.emit(name, **payload)
 
     def request_identity(request: Request) -> tuple[str, str]:
@@ -266,6 +268,7 @@ def native_capability_auth_router(runtime):
 <form id="grant" data-client="{cid}" data-redirect="{redirect}" data-challenge="{challenge}" data-state="{nonce}">
 <label><input type="checkbox" name="scope" value="device:read" checked> View and test approved capabilities</label><br>
 <label><input type="checkbox" name="scope" value="device:admin"> Manage connections, credentials, approvals, and permissions</label><br>
+<label><input type="checkbox" name="scope" value="backup:read"> View encrypted backup status</label><br>
 <button type="submit" style="margin-top:1rem;padding:.8rem 1.2rem">Authorize this app</button>
 </form><p id="status" role="status" aria-live="polite">This grant uses a short-lived one-time code. Your session token is never placed in the redirect URL.</p>
 <p><a href="/iphone/" style="color:#85c8ff">Open Vishnu sign-in</a></p></main>

@@ -118,6 +118,32 @@ class KnowledgeAuthority:
                 rows = con.execute('SELECT * FROM knowledge_sources WHERE owner_id=? ORDER BY updated_at DESC,id LIMIT ?', (owner, bounded)).fetchall()
         return [dict(row) for row in rows]
 
+    def latest_source_document(self, source_id: str, *, owner_id: str = CANONICAL_OWNER):
+        """Return the newest non-trashed document linked to an owned source."""
+        owner = self._owner(owner_id)
+        if not self.source(source_id, owner_id=owner):
+            return None
+        with self._con() as con:
+            row = con.execute('''SELECT document_id FROM knowledge_source_documents
+                WHERE source_id=? AND owner_id=? ORDER BY linked_at DESC,document_id DESC LIMIT 1''',
+                (str(source_id), owner)).fetchone()
+        return self.detail(row['document_id']) if row else None
+
+    def reingest(self, document_id: str, *, owner_id: str = CANONICAL_OWNER):
+        owner = self._owner(owner_id)
+        item = self.detail(str(document_id))
+        if not item:
+            raise KeyError('Current Knowledge source was not found')
+        if not item.get('current'):
+            raise ValueError('Only the current Knowledge version can be re-ingested')
+        metadata = item.get('metadata') if isinstance(item.get('metadata'), dict) else {}
+        data = self.store.original_content(str(document_id))
+        return self.ingest(
+            owner_id=owner, project_id=metadata.get('project_id'), filename=item['filename'], title=item.get('title'),
+            media_type=item.get('media_type') or 'application/octet-stream', source=item.get('source') or 'owner-upload',
+            access_class=item.get('access_class') or 'owner', metadata=metadata, data=data, replace_document_id=str(document_id),
+        )
+
     def ingest(self, *, owner_id: str = CANONICAL_OWNER, project_id: str | None = None,
                request_id: str | None = None, source_version: str | None = None,
                never_store: bool = False, **kwargs):
@@ -199,10 +225,10 @@ class KnowledgeAuthority:
 
     def list(self, query: str = '', limit: int = 100, *, owner_id: str = CANONICAL_OWNER,
              project_id: str | None = None, access_classes: set[str] | None = None,
-             include_history: bool = False):
+             include_history: bool = False, trash_only: bool = False):
         owner = self._owner(owner_id)
         visible = self._visible_document_ids(owner, project_id)
-        rows = self.store.list(query, max(20, min(int(limit) * 5, 500)), access_classes=access_classes, include_history=include_history)
+        rows = self.store.list(query, max(20, min(int(limit) * 5, 500)), access_classes=access_classes, include_history=include_history, trash_only=trash_only)
         output = []
         for row in rows:
             with self._con() as con:

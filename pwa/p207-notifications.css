@@ -3,7 +3,7 @@ body.p207-mode #modulePanel.open{position:fixed!important;z-index:100!important;
 body.p207-mode #modulePanel>.module-head{display:none!important}
 body.p207-mode #modulePanel>.module-body{height:100%!important;max-height:none!important;overflow:hidden!important;margin:0!important}
 body.p207-mode .home,body.p207-mode #voicePanel,body.p207-mode #features,body.p207-mode .side-quote,body.p207-mode #composer{display:none!important}
-.p207-page{height:100%;min-height:0;width:100%;max-width:none;margin:0;padding:12px 12px 9px;display:flex;flex-direction:column;gap:10px;color:#eff7ff;background:radial-gradient(ellipse at 44% 5%,#08285874,transparent 62%),#020b1b;font:12px/1.4 Inter,system-ui,sans-serif}
+.p207-page{box-sizing:border-box;height:100%;min-height:0;width:100%;max-width:none;margin:0;padding:12px 12px 9px;display:flex;flex-direction:column;gap:10px;color:#eff7ff;background:radial-gradient(ellipse at 44% 5%,#08285874,transparent 62%),#020b1b;font:12px/1.4 Inter,system-ui,sans-serif}
 .p207-page *{box-sizing:border-box;min-width:0}
 .p207-page button,.p207-page input,.p207-page select{font:inherit}
 .p207-page button{cursor:pointer;color:#ecf5ff}
@@ -36,6 +36,9 @@ body.p207-mode .home,body.p207-mode #voicePanel,body.p207-mode #features,body.p2
 .p207-filters option{background:#081b34}
 .p207-filters>button{border:1px solid #205282;border-radius:9px;background:#081d3c;padding:7px 10px}
 .p207-coverage{margin:0;color:#759dc3;font-size:10px;max-height:30px;overflow:auto;flex:none}
+.p207-facet-status{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;padding:8px 11px;border:1px solid #825b22;border-radius:9px;background:#30230f;color:#ffdfa3;font-size:11px;flex:none}
+.p207-facet-status[hidden]{display:none}
+.p207-facet-status button{flex:none;min-height:32px;padding:6px 10px;border:1px solid #a67b35;border-radius:7px;background:#4a3515;color:#fff0cc}
 .p207-main{display:grid;grid-template-columns:minmax(280px,.98fr) minmax(310px,1.06fr) minmax(155px,.34fr);gap:9px;flex:1;min-height:0}
 .p207-list,.p207-detail,.p207-aside{min-height:0;overflow:auto;scrollbar-width:thin;border:1px solid #163d69;border-radius:13px;background:linear-gradient(155deg,#071a35,#03132a)}
 .p207-list{padding:6px}
@@ -103,3 +106,5 @@ body.p207-mode .home,body.p207-mode #voicePanel,body.p207-mode #features,body.p2
 .p207-head-badge.hidden{display:none!important}
 .p207-mobile-bell{display:none!important}
 @media(max-width:760px){.p207-mobile-bell{display:inline-flex!important;align-items:center;justify-content:center;width:35px;height:35px;border:1px solid #144b7c;border-radius:11px;background:#071c38;color:#b9e8ff;font-size:21px;margin-right:5px}}
+
+@media(max-width:760px){.p207-mobile-actions button{box-sizing:border-box;min-width:0;max-width:100%;overflow-wrap:anywhere}.p207-detail-box button{box-sizing:border-box;max-width:100%;white-space:normal;overflow-wrap:anywhere}}

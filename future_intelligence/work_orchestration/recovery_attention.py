@@ -85,12 +85,14 @@ class RecoveryAwareWorkAttentionService(WorkAttentionService):
         device_id: str | None = None,
         session_id: str | None = None,
         limit: int = 100,
+        offset: int = 0,
     ) -> dict[str, Any]:
         snapshot = super().summary(
             owner_id=owner_id,
             device_id=device_id,
             session_id=session_id,
             limit=limit,
+            offset=offset,
         )
         for item in snapshot.get("items") or []:
             if item.get("kind") not in {"uncertain_effect", "recovery_required"}:

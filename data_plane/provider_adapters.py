@@ -437,8 +437,9 @@ class PostgreSQLObjectAdapter(ProviderObjectAdapter):
         )
 
     def verify(self) -> dict[str, Any]:
+        # A connection check must not provision the object's storage table.
+        # The table is created only by the first explicit data operation.
         with self._connect() as con:
-            self._ensure_table(con)
             row = con.execute("SELECT current_database(), current_user").fetchone()
         return {"ok": True, "provider_id": self.provider_id, "database": row[0] if row else None}
 

@@ -120,6 +120,44 @@ def test_direct_specialist_request_creates_canonical_work_without_execution_auth
     assert any(name == "agent.work_request.created" for name, _ in events.rows)
 
 
+def test_planning_hold_is_reported_without_claiming_work_was_created(tmp_path, monkeypatch):
+    client, workforce, _ = make_client(tmp_path, monkeypatch)
+    coding = workforce.store.get_template_by_slug("coding")
+    instance = workforce.create_instance(coding["id"], project_id="project-a")
+    conversation = workforce.create_conversation(
+        coding["id"], project_id="project-a", instance_id=instance["id"], title="Held plan"
+    )
+
+    def hold_plan(self, project_id, **kwargs):
+        return {
+            "project_id": project_id,
+            "goal_id": "goal-held",
+            "created": False,
+            "work_plan": {"state": "hold"},
+            "review": {"status": "hold", "blockers": ["Required review evidence is missing."]},
+        }
+
+    monkeypatch.setattr(FakeProjectWorkService, "create_plan", hold_plan)
+    response = write(
+        client,
+        f"/iphone/api/agents/{coding['id']}/work-requests",
+        {"project_id": "project-a", "prompt": "Wait until review evidence exists", "conversation_id": conversation["id"]},
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["work"]["created"] is False
+    assert "planning is on hold" in body["message"].lower()
+    assert "Required review evidence is missing." in body["message"]
+    assert "No work was dispatched." in body["message"]
+    assert "Canonical Project Work created" not in body["message"]
+    assert body["execution_authority"] is False
+    assert body["tool_authority"] is False
+    assert body["completion_authority"] is False
+    messages = workforce.conversation(conversation["id"], project_id="project-a")["messages"]
+    assert "planning is on hold" in messages[-1]["content"].lower()
+
+
 def test_work_request_rejects_cross_project_conversation(tmp_path, monkeypatch):
     client, workforce, _ = make_client(tmp_path, monkeypatch)
     coding = workforce.store.get_template_by_slug("coding")

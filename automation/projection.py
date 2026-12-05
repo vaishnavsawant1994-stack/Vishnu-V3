@@ -70,21 +70,27 @@ class AutomationWorkflowProjection:
             })
         return out[:limit]
 
-    def workflows(self, *, limit=50):
+    def workflows(self, *, limit=50, include_archived=False):
         limit = max(1, min(int(limit), self.MAX_ITEMS))
         out = []
-        for row in self.engine.workflows()[:self.MAX_ITEMS]:
+        for row in self.engine.workflows(include_archived=include_archived)[:self.MAX_ITEMS]:
             trigger = self._safe(row.get('trigger') or {})
+            raw_steps = row.get('steps') or []
             out.append({
                 'workflow_id': str(row.get('id')),
                 'title': str(row.get('title') or '')[:200],
                 'enabled': bool(row.get('enabled')),
                 'paused': bool(row.get('paused')),
+                'archived': bool(row.get('archived_at')),
                 'trigger': trigger,
+                # Workflow prompts and step payloads can contain private owner
+                # instructions or secrets. Expose only bounded structural kinds.
+                'step_kinds': [str(step.get('kind') or 'unknown')[:80]
+                               for step in raw_steps[:50] if isinstance(step, dict)],
                 'next_run_at': row.get('next_run_at'),
                 'last_run_at': row.get('last_run_at'),
                 'interval_seconds': row.get('interval_seconds'),
-                'step_count': min(len(row.get('steps') or []), 50),
+                'step_count': min(len(raw_steps), 50),
                 'policy': self._safe(row.get('policy') or {}),
             })
         return out[:limit]
@@ -109,6 +115,9 @@ class AutomationWorkflowProjection:
             out.append({
                 'run_id': str(row.get('id')),
                 'workflow_id': str(row.get('workflow_id')),
+                # The opaque client key lets the current owner session reconcile
+                # an accepted run when the original POST response was lost.
+                'idempotency_key': str(row.get('idempotency_key') or '')[:160] or None,
                 'status': str(row.get('status') or 'unknown')[:80],
                 'current_step': int(row.get('current_step') or 0),
                 'pending_approval_id': row.get('pending_approval_id'),

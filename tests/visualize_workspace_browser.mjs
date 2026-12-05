@@ -99,7 +99,7 @@ async function bootPage(browser,{width,height,isMobile=false}) {
   return {context,page,errors};
 }
 
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||undefined});
 try {
   const desktop=await bootPage(browser,{width:1440,height:900});
   const page=desktop.page;

@@ -55,9 +55,14 @@ def test_activities_revoked_or_inactive_device_denied(tmp_path):
 
 
 def test_activity_detail_not_found_is_safe_and_list_filters_authorized(tmp_path):
-    client,_=activities_app(tmp_path,Devices(active=True,scopes={'activities:read'}))
+    client,memory=activities_app(tmp_path,Devices(active=True,scopes={'activities:read'}))
     assert client.get('/iphone/api/activities/not-real').status_code == 404
     assert client.get('/iphone/api/activities?category=tool&status=completed').status_code == 200
+    memory.audit('workflow','completed',{'project_id':'p1','system':'calendar'})
+    memory.audit('workflow','completed',{'project_id':'p2','system':'browser'})
+    filtered=client.get('/iphone/api/activities',params={'project':'p1','system':'calendar'}).json()['activities']
+    assert len(filtered)==1
+    assert filtered[0]['details']['project_id']=='p1'
 
 
 def test_activity_cursor_cannot_bypass_authorization(tmp_path):
@@ -96,6 +101,8 @@ def test_activities_transport_rejects_out_of_bounds_inputs(tmp_path):
     assert client.get('/iphone/api/activities?limit=201').status_code == 422
     assert client.get('/iphone/api/activities',params={'category':'x'*101}).status_code == 422
     assert client.get('/iphone/api/activities',params={'status':'x'*81}).status_code == 422
+    assert client.get('/iphone/api/activities',params={'project':'x'*201}).status_code == 422
+    assert client.get('/iphone/api/activities',params={'system':'x'*201}).status_code == 422
     assert client.get('/iphone/api/activities',params={'cursor':'x'*769}).status_code == 422
 
 

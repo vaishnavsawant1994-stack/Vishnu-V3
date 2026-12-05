@@ -114,6 +114,15 @@ def test_native_authorization_requires_recent_browser_reauth_and_known_scopes(tm
         store.create_native_authorization_code(browser_session_id=browser.id, device_id="device-a",
             client_id=CLIENT, redirect_uri=REDIRECT, challenge=challenge(verifier), scopes=SCOPES)
     store.mark_reauthenticated(browser.id)
+    backup_read_code = store.create_native_authorization_code(
+        browser_session_id=browser.id, device_id="device-a", client_id=CLIENT,
+        redirect_uri=REDIRECT, challenge=challenge(verifier), scopes=["backup:read"],
+    )
+    token, session = store.exchange_native_authorization_code(
+        code=backup_read_code, verifier=verifier, client_id=CLIENT, redirect_uri=REDIRECT,
+    )
+    assert "backup:read" in session.scopes
+    assert store.authenticate_native(token).scopes == ("backup:read",)
     with pytest.raises(ValueError, match="scopes"):
         store.create_native_authorization_code(browser_session_id=browser.id, device_id="device-a",
             client_id=CLIENT, redirect_uri=REDIRECT, challenge=challenge(verifier), scopes=["owner:root"])
@@ -186,12 +195,20 @@ def test_native_api_bearer_is_restricted_to_capability_routes_and_device_scope(t
     def browser_only():
         return {"ok": True}
 
+    @app.get("/iphone/api/native/recovery/status")
+    def native_recovery_status():
+        current = current_trusted_request()
+        return {"auth_type": current.auth_type, "scopes": sorted(current.scopes or ())}
+
     client = TestClient(app, base_url="https://testserver")
     native_response = client.get("/iphone/api/apps-tools/test", headers={"Authorization": "Bearer " + native_token})
     assert native_response.status_code == 200
     assert native_response.json() == {"session_id": native.id, "device_id": "device-a",
                                       "auth_type": "native", "scopes": SCOPES}
     assert client.get("/iphone/api/protected", headers={"Authorization": "Bearer " + native_token}).status_code == 401
+    recovery = client.get("/iphone/api/native/recovery/status", headers={"Authorization": "Bearer " + native_token})
+    assert recovery.status_code == 200
+    assert recovery.json() == {"auth_type": "native", "scopes": SCOPES}
     assert client.get("/iphone/api/apps-tools/test", headers={"Authorization": "Bearer " + device_token}).status_code == 401
     devices.active.remove("device-a")
     assert client.get("/iphone/api/apps-tools/test", headers={"Authorization": "Bearer " + native_token}).status_code == 401

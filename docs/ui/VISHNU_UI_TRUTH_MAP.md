@@ -2,7 +2,7 @@
 
 **Repository:** `vaishnavsawant1994-stack/vishnu`  
 **Audited baseline:** `main` at `4ec735de327f2bab6dccb774e2a9c28ef4fc44af`  
-**Current implementation status:** 2026-11-15 working-tree review; counts synchronized to `ui_truth.json`.
+**Current implementation status:** 2026-11-18 working-tree review; counts synchronized to `ui_truth.json`.
 **Campaign:** complete UI, screen, navigation, accessibility and visual product blueprint  
 **Production deployment:** none
 
@@ -14,21 +14,21 @@ A **canonical logical screen** is a distinct owner question or durable task, eve
 
 | Measure | Result |
 |---|---:|
-| Canonical logical screens required | **63** |
-| Canonical screens with some source implementation | **63** |
+| Canonical logical screens required | **64** |
+| Canonical screens with some source implementation | **64** |
 | COMPLETE under the strict visual/E2E definition | **0** |
 | PARTIAL | **58** |
-| EXPERIMENTAL | **5** |
+| EXPERIMENTAL | **6** |
 | MISSING | **0** |
 | Proven ORPHANED canonical screens | **0** |
 | Proven DISCONNECTED canonical screens | **0** |
 | Proven production PLACEHOLDER canonical screens | **0** |
-| Desktop/PWA/Android/iOS platform slots classified | **252** |
-| Source-proven platform implementation instances | **122** |
+| Desktop/PWA/Android/iOS platform slots classified | **256** |
+| Source-proven platform implementation instances | **154** |
 | Secondary dialog/sheet/drawer/prompt families | **34** |
 | Major visual-state types | **14** |
 | Canonical screens visually verified at this exact SHA | **0** |
-| Canonical screens still not visually verified | **63** |
+| Canonical screens still not visually verified | **64** |
 
 `0 COMPLETE` is intentional claim discipline. Many screens are real, reachable and backend-connected. A whole screen is not promoted to COMPLETE without exact-SHA rendered visual evidence plus behavioral/accessibility acceptance for its declared scope.
 
@@ -97,6 +97,7 @@ VISHNU
     ├── Voice Studio / Voice Lab
     ├── Agent Workforce
     ├── Capability Forge V3
+    ├── Skills Lab
     └── Our Products
 ```
 
@@ -148,6 +149,7 @@ The Swift companion has create/join/restore onboarding, passkey/session/recovery
 | Products | 2 |
 | Apps & Tools | 2 |
 | Capabilities | 3 |
+| Intelligence & Skills | 1 |
 | Devices | 2 |
 | Data & Storage | 2 |
 | Models & Providers | 2 |
@@ -158,7 +160,7 @@ The Swift companion has create/join/restore onboarding, passkey/session/recovery
 | Notifications | 1 |
 | System & Status | 4 |
 | Settings | 5 |
-| **Total** | **63** |
+| **Total** | **64** |
 
 ## 6. Six formerly missing concepts now source-present but PARTIAL
 
@@ -202,7 +204,7 @@ Low-level registries, migrations, crypto envelopes, SQLite connection logic, con
 
 See [`UI_WITHOUT_BACKEND.md`](UI_WITHOUT_BACKEND.md).
 
-No production canonical screen was conclusively proven fake. PWA demo datasets are explicitly gated/labeled preview data rather than normal persisted owner data. The Live work/Workflows duplicate module mapping is a navigation semantics defect candidate, not evidence that the backend is fake.
+No production canonical screen was conclusively proven fake. PWA demo datasets are explicitly gated/labeled preview data rather than normal persisted owner data. The former Live Work/Workflows navigation ambiguity is resolved in the current UI: they have separate visible controls, route keys and canonical APIs, with desktop and phone click-through evidence in `direct_home_main_modules_browser.mjs` and details in `UI_WITHOUT_BACKEND.md`.
 
 Individual controls remain behaviorally NOT VERIFIED until click/type/submit/save/reload/failure/restart tests prove the complete path.
 
@@ -236,7 +238,7 @@ See [`ACCESSIBILITY_RESPONSIVE_DESIGN_AUDIT.md`](ACCESSIBILITY_RESPONSIVE_DESIGN
 
 PWA source contains narrow-phone/tablet breakpoints, safe-area handling, mobile composer/home chrome, drawer adaptations, focus-visible styling and reduced-motion handling. Projects and WorkOrder detail include explicit mobile layouts. Desktop uses shared semantic presentation tokens and screen-fitting helpers.
 
-That is source evidence, not screenshot acceptance. This campaign obtained **0 accepted exact-SHA runtime screenshots**, so visual verification remains open for all 63 canonical screens. Required viewport acceptance is narrow phone, standard phone, large phone, tablet portrait, tablet landscape, laptop, desktop and wide desktop.
+That is source evidence, not screenshot acceptance. This campaign obtained **0 accepted exact-SHA runtime screenshots**, so visual verification remains open for all 64 canonical screens. Required viewport acceptance is narrow phone, standard phone, large phone, tablet portrait, tablet landscape, laptop, desktop and wide desktop.
 
 See [`VISUAL_PAGE_CATALOG.md`](VISUAL_PAGE_CATALOG.md).
 
@@ -288,9 +290,9 @@ Infrastructure that should remain internal includes migration engines, key/encry
 
 ## 17. Owner-facing conclusion
 
-Vishnu should have **63 canonical logical screens/surfaces** under the evidence-derived counting rule.
+Vishnu should have **64 canonical logical screens/surfaces** under the evidence-derived counting rule.
 
-Vishnu currently has **63 canonical concepts with meaningful source implementation**. **58 are PARTIAL**, **5 are deliberately EXPERIMENTAL**, and **0 are MISSING**. No canonical screen is claimed COMPLETE yet because exact-SHA visual/E2E/a11y acceptance has not been executed. No canonical screen was conclusively proven orphaned, disconnected or production-placeholder during this source audit.
+Vishnu currently has **64 canonical concepts with meaningful source implementation**. **58 are PARTIAL**, **6 are deliberately EXPERIMENTAL**, and **0 are MISSING**. No canonical screen is claimed COMPLETE yet because exact-SHA visual/E2E/a11y acceptance has not been executed. No canonical screen was conclusively proven orphaned, disconnected or production-placeholder during this source audit.
 
 The product direction is not to create dozens of extra administrative pages. It is to preserve one simple mental model:
 

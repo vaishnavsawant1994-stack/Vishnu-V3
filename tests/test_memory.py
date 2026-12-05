@@ -23,6 +23,19 @@ def test_conversation_history_is_durable_and_isolated_by_thread(tmp_path: Path):
     ]
 
 
+def test_recent_messages_preserve_insertion_order_when_timestamps_tie(tmp_path: Path):
+    store = MemoryStore(tmp_path / 'memory.sqlite3')
+    store.add_message('user', 'hello', conversation_id='same-second')
+    store.add_message('assistant', 'answer', conversation_id='same-second')
+    with store.con() as con:
+        con.execute("UPDATE messages SET created_at='2026-11-21T12:00:00+00:00'")
+
+    assert store.recent_messages(conversation_id='same-second') == [
+        {'role': 'user', 'content': 'hello'},
+        {'role': 'assistant', 'content': 'answer'},
+    ]
+
+
 def test_memory_settings_persist_and_soft_removed_records_leave_retrieval(tmp_path: Path):
     from memory.second_brain import SecondBrain
 

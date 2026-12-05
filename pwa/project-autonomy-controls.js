@@ -46,6 +46,7 @@
     pending.set(projectId,request);return request;
   }
   const currentPlanId=projectId=>String(window.__vishnuCanonicalProjectWork?.snapshotCache?.get(projectId)?.p10_plan?.id||'');
+  const activeProject=()=>window.vishnuProjectContext?.()||window.projectCurrent||null;
 
   function cardMarkup(project,settings){
     const mode=String(settings?.mode||'assisted').toLowerCase(),definition=definitions[mode]||definitions.assisted,advance=lastAdvance.get(project.id),planId=currentPlanId(project.id);
@@ -72,7 +73,7 @@
         lastAdvance.set(project.id,result);showToast((result.executed_task_ids||[]).length?`Vishnu advanced ${result.executed_task_ids.length} WorkOrder${result.executed_task_ids.length===1?'':'s'}.`:'Vishnu stopped safely without dispatching new work.');
         if(typeof window.refreshCanonicalProjectWork==='function')await window.refreshCanonicalProjectWork(project.id);
         const refreshed=await loadMode(project.id,{force:true});renderCard(card,host,project,refreshed);
-        if(window.projectCurrent?.id===project.id&&(window.projectTab==='plan'||window.projectTab==='live')&&typeof window.renderProjectTab==='function')window.renderProjectTab();
+        const context=activeProject();if(context?.id===project.id&&['plan','live'].includes(context.section||window.projectTab)&&typeof window.renderProjectTab==='function')window.renderProjectTab();
       }catch(error){showToast(error.message||'Vishnu could not continue this Project.');button.disabled=false;button.textContent='Continue now'}
     });
   }
@@ -92,7 +93,7 @@
       if(card.dataset.autonomyLoaded==='true'&&card.dataset.autonomyProject===String(project.id)&&card.dataset.autonomyMode===String(cached.mode||'assisted'))return;
       renderCard(card,host,project,cached);return;
     }
-    loadMode(project.id).then(settings=>{if(window.projectCurrent?.id===project.id&&card.isConnected)renderCard(card,host,project,settings)}).catch(error=>{if(card.isConnected){card.dataset.autonomyLoaded='error';card.innerHTML=`<div class="pa-mode-stop">Project autonomy policy could not be loaded. ${esc(error.message||'')}</div>`}});
+    loadMode(project.id).then(settings=>{if(activeProject()?.id===project.id&&card.isConnected)renderCard(card,host,project,settings)}).catch(error=>{if(card.isConnected){card.dataset.autonomyLoaded='error';card.innerHTML=`<div class="pa-mode-stop">Project autonomy policy could not be loaded. ${esc(error.message||'')}</div>`}});
   }
   function withinCard(target){const node=target?.nodeType===1?target:target?.parentElement;return Boolean(node?.closest?.('[data-project-autonomy-controls]'))}
   function watch(host,project){

@@ -154,9 +154,10 @@ class AgentConversationStore:
         with self.lock:
             self.get(conversation_id)
             rows = self.connection.execute(
-                """SELECT * FROM (
-                    SELECT * FROM agent_messages WHERE conversation_id=? ORDER BY created_at DESC,id DESC LIMIT ?
-                ) ORDER BY created_at,id""",
+                """SELECT id,conversation_id,role,content,provider,model_id,request_id,created_at FROM (
+                    SELECT rowid AS insertion_order,* FROM agent_messages
+                    WHERE conversation_id=? ORDER BY rowid DESC LIMIT ?
+                ) ORDER BY insertion_order""",
                 (conversation_id, limit),
             ).fetchall()
             return [dict(row) for row in rows]

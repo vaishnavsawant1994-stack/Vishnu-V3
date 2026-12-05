@@ -4,12 +4,13 @@ import base64
 import json
 import re
 from copy import deepcopy
+from datetime import datetime, timezone
 
 from security.projection_redaction import sanitize_sensitive_text
 
 
 _SECRET_KEYS = re.compile(
-    r'(api[_-]?key|authorization|cookie|session[_-]?(token|secret)|access[_-]?token|refresh[_-]?token|'
+    r'(api[_-]?key|authorization|cookie|session[_-]?(id|identifier|token|secret)|access[_-]?token|refresh[_-]?token|'
     r'approval[_-]?token|recovery[_-]?(credential|secret|token)|credential|password|private[_-]?key|'
     r'client[_-]?secret|(^|[_-])secret($|[_-])|secret[_-]?env)',
     re.IGNORECASE,
@@ -25,11 +26,12 @@ class ActivitiesProjection:
 
     Audit remains the evidence authority. This class never mutates or replaces
     audit data; it returns a recursively sanitized, bounded owner-facing view.
-    Pagination is a bounded snapshot over the canonical newest 1,000 Audit rows:
-    a cursor binds the query, the first row visible on page one, and the last
-    emitted row. Newer Audit writes are excluded on later pages. If the upstream
-    1,000-row window can no longer reconstruct that snapshot, pagination fails
-    closed as stale instead of silently duplicating or skipping records.
+    Pagination is a bounded snapshot over the newest 1,000 rows from each
+    connected audit source. A cursor binds the query, the first row visible on
+    page one, and the last emitted row. Newer audit writes are excluded on
+    later pages. If an upstream window can no longer reconstruct that snapshot,
+    pagination fails closed as stale instead of silently duplicating or
+    skipping records.
     """
 
     CATEGORY_LABELS = {
@@ -37,13 +39,14 @@ class ActivitiesProjection:
         'memory': 'Memory', 'knowledge': 'Knowledge', 'automation': 'Automation',
         'workflow': 'Workflow', 'model': 'Model', 'continuity': 'Continuity',
         'owner-product': 'Owner action', 'recovery': 'Recovery',
-        'verification': 'Verification',
+        'verification': 'Verification', 'connector': 'Integration', 'work': 'Work',
     }
     MAX_PAGE = 200
     MAX_SCAN = 1000
 
-    def __init__(self, audit_store):
+    def __init__(self, audit_store, *, additional_audits=()):
         self.audit_store = audit_store
+        self.additional_audits = tuple(source for source in additional_audits if source is not None)
 
     @classmethod
     def _sanitize(cls, value, *, depth=0):
@@ -73,6 +76,17 @@ class ActivitiesProjection:
         action = str(item.get('action') or 'event')[:200]
         payload = cls._sanitize(item.get('payload') or {})
         audit_id = str(item.get('id') or '')[:200]
+        created_at = item.get('created_at')
+        if isinstance(created_at, (int, float)):
+            try:
+                created_at = datetime.fromtimestamp(float(created_at), timezone.utc).isoformat()
+            except (OverflowError, OSError, ValueError):
+                created_at = None
+        elif isinstance(created_at, str):
+            try:
+                created_at = datetime.fromtimestamp(float(created_at), timezone.utc).isoformat()
+            except (ValueError, OverflowError, OSError):
+                pass
         return {
             'id': audit_id,
             'activity_id': audit_id,
@@ -80,7 +94,7 @@ class ActivitiesProjection:
             'label': cls.CATEGORY_LABELS.get(category, category.replace('_', ' ').title()),
             'action': action,
             'status': cls._status(category, action, payload),
-            'created_at': item.get('created_at'),
+            'created_at': created_at,
             'details': payload,
         }
 
@@ -100,16 +114,18 @@ class ActivitiesProjection:
         return 'recorded'
 
     @staticmethod
-    def _query_binding(category: str | None, status: str | None) -> dict:
+    def _query_binding(category: str | None, status: str | None, project: str | None = None, system: str | None = None) -> dict:
         return {
             'category': str(category) if category is not None else None,
             'status': str(status) if status is not None else None,
+            'project': str(project) if project is not None else None,
+            'system': str(system) if system is not None else None,
         }
 
     @staticmethod
     def _encode_cursor(*, snapshot_id: str, after_id: str, query: dict) -> str:
         raw = json.dumps(
-            {'v': 2, 'snapshot': str(snapshot_id), 'after': str(after_id), 'query': query},
+            {'v': 3, 'snapshot': str(snapshot_id), 'after': str(after_id), 'query': query},
             separators=(',', ':'), sort_keys=True,
         ).encode()
         return base64.urlsafe_b64encode(raw).decode().rstrip('=')
@@ -123,12 +139,12 @@ class ActivitiesProjection:
         try:
             padded = cursor + '=' * (-len(cursor) % 4)
             data = json.loads(base64.urlsafe_b64decode(padded.encode()).decode())
-            if data.get('v') != 2 or set(data) != {'v', 'snapshot', 'after', 'query'}:
+            if data.get('v') != 3 or set(data) != {'v', 'snapshot', 'after', 'query'}:
                 raise ValueError
             snapshot = str(data.get('snapshot') or '')
             after = str(data.get('after') or '')
             query = data.get('query')
-            if not isinstance(query, dict) or set(query) != {'category', 'status'}:
+            if not isinstance(query, dict) or set(query) != {'category', 'status', 'project', 'system'}:
                 raise ValueError
             if any(value is not None and not isinstance(value, str) for value in query.values()):
                 raise ValueError
@@ -142,24 +158,55 @@ class ActivitiesProjection:
 
     def _rows(self, *, category: str | None = None) -> list[dict]:
         rows = list(self.audit_store.audit_entries(category=category, limit=self.MAX_SCAN))
+        for source in self.additional_audits:
+            source_category = getattr(source, 'category', None)
+            if category is not None and source_category and source_category != category:
+                continue
+            entries = getattr(source, 'entries', None)
+            if callable(entries):
+                rows.extend(
+                    row for row in entries(limit=self.MAX_SCAN)
+                    if category is None or row.get('category') == category
+                )
         rows.sort(
-            key=lambda row: (str(row.get('created_at') or ''), str(row.get('id') or '')),
+            key=lambda row: (self._created_epoch(row.get('created_at')), str(row.get('id') or '')),
             reverse=True,
         )
         return rows
 
+    @staticmethod
+    def _created_epoch(value) -> float:
+        try:
+            if isinstance(value, (int, float)):
+                return float(value)
+            text = str(value or '').strip()
+            try:
+                return float(text)
+            except ValueError:
+                stamp = datetime.fromisoformat(text.replace('Z', '+00:00'))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+                return stamp.timestamp()
+        except (OverflowError, OSError, TypeError, ValueError):
+            return 0.0
+
     def page(
         self, *, limit: int = 50, category: str | None = None,
-        status: str | None = None, cursor: str | None = None,
+        status: str | None = None, project: str | None = None,
+        system: str | None = None, cursor: str | None = None,
     ) -> dict:
         bounded = max(1, min(int(limit), self.MAX_PAGE))
-        binding = self._query_binding(category, status)
+        binding = self._query_binding(category, status, project, system)
         decoded = self._decode_cursor(cursor)
         if decoded and decoded[2] != binding:
             raise ValueError('activity cursor does not match query')
         projected = [self.project_entry(row) for row in self._rows(category=category)]
         if status:
             projected = [row for row in projected if row['status'] == str(status)]
+        if project:
+            projected = [row for row in projected if self._contains_identity(row['details'], {'project_id', 'project', 'project_name'}, str(project))]
+        if system:
+            projected = [row for row in projected if self._contains_identity(row['details'], {'system', 'system_id', 'source_system', 'integration', 'connector_id', 'provider_id'}, str(system)) or (system == 'system' and row['kind'] == 'system')]
         if not projected:
             if decoded:
                 raise ValueError('stale activity cursor')
@@ -188,6 +235,18 @@ class ActivitiesProjection:
             'has_more': has_more,
         }
 
+    @staticmethod
+    def _contains_identity(value, keys: set[str], wanted: str) -> bool:
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if str(key).casefold() in keys and str(item) == wanted:
+                    return True
+                if isinstance(item, (dict, list)) and ActivitiesProjection._contains_identity(item, keys, wanted):
+                    return True
+        elif isinstance(value, list):
+            return any(ActivitiesProjection._contains_identity(item, keys, wanted) for item in value)
+        return False
+
     def list(self, *, limit: int = 100, category: str | None = None) -> list[dict]:
         return self.page(limit=limit, category=category)['activities']
 
@@ -202,8 +261,9 @@ class ActivitiesProjection:
         projected = self.project_entry(match)
         payload = projected['details'] if isinstance(projected['details'], dict) else {}
         correlation_keys = (
-            'request_id', 'turn_id', 'conversation_id', 'plan_id', 'workflow_id',
-            'execution_id', 'operation_id', 'approval_id', 'tool_id', 'parent_activity_id',
+            'request_id', 'turn_id', 'conversation_id', 'correlation_id', 'run_id', 'plan_id', 'workflow_id',
+            'execution_id', 'operation_id', 'approval_id', 'work_order_id', 'attempt_id',
+            'tool_id', 'parent_activity_id',
         )
         correlations = {key: str(payload[key]) for key in correlation_keys if payload.get(key) is not None}
         # Correlate by the strongest canonical identity available. Using OR across
@@ -211,7 +271,8 @@ class ActivitiesProjection:
         # conversation/request identifier while stronger execution identities
         # conflict.
         correlation_priority = (
-            'operation_id', 'execution_id', 'approval_id', 'workflow_id', 'plan_id',
+            'operation_id', 'execution_id', 'approval_id', 'run_id', 'work_order_id', 'attempt_id',
+            'correlation_id', 'run_id', 'workflow_id', 'plan_id',
             'turn_id', 'request_id', 'parent_activity_id', 'conversation_id', 'tool_id',
         )
         primary_key = next((key for key in correlation_priority if key in correlations), None)
@@ -234,5 +295,5 @@ class ActivitiesProjection:
                             break
             if include:
                 timeline.append(event)
-        timeline.sort(key=lambda row: (str(row.get('created_at') or ''), str(row.get('id') or '')))
+        timeline.sort(key=lambda row: (self._created_epoch(row.get('created_at')), str(row.get('id') or '')))
         return {**projected, 'correlations': correlations, 'timeline': timeline[:self.MAX_PAGE]}

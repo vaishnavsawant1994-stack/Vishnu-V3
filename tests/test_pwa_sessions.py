@@ -61,3 +61,15 @@ def test_revoke_all_sessions(tmp_path):
     assert store.revoke_all() == 2
     assert store.authenticate(first, 'device-1') is None
     assert store.authenticate(second, 'device-2') is None
+
+
+def test_active_session_inventory_is_bounded_and_excludes_revoked_sessions(tmp_path):
+    store = PwaSessionStore(tmp_path / 'pwa-sessions.sqlite3', ttl_seconds=600)
+    _, active = store.issue('device-1')
+    _, revoked = store.issue('device-2')
+    assert store.revoke(revoked.id) is True
+
+    rows = store.active_sessions(limit=1)
+    assert len(rows) == 1
+    assert rows[0].id == active.id
+    assert rows[0].device_id == 'device-1'

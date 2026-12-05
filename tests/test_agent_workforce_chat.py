@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from models.contracts import ModelResponse, UsageRecord
 from future_intelligence.agent_workforce import AgentWorkforceService, AgentWorkforceStore
+from future_intelligence.agent_workforce import chat as workforce_chat
 
 
 class CaptureModels:
@@ -60,8 +61,11 @@ def test_agent_conversation_rejects_cross_project_reads_and_writes(tmp_path):
         pass
 
 
-def test_direct_chat_is_model_only_uses_exact_project_context_and_persists_history(tmp_path):
+def test_direct_chat_is_model_only_uses_exact_project_context_and_persists_history(tmp_path, monkeypatch):
     service, models = workforce(tmp_path)
+    # Both turns can be saved within the same timestamp precision. History must
+    # retain actual insertion order, independent of random message IDs.
+    monkeypatch.setattr(workforce_chat, "_now", lambda: "2026-11-21T00:00:00+00:00")
     coding = service.store.get_template_by_slug("coding")
     instance = service.create_instance(coding["id"], project_id="project-a")
     chat = service.create_conversation(coding["id"], project_id="project-a", instance_id=instance["id"])
@@ -69,6 +73,7 @@ def test_direct_chat_is_model_only_uses_exact_project_context_and_persists_histo
     first = service.direct_chat(
         chat["id"], project_id="project-a", prompt="inspect the failing test",
         project_context='{"id":"project-a","name":"Alpha","secret_from_b":false}',
+        sensitivity="private_local",
     )
     second = service.direct_chat(
         chat["id"], project_id="project-a", prompt="now suggest the smallest repair",
@@ -79,6 +84,8 @@ def test_direct_chat_is_model_only_uses_exact_project_context_and_persists_histo
     assert first["tool_execution_authority"] is False
     assert first["completion_authority"] is False
     assert models.requests[0].project_id == "project-a"
+    assert models.requests[0].sensitivity == "private_local"
+    assert models.requests[1].sensitivity == "internal"
     assert models.requests[0].tools_allowed == ()
     assert "Authorized Project context only" in models.requests[0].system
     assert '"id":"project-a"' in models.requests[0].system
@@ -90,6 +97,34 @@ def test_direct_chat_is_model_only_uses_exact_project_context_and_persists_histo
     stored = service.conversation(chat["id"], project_id="project-a")["messages"]
     assert [row["role"] for row in stored] == ["user", "assistant", "user", "assistant"]
     assert stored[-1]["content"] == second["assistant_message"]["content"]
+
+
+def test_assigned_declarative_skill_is_prompt_guidance_without_execution_authority(tmp_path):
+    package = {
+        "id": "pkg_1", "status": "verified", "raw_code_present": False,
+        "blueprint": {"name": "Read service status", "steps": [{"action": "read_status"}]},
+    }
+    store = AgentWorkforceStore(tmp_path / "agents.sqlite3")
+    models = CaptureModels()
+    service = AgentWorkforceService(
+        store, models=models,
+        skill_package_provider=lambda package_id: {"payload": package} if package_id == "pkg_1" else None,
+    )
+    coding = store.get_template_by_slug("coding")
+    parent = store.preferred_version(coding["id"])
+    candidate = service.create_version(
+        coding["id"], version="1.1", parent_version_id=parent["id"],
+        instructions="Use verified reusable guidance when relevant.", skill_package_ids=["pkg_1"],
+    )
+    instance = service.create_instance(coding["id"], project_id="project-a", version_id=candidate["id"])
+    chat = service.create_conversation(coding["id"], project_id="project-a", instance_id=instance["id"])
+
+    result = service.direct_chat(chat["id"], project_id="project-a", prompt="How should I inspect status?")
+
+    assert result["tool_execution_authority"] is False
+    assert models.requests[0].tools_allowed == ()
+    assert "Read service status" in models.requests[0].system
+    assert "planning guidance only" in models.requests[0].system
 
 
 def test_separate_projects_keep_separate_agent_chat_histories(tmp_path):
@@ -109,3 +144,22 @@ def test_separate_projects_keep_separate_agent_chat_histories(tmp_path):
     assert "alpha context" not in models.requests[1].system
     assert [m["content"] for m in service.conversation(chat_a["id"], project_id="a")["messages"] if m["role"] == "user"] == ["alpha-only"]
     assert [m["content"] for m in service.conversation(chat_b["id"], project_id="b")["messages"] if m["role"] == "user"] == ["beta-only"]
+
+
+def test_failed_agent_provider_request_does_not_persist_an_unsent_user_turn(tmp_path):
+    class FailingModels:
+        def request(self, _request):
+            raise RuntimeError("provider unavailable")
+
+    store = AgentWorkforceStore(tmp_path / "agents.sqlite3")
+    service = AgentWorkforceService(store, models=FailingModels())
+    coding = store.get_template_by_slug("coding")
+    chat = service.create_conversation(coding["id"], project_id="project-a")
+
+    try:
+        service.direct_chat(chat["id"], project_id="project-a", prompt="Keep this prompt retryable")
+        raise AssertionError("provider failure should be reported")
+    except RuntimeError as error:
+        assert str(error) == "provider unavailable"
+
+    assert service.conversation(chat["id"], project_id="project-a")["messages"] == []

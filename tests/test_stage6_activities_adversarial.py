@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import base64
 import json
+import time
 
 import pytest
 
 from activities.projection import ActivitiesProjection
+from integrations.state import ConnectorStateStore
 from memory.store import MemoryStore
 
 
@@ -56,6 +58,48 @@ def test_snapshot_cursor_excludes_concurrent_newer_audit_writes(tmp_path):
     assert not set(_ids(second)) & set(new_ids)
     assert not set(_ids(first)) & set(_ids(second))
     assert set(_ids(first) + _ids(second)).issubset(set(original))
+
+
+def test_project_and_system_filters_are_exact_and_bound_to_snapshot_cursor(tmp_path):
+    store = MemoryStore(tmp_path / 'memory.sqlite3')
+    for index in range(3):
+        store.audit('tool', 'completed', {'project_id': 'project-a', 'system': 'calendar', 'execution_id': f'a-{index}'})
+    store.audit('tool', 'completed', {'project_id': 'project-b', 'system': 'browser', 'execution_id': 'b-1'})
+    projection = ActivitiesProjection(store)
+    first = projection.page(limit=1, project='project-a', system='calendar')
+    assert len(first['activities']) == 1
+    assert first['next_cursor']
+    assert len(projection.page(limit=1, project='project-a', system='calendar', cursor=first['next_cursor'])['activities']) == 1
+    with pytest.raises(ValueError, match='does not match query'):
+        projection.page(limit=1, project='project-b', system='calendar', cursor=first['next_cursor'])
+    assert len(projection.page(limit=10, project='project-b', system='browser')['activities']) == 1
+
+
+def test_connector_audit_source_is_merged_redacted_filterable_and_correlated(tmp_path):
+    memory = MemoryStore(tmp_path / 'memory.sqlite3')
+    memory.audit('tool', 'completed', {'execution_id': 'memory-event'})
+    connectors = ConnectorStateStore(tmp_path / 'connectors' / 'state.sqlite3')
+    first = connectors.audit(
+        'oauth.started', connector_id='drive', correlation_id='corr-1',
+        payload={'provider': 'google', 'scopes': ['drive.readonly'], 'api_key': 'must-not-render'},
+    )
+    connectors.audit(
+        'drive.search', connector_id='drive', correlation_id='corr-1',
+        payload={'count': 2, 'query_hash': 'safe-hash'},
+    )
+    projection = ActivitiesProjection(memory, additional_audits=(connectors.lifecycle,))
+    time.sleep(0.01)
+    latest_memory_id = memory.audit('tool', 'completed', {'execution_id': 'newest-memory-event'})
+
+    page = projection.page(limit=10, category='connector', system='drive')
+    assert len(page['activities']) == 2
+    assert {row['label'] for row in page['activities']} == {'Integration'}
+    detail = projection.detail(first)
+    assert detail is not None
+    assert detail['details']['connector_id'] == 'drive'
+    assert detail['details']['api_key'] == '[redacted]'
+    assert len(detail['timeline']) == 2
+    assert projection.page(limit=1)['activities'][0]['id'] == latest_memory_id
 
 
 def test_cursor_fails_closed_when_snapshot_falls_out_of_bounded_window(tmp_path):

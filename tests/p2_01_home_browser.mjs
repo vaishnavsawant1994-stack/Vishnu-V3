@@ -25,7 +25,7 @@ const privateDocument={id:'knowledge-private',title:'Private reference',filename
 let createdNote=null;
 let collections=[{id:'collection-1',title:'Project notes',item_count:1}];
 try {
- const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+ const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',serviceWorkers:'block'});
  page.on('pageerror',error=>errors.push(error.message));
  const apiFixture=async route=>{
   const request=route.request(),url=new URL(request.url()),path=url.pathname.replace(/^\/(?:web|iphone)\/api/,''),method=request.method();
@@ -89,7 +89,7 @@ try {
  await page.waitForFunction(()=>document.body.classList.contains('home-landing')&&window.__vishnuP201);
  await page.locator('.p2-status-ai[data-ready="true"]').waitFor({timeout:15000});
  assert.match(await page.locator('#homeGreeting').innerText(),/^Good (Morning|Afternoon|Evening), Alex$/);
- assert.equal(await page.locator('.p2-tile').count(),6,'all six approved shortcuts');
+ assert.equal(await page.locator('.p2-tile').count(),8,'all eight approved shortcuts');
  assert.equal(await page.locator('.p2-tool').count(),6,'all six guided tools');
  assert.equal(await page.locator('.p2-daily-row').count(),4,'four live daily summary rows');
  assert.match(await page.locator('.p2-row-tasks').innerText(),/1 pending/);
@@ -135,7 +135,7 @@ try {
  await page.getByRole('button',{name:/Team reference/}).waitFor();
  assert.equal(await page.locator('[data-kn-open="knowledge-private"]').count(),0,'Shared view never exposes private-scope items');
  assert.equal(await page.locator('[data-kn-open="knowledge-1"]').count(),0,'Shared view lists only trusted-device scope');
- assert.equal(await page.getByRole('button',{name:'Trash',exact:true}).isDisabled(),true,'Trash stays unavailable without reversible trash and restore APIs');
+ assert.equal(await page.getByRole('button',{name:'Trash',exact:true}).isDisabled(),false,'the Knowledge Trash view is available through reversible trash and restore APIs');
  await page.getByRole('button',{name:'Notes',exact:true}).click();
  await page.getByRole('button',{name:/Project brief/}).waitFor();
  await page.locator('[data-kn-open="knowledge-1"]').click();
@@ -168,8 +168,14 @@ try {
  await page.locator('#moduleBody .rp-page[data-rp-page="workflows"]').waitFor();
  await page.getByRole('button',{name:'Run now',exact:true}).click();
  await page.getByText(/Queued/).waitFor();
- assert.equal(workflowRunRequest?.context?.surface,'ios-pwa','Run now submits the live workflow context');
+ assert.equal(workflowRunRequest?.context?.surface,'ios-pwa','Run now identifies this iOS-profile browser correctly');
  assert.ok(workflowRunRequest?.idempotency_key?.length>=16,'Run now supplies the API’s required idempotency key');
+ const workflowSurfaces=await page.evaluate(()=>({
+  ios:window.vishnuWorkflowRunSurface('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148','iPhone'),
+  android:window.vishnuWorkflowRunSurface('Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36','Android'),
+  web:window.vishnuWorkflowRunSurface('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36','Linux'),
+ }));
+ assert.deepEqual(workflowSurfaces,{ios:'ios-pwa',android:'android-pwa',web:'web-pwa'},'workflow run metadata follows the active client platform');
  await page.getByRole('button',{name:'Paused',exact:true}).click();
  await page.locator('[data-rp-workflow="workflow-paused"]').click();
  assert.equal(await page.getByRole('button',{name:'Run now',exact:true}).isDisabled(),true,'paused workflows cannot be launched from the UI');

@@ -12,6 +12,8 @@
   const DONE=new Set(['COMPLETED','CANCELLED']);
   const SECTION_ALIASES={'work-plan':'plan','live-work':'live','evidence':'plan'};
   const PROJECT_SECTIONS=new Set(['overview','chat','plan','files','approvals','discussions','activity','live','status','structure']);
+  const initialDeepLinkHref=location.href;
+  const initialRouteGeneration=Number(window.vishnuRouteGeneration)||0;
   let current={authority:'read_only_projection',projects:[],work_orders:[],counts:{},living:{state:'idle',detail:''}};
   let attention={authority:'read_only_projection',counts:{total:0,approval:0,recovery:0,review:0,blocked:0,urgent:0},items:[]};
   let refreshTimer=0,overlayApplied=false,deepLinkApplied=false;
@@ -26,7 +28,8 @@
 
   async function load(){
     try{
-      const [summary,attentionSnapshot]=await Promise.all([apiGet('/work/summary'),apiGet('/work/attention')]);
+      const summary=await apiGet('/work/summary');
+      const attentionSnapshot=await apiGet('/work/attention');
       if(summary?.authority!=='read_only_projection')throw new Error('Unexpected Global Work authority');
       if(attentionSnapshot?.authority!=='read_only_projection')throw new Error('Unexpected Work attention authority');
       current=summary;attention=attentionSnapshot;
@@ -34,7 +37,7 @@
       window.__vishnuGlobalWorkAwareness.attention=attention;
       window.__vishnuGlobalWorkAwareness.living=attention?.living?.authority==='presentation_only'?attention.living:null;
       renderAll();
-      applyInboundDeepLink();
+      applyInboundDeepLink(initialDeepLinkHref,initialRouteGeneration);
     }catch(error){
       window.__vishnuGlobalWorkAwareness.lastError=String(error?.message||error);
     }
@@ -180,9 +183,10 @@
     },120);
   }
 
-  async function applyInboundDeepLink(){
+  async function applyInboundDeepLink(sourceHref=initialDeepLinkHref,expectedGeneration=null){
     if(deepLinkApplied)return;
-    const params=new URL(location.href).searchParams,project=params.get('project'),section=params.get('section'),workOrder=params.get('work_order'),approval=params.get('approval');
+    if(expectedGeneration!==null&&(Number(window.vishnuRouteGeneration)||0)!==expectedGeneration)return;
+    const params=new URL(sourceHref,location.origin).searchParams,project=params.get('project'),section=params.get('section'),workOrder=params.get('work_order'),approval=params.get('approval');
     if(!project&&!approval)return;
     deepLinkApplied=true;
     try{
@@ -191,6 +195,11 @@
         const targetSection=PROJECT_SECTIONS.has(normalizedSection)?normalizedSection:'live';
         if(typeof openModule==='function')openModule('projects');
         if(typeof openProject==='function')await openProject(project,targetSection);
+        if(workOrder&&window.__vishnuCanonicalProjectWork?.openWorkOrderDetail){
+          const order=(current.work_orders||[]).find(item=>String(item.project_id||'')===project&&(String(item.task_id||'')===workOrder||String(item.work_order_id||'')===workOrder));
+          const target=String(order?.task_id||workOrder);
+          await window.__vishnuCanonicalProjectWork.openWorkOrderDetail(project,target);
+        }
         highlightDeepTarget(workOrder);
         return;
       }
@@ -205,7 +214,7 @@
   window.__vishnuGlobalWorkAwareness.openAttention=async item=>{
     if(!item||typeof item!=='object')return false;
     const raw=String(item.deep_link||'');if(!raw.startsWith('/iphone/'))return false;
-    const url=new URL(raw,location.origin);history.replaceState(null,'',url.pathname+url.search);deepLinkApplied=false;await applyInboundDeepLink();return true;
+    const url=new URL(raw,location.origin);history.replaceState(null,'',url.pathname+url.search);deepLinkApplied=false;await applyInboundDeepLink(url.href);return true;
   };
 
   function renderAll(){ensureStyles();renderHome();renderToday();renderAttentionBadges();renderLivingState()}

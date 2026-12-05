@@ -1,5 +1,14 @@
 import Foundation
 
+struct MobileDataPlaneLocalStatus: Sendable {
+    let items: Int
+    let tombstones: Int
+    let pendingLocalEvents: Int
+    let rawFileBytesStored: Bool
+    let secretsStored: Bool
+    let fileProtection: String
+}
+
 actor MobileDataPlaneStore {
     private static let progressFields:[String] = [
         "project_id","project_name","status","progress","task_id","task_title","task_status",
@@ -179,6 +188,18 @@ actor MobileDataPlaneStore {
     func status()->[String:Any] {
         let deleted=items.values.filter { ($0["tombstone"] as? Bool)==true }.count
         return ["items":items.count,"tombstones":deleted,"pending_local_events":outbox.count,"raw_file_bytes_stored":false,"secrets_stored":false,"file_protection":"complete"]
+    }
+
+    func localStatus() -> MobileDataPlaneLocalStatus {
+        let deleted=items.values.filter { ($0["tombstone"] as? Bool)==true }.count
+        return MobileDataPlaneLocalStatus(
+            items:items.count,
+            tombstones:deleted,
+            pendingLocalEvents:outbox.count,
+            rawFileBytesStored:false,
+            secretsStored:false,
+            fileProtection:"complete"
+        )
     }
 }
 

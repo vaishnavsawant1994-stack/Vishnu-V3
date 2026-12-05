@@ -30,7 +30,7 @@ class PwaSessionStore:
 
     NATIVE_TTL_SECONDS = 8 * 60 * 60
     NATIVE_CODE_TTL_SECONDS = 90
-    NATIVE_SCOPES = frozenset({"device:read", "device:admin"})
+    NATIVE_SCOPES = frozenset({"device:read", "device:admin", "backup:read"})
 
     def __init__(self, path: Path, *, ttl_seconds: int = 60 * 60 * 24 * 30,
                  native_client_redirects: dict[str, tuple[str, ...] | list[str]] | None = None):
@@ -296,6 +296,17 @@ class PwaSessionStore:
     def active_for_device(self, device_id):
         with self._con() as con:
             rows = con.execute("SELECT * FROM pwa_sessions WHERE device_id=? AND revoked_at IS NULL AND expires_at>=? ORDER BY created_at", (str(device_id), time.time())).fetchall()
+        return [self._row(row) for row in rows]
+
+    def active_sessions(self, *, limit=500):
+        """Return a bounded active-session inventory for owner summaries."""
+        limit = max(1, min(int(limit), 1000))
+        with self._con() as con:
+            rows = con.execute(
+                "SELECT * FROM pwa_sessions WHERE revoked_at IS NULL AND expires_at>=? "
+                "ORDER BY last_seen_at DESC LIMIT ?",
+                (time.time(), limit),
+            ).fetchall()
         return [self._row(row) for row in rows]
 
     def purge_expired(self):

@@ -2,6 +2,7 @@ from types import SimpleNamespace
 import pytest
 import requests
 from models.governed_router import GovernedModelRouter
+from models.contracts import ModelRequest
 from models.router import ModelAuthenticationError, ModelUnavailable
 
 
@@ -81,3 +82,87 @@ def test_generation_observability_never_contains_prompt_or_key(monkeypatch):
     router=GovernedModelRouter(settings());router.chat('TOP SECRET PROMPT')
     text=repr(router.status())
     assert 'TOP SECRET PROMPT' not in text and 'secret' not in text
+
+
+def test_typed_request_enforces_output_token_cap_at_provider(monkeypatch):
+    seen=[]
+    def request(method,url,**kwargs):
+        seen.append(kwargs['json'])
+        return Response(payload={
+            'choices':[{'message':{'content':'bounded result'}}],
+            'usage':{'prompt_tokens':9,'completion_tokens':12,'total_tokens':21,'cost':0.01},
+        })
+    monkeypatch.setattr(requests,'request',request)
+    router=GovernedModelRouter(settings())
+
+    response=router.request(ModelRequest(prompt='bounded task',max_tokens=37))
+
+    assert response.content=='bounded result'
+    assert seen[0]['max_tokens']==37
+    assert router.budget.snapshot('global')['usage']['output_tokens']==12
+
+
+def test_ordinary_chat_does_not_gain_an_implicit_output_cap(monkeypatch):
+    seen=[]
+    monkeypatch.setattr(requests,'request',lambda method,url,**kwargs:(seen.append(kwargs['json']) or Response()))
+    router=GovernedModelRouter(settings())
+
+    assert router.chat('ordinary chat')=='ok'
+    assert 'max_tokens' not in seen[0]
+
+
+def test_typed_request_keeps_output_cap_when_intelligence_fabric_is_disabled(monkeypatch):
+    seen=[]
+    monkeypatch.setattr(requests,'request',lambda method,url,**kwargs:(seen.append(kwargs['json']) or Response()))
+    router=GovernedModelRouter(settings(intelligence_fabric_enabled=False))
+
+    response=router.request(ModelRequest(prompt='fallback task',max_tokens=23))
+
+    assert response.content=='ok'
+    assert seen[0]['max_tokens']==23
+
+
+@pytest.mark.parametrize('fabric_enabled', [True, False])
+def test_typed_request_provider_allowlist_blocks_external_failover_even_when_sensitive_external_is_enabled(monkeypatch, fabric_enabled):
+    calls=[]
+    def request(method,url,**kwargs):
+        calls.append(url)
+        if url.startswith('https://local.test'):
+            raise requests.ConnectionError('local runtime unavailable')
+        return Response()
+    monkeypatch.setattr(requests,'request',request)
+    router=GovernedModelRouter(settings(
+        ai_provider='openai', model_local_first=False,
+        model_fallback_providers=('openai',), allow_external_for_sensitive=True,
+        intelligence_fabric_enabled=fabric_enabled,
+    ))
+    typed=ModelRequest(
+        prompt='sensitive local-only input', sensitivity='sensitive',
+        allowed_providers=('self_hosted',), max_tokens=19,
+    )
+    with pytest.raises(ModelUnavailable):
+        router.request(typed)
+    assert calls and all(url == 'https://local.test/v1/chat/completions' for url in calls)
+    assert calls.count('https://cloud.test/v1/chat/completions') == 0
+
+
+@pytest.mark.parametrize('fabric_enabled', [True, False])
+def test_typed_request_blocked_provider_is_excluded_in_both_router_modes(monkeypatch, fabric_enabled):
+    calls=[]
+    def request(method,url,**kwargs):
+        calls.append(url)
+        return Response()
+    monkeypatch.setattr(requests,'request',request)
+    router=GovernedModelRouter(settings(
+        ai_provider='openai', model_local_first=False,
+        model_fallback_providers=('openai',),
+        intelligence_fabric_enabled=fabric_enabled,
+    ))
+    typed=ModelRequest(
+        prompt='ordinary task', sensitivity='internal',
+        allowed_providers=('self_hosted','openai'),
+        blocked_providers=('self_hosted',),
+    )
+    response=router.request(typed)
+    assert response.provider_id=='openai'
+    assert calls==['https://cloud.test/v1/chat/completions']

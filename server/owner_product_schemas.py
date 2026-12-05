@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictBool, field_validator
 
 
 class MemoryCreateBody(BaseModel):
@@ -53,6 +53,14 @@ class KnowledgeAvailabilityBody(BaseModel):
     available_to_vishnu: bool
 
 
+class KnowledgeAnalysisBody(BaseModel):
+    mode: Literal['summary', 'points', 'citations', 'related']
+
+
+class KnowledgeReingestBody(BaseModel):
+    approved: bool = False
+
+
 class KnowledgeCollectionBody(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     description: str = Field(default='', max_length=500)
@@ -100,7 +108,7 @@ class KnowledgeUpdateBody(BaseModel):
 
 
 class DevicePermissionsBody(BaseModel):
-    scopes: list[str] = Field(max_length=30)
+    scopes: list[str] = Field(max_length=64)
 
 
 class ConfirmBody(BaseModel):
@@ -109,6 +117,22 @@ class ConfirmBody(BaseModel):
 
 class DeleteAccountBody(BaseModel):
     confirm: Literal['DELETE']
+
+class BackupRestoreBody(BaseModel):
+    confirm: Literal['RESTORE']
+
+
+class PortableRecoveryExportBody(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    passphrase: SecretStr
+
+    @field_validator('passphrase')
+    @classmethod
+    def valid_recovery_passphrase(cls, value: SecretStr) -> SecretStr:
+        phrase = value.get_secret_value()
+        if len(phrase) < 12 or len(phrase) > 1024:
+            raise ValueError('Recovery passphrase must contain 12 to 1024 characters')
+        return value
 
 
 class QualificationSessionBody(BaseModel):
@@ -156,6 +180,10 @@ class EmergencyStopBody(BaseModel):
     enabled: bool
 
 
+class ComputerControlBody(BaseModel):
+    enabled: StrictBool
+
+
 class OwnerPermissionsBody(BaseModel):
     model_config = ConfigDict(extra='forbid')
     mode: Literal['safe', 'balanced', 'custom']
@@ -195,7 +223,7 @@ class UiPreferencesBody(BaseModel):
     privacy_review_before_saving: bool = True
     privacy_allow_project_context_general: bool = False
     privacy_save_conversations: bool = True
-    privacy_retention: Literal['until_deleted'] = 'until_deleted'
+    privacy_retention: Literal['until_deleted', '30_days', '90_days', '1_year'] = 'until_deleted'
     privacy_share_anonymous_usage_data: bool = False
     appearance_theme: Literal['dark', 'light', 'system'] = 'dark'
     appearance_accent: Literal['blue', 'teal', 'violet', 'amber', 'rose'] = 'blue'
@@ -278,7 +306,7 @@ class WeeklySummaryPreference(NotificationSummaryPreference):
 
 class NotificationPreferencesBody(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    events: dict[Literal['task_reminders', 'work_completed', 'needs_review', 'blocked_work', 'workflow_updates', 'product_updates'], NotificationEventPreference]
+    events: dict[Literal['task_reminders', 'work_completed', 'needs_review', 'blocked_work', 'workflow_updates', 'security_alerts', 'product_updates'], NotificationEventPreference]
     quiet_hours: NotificationQuietHours
     allow_urgent_reviews: bool
     daily_summary: NotificationSummaryPreference

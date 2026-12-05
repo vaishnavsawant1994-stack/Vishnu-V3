@@ -7,6 +7,8 @@ from PyQt6.QtWidgets import (
     QComboBox,
     QDialog,
     QFormLayout,
+    QGridLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -19,7 +21,8 @@ from PyQt6.QtWidgets import (
 from data_plane.policy import CloudMode, StoragePolicy
 from data_plane.provider_bridge import connect_runtime_provider, runtime_provider_reference
 from data_plane.runtime import get_data_plane
-from ui.design_tokens import fit_window_to_screen, stylesheet as design_system_stylesheet
+from server.data_plane_owner_api import safe_provider_projection
+from ui.design_tokens import fit_window_to_screen, stylesheet_for_preferences
 
 
 class StorageSettingsDialog(QDialog):
@@ -32,8 +35,22 @@ class StorageSettingsDialog(QDialog):
         if self.data_plane is None:
             raise RuntimeError('Data & Cloud Storage requires the canonical Vishnu settings/data directory')
         self.setWindowTitle('Data & Cloud Storage')
+        self.entity_policy_types = (
+            ('file', 'Files'),
+            ('knowledge_document', 'Knowledge'),
+            ('memory', 'Memory'),
+            ('product', 'Products'),
+            ('project', 'Projects'),
+            ('project_task', 'Project tasks'),
+            ('project_milestone', 'Project milestones'),
+            ('project_file', 'Project files'),
+            ('sensorium_episode', 'Sensorium episodes'),
+        )
+        self.entity_policy_combos = {}
+        self._entity_policy_overrides = set()
+        self._loading_policy = False
         fit_window_to_screen(self, preferred=(760, 860))
-        self.setStyleSheet(design_system_stylesheet())
+        self.setStyleSheet(stylesheet_for_preferences(runtime.get('preferences')))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 20, 22, 20)
@@ -71,6 +88,36 @@ class StorageSettingsDialog(QDialog):
         form.addRow('Default data rule', self.default_policy)
         layout.addLayout(form)
 
+        entity_policy_box = QGroupBox('Defaults for new data by type')
+        entity_policy_grid = QGridLayout(entity_policy_box)
+        policy_options = (
+            ('Use general default', 'inherit'),
+            ('Keep only here', StoragePolicy.DEVICE_ONLY.value),
+            ('Sync everywhere', StoragePolicy.SYNC_EVERYWHERE.value),
+            ('Sync progress only', StoragePolicy.PROGRESS_ONLY.value),
+            ('On demand', StoragePolicy.ON_DEMAND.value),
+        )
+        for index, (entity_type, label) in enumerate(self.entity_policy_types):
+            row, column = divmod(index, 3)
+            label_widget = QLabel(label)
+            combo = QComboBox()
+            for option_label, value in policy_options:
+                combo.addItem(option_label, value)
+            combo.setAccessibleName(f'{label} storage policy')
+            combo.currentIndexChanged.connect(
+                lambda _index, key=entity_type: self._on_entity_policy_changed(key)
+            )
+            self.entity_policy_combos[entity_type] = combo
+            entity_policy_grid.addWidget(label_widget, row, column * 2)
+            entity_policy_grid.addWidget(combo, row, column * 2 + 1)
+        layout.addWidget(entity_policy_box)
+        policy_note = QLabel(
+            'Type-specific rules apply only to newly registered records and override the general default. '
+            'Explicit item privacy policies still take precedence. Existing records are not moved or changed.'
+        )
+        policy_note.setWordWrap(True)
+        layout.addWidget(policy_note)
+
         self.remote_access = QCheckBox('Allow secure remote view/use from my trusted devices')
         self.remote_access.setToolTip('Viewing does not grant permanent copy/move authority.')
         layout.addWidget(self.remote_access)
@@ -101,6 +148,7 @@ class StorageSettingsDialog(QDialog):
         ))
         provider_row = QHBoxLayout()
         self.provider = QComboBox()
+        self.provider.currentIndexChanged.connect(self._show_provider_detail)
         self.provider_ref = QLineEdit()
         self.provider_ref.setPlaceholderText('Connector or vault reference (never a raw API key)')
         provider_row.addWidget(self.provider, 1)
@@ -112,12 +160,26 @@ class StorageSettingsDialog(QDialog):
         enable.clicked.connect(lambda: self.set_provider(True))
         disable = QPushButton('Disable provider')
         disable.clicked.connect(lambda: self.set_provider(False))
+        self.verify_provider_button = QPushButton('Test provider connection')
+        self.verify_provider_button.clicked.connect(self.verify_provider)
+        self.remove_provider_button = QPushButton('Remove from Data Plane')
+        self.remove_provider_button.clicked.connect(self.remove_provider)
         refresh = QPushButton('Refresh')
         refresh.clicked.connect(self.refresh)
         buttons.addWidget(enable)
         buttons.addWidget(disable)
+        buttons.addWidget(self.verify_provider_button)
+        buttons.addWidget(self.remove_provider_button)
         buttons.addWidget(refresh)
         layout.addLayout(buttons)
+
+        layout.addWidget(QLabel('<h4>Selected provider details</h4>'))
+        self.provider_detail = QPlainTextEdit()
+        self.provider_detail.setReadOnly(True)
+        self.provider_detail.setPlaceholderText('Select a connected storage provider to review its safe status.')
+        self.provider_detail.setMaximumHeight(220)
+        self.provider_detail.setAccessibleName('Selected storage provider status and destination')
+        layout.addWidget(self.provider_detail)
 
         self.status = QPlainTextEdit()
         self.status.setReadOnly(True)
@@ -141,14 +203,29 @@ class StorageSettingsDialog(QDialog):
         if index >= 0:
             combo.setCurrentIndex(index)
 
+    def _on_entity_policy_changed(self, entity_type: str):
+        if self._loading_policy:
+            return
+        combo = self.entity_policy_combos[entity_type]
+        if combo.currentData() == 'inherit':
+            self._entity_policy_overrides.discard(entity_type)
+        else:
+            self._entity_policy_overrides.add(entity_type)
+
     def refresh(self):
         current_provider = self.provider.currentData() if self.provider.count() else None
         config = self.data_plane.settings()
+        self._loading_policy = True
+        self._entity_policy_overrides = set(config.get('entity_type_policies') or {})
         self.cloud.setChecked(bool(config['cloud_enabled']))
         self.remote_access.setChecked(bool(config['remote_access_enabled']))
         self.backup.setChecked(bool(config['encrypted_backup_enabled']))
         self._select_data(self.cloud_mode, str(config['cloud_mode']))
         self._select_data(self.default_policy, str(config['default_policy']))
+        entity_policies = config.get('entity_type_policies') or {}
+        for entity_type, combo in self.entity_policy_combos.items():
+            self._select_data(combo, str(entity_policies.get(entity_type) or 'inherit'))
+        self._loading_policy = False
 
         self.provider.blockSignals(True)
         self.provider.clear()
@@ -163,6 +240,10 @@ class StorageSettingsDialog(QDialog):
         if current_provider:
             self._select_data(self.provider, str(current_provider))
         self.provider.blockSignals(False)
+        self._show_provider_detail()
+        selected = self.data_plane.provider_status(str(self.provider.currentData() or '')) if self.provider.currentData() else {}
+        self.verify_provider_button.setEnabled(bool(selected.get('configured') and selected.get('enabled')))
+        self.remove_provider_button.setEnabled(bool(selected.get('configured')))
 
         safe_inventory = [
             {
@@ -186,6 +267,56 @@ class StorageSettingsDialog(QDialog):
             'providers': safe_inventory,
         }, indent=2, default=str))
 
+    def _show_provider_detail(self, *_args):
+        provider_id = str(self.provider.currentData() or '')
+        if not provider_id:
+            self.provider_detail.setPlainText('No remote storage providers are available in this installation.')
+            return
+        try:
+            projection = safe_provider_projection(self.data_plane.provider_status(provider_id))
+            self.provider_detail.setPlainText(self._provider_detail_text(projection))
+        except Exception:
+            self.provider_detail.setPlainText(
+                'Provider status could not be loaded. Refresh to try again.'
+            )
+
+    @staticmethod
+    def _provider_detail_text(projection: dict) -> str:
+        if not projection.get('configured'):
+            state = 'Not connected'
+        elif not projection.get('enabled'):
+            state = 'Connected · disabled'
+        elif not projection.get('available'):
+            state = 'Enabled · unavailable'
+        else:
+            state = 'Available'
+        capabilities = ', '.join(str(item).replace('_', ' ') for item in projection.get('capabilities', [])) or 'None reported'
+        destination = projection.get('destination') if isinstance(projection.get('destination'), dict) else {}
+        destination_text = ', '.join(
+            f"{str(key).replace('_', ' ').title()}: {value}"
+            for key, value in destination.items()
+            if value not in (None, '')
+        ) or 'Not reported'
+        lines = [
+            f"Provider: {projection.get('label') or projection.get('provider_id') or 'Unknown'}",
+            f'Status: {state}',
+            f"Consent: {str(projection.get('consent_state') or 'unknown').replace('_', ' ').title()}",
+            f'Capabilities: {capabilities}',
+            f'Destination: {destination_text}',
+            f"Last verified: {projection.get('verified_at') or 'Not verified'}",
+        ]
+        if projection.get('configured'):
+            lines.append('Remove from Data Plane: detaches this storage provider; it preserves vault credentials and remote objects.')
+        if projection.get('last_sync_at'):
+            lines.append(f"Last sync: {projection['last_sync_at']}")
+        if projection.get('last_error'):
+            lines.append(f"Reported issue: {projection['last_error']}")
+        if projection.get('notes'):
+            lines.append(f"Provider note: {projection['notes']}")
+        if projection.get('encryption_statement'):
+            lines.append(str(projection['encryption_statement']))
+        return '\n'.join(lines)
+
     def save_policy(self):
         if not self._reauthenticated():
             return
@@ -199,6 +330,10 @@ class StorageSettingsDialog(QDialog):
                 cloud_mode=selected_mode,
                 remote_access_enabled=self.remote_access.isChecked(),
                 default_policy=str(self.default_policy.currentData()),
+                entity_type_policies={
+                    entity_type: str(self.entity_policy_combos[entity_type].currentData())
+                    for entity_type in sorted(self._entity_policy_overrides)
+                },
                 encrypted_backup_enabled=self.backup.isChecked(),
             )
             self.refresh()
@@ -216,6 +351,10 @@ class StorageSettingsDialog(QDialog):
             persisted = self.data_plane.settings()
             if enabled and not persisted['cloud_enabled']:
                 raise PermissionError('Turn on online/cloud storage and save the data policy before enabling a provider.')
+            status = self.data_plane.provider_status(provider_id)
+            if not enabled and not status.get('configured'):
+                QMessageBox.information(self, 'Provider not connected', 'This provider has no saved Data Plane connection to disable.')
+                return
             existing_ref = runtime_provider_reference(provider_id, self.runtime)
             if enabled and existing_ref:
                 connect_runtime_provider(self.data_plane, self.runtime, provider_id)
@@ -223,17 +362,21 @@ class StorageSettingsDialog(QDialog):
                 self.refresh()
                 QMessageBox.information(self, 'Provider connected', 'Vishnu reused the existing governed connection. No second provider token was stored.')
                 return
-            ref = self.provider_ref.text().strip() or None
-            status = self.data_plane.provider_status(provider_id)
+            ref = self.provider_ref.text().strip() or status.get('credential_ref')
             if enabled and status['credential_kind'] not in {'managed', 'native_bridge'} and not ref:
                 raise ValueError('Connect/configure this provider first or select a vault/connector reference. Raw API keys are never stored here.')
             self.data_plane.configure_provider(
                 provider_id,
                 enabled=enabled,
                 credential_ref=ref,
-                config={},
+                config=status.get('config') or {},
                 verified=False,
             )
+            memory = self.runtime.get('memory')
+            if memory is not None and callable(getattr(memory, 'audit', None)):
+                memory.audit('data-plane', 'storage.provider_access_changed', {
+                    'provider_id': provider_id, 'enabled': bool(enabled),
+                })
             self.provider_ref.clear()
             self.refresh()
             if enabled:
@@ -242,3 +385,70 @@ class StorageSettingsDialog(QDialog):
                 QMessageBox.information(self, 'Provider disabled', 'Future online-storage use through this provider is disabled.')
         except Exception as exc:
             QMessageBox.warning(self, 'Provider not changed', str(exc))
+
+    def verify_provider(self):
+        provider_id = str(self.provider.currentData() or '')
+        if not provider_id:
+            return
+        if not self._reauthenticated():
+            return
+        try:
+            status = self.data_plane.provider_status(provider_id)
+            if not status.get('configured') or not status.get('enabled'):
+                raise PermissionError('Enable a configured provider before testing its connection.')
+            store = self.runtime.get('data_plane_provider_store')
+            if store is None or not callable(getattr(store, 'verify_provider', None)):
+                raise RuntimeError('Storage provider verification is unavailable on this runtime.')
+            store.verify_provider(provider_id)
+            self.data_plane.configure_provider(
+                provider_id,
+                enabled=True,
+                credential_ref=status.get('credential_ref'),
+                config=status.get('config') or {},
+                verified=True,
+            )
+            memory = self.runtime.get('memory')
+            if memory is not None and callable(getattr(memory, 'audit', None)):
+                memory.audit('data-plane', 'storage.provider_verified', {
+                    'provider_id': provider_id,
+                })
+            self.refresh()
+            QMessageBox.information(self, 'Connection verified', 'The provider passed a read-only connection test. No stored files were changed.')
+        except Exception as exc:
+            memory = self.runtime.get('memory')
+            if memory is not None and callable(getattr(memory, 'audit', None)):
+                memory.audit('data-plane', 'storage.provider_verification_failed', {
+                    'provider_id': provider_id, 'error_type': type(exc).__name__,
+                })
+            QMessageBox.warning(self, 'Connection not verified', str(exc))
+
+    def remove_provider(self):
+        provider_id = str(self.provider.currentData() or '')
+        if not provider_id:
+            return
+        status = self.data_plane.provider_status(provider_id)
+        if not status.get('configured'):
+            QMessageBox.information(self, 'Provider not connected', 'This provider has no Data Plane connection to remove.')
+            return
+        if not self._reauthenticated():
+            return
+        answer = QMessageBox.question(
+            self,
+            'Remove storage provider',
+            'Remove this provider from Data Plane storage? This preserves vault credentials, any separate Apps & Tools connection, and remote objects.',
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.data_plane.remove_provider_configuration(provider_id)
+            memory = self.runtime.get('memory')
+            if memory is not None and callable(getattr(memory, 'audit', None)):
+                memory.audit('data-plane', 'storage.provider_configuration_removed', {
+                    'provider_id': provider_id,
+                })
+            self.refresh()
+            QMessageBox.information(self, 'Provider removed', 'The Data Plane connection was removed. Vault credentials, other app connections, and remote objects were preserved.')
+        except Exception as exc:
+            QMessageBox.warning(self, 'Provider not removed', str(exc))

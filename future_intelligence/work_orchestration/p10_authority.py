@@ -7,7 +7,7 @@ from typing import Any
 
 from evidence import Evidence, EvidenceProvenance, VerificationState
 
-from .attempt_parking import cancel_parked_attempt, park_attempt, resume_parked_attempt
+from .attempt_parking import cancel_parked_attempt, park_attempt, reopen_blocked_attempt, resume_parked_attempt
 from .attempts import WorkAttemptStatus
 from .failure_policy import FailureClass, WorkFailure
 from .models import WorkOrderStatus
@@ -163,6 +163,21 @@ class P10CanonicalWorkAuthority:
         )
         return self._claim_value(plan_id, task_id, resumed)
 
+    def resume_blocked(self, plan_id: str, task_id: str) -> None:
+        order_id = self._order_id(plan_id, task_id)
+        attempts = self.work.list_attempts(order_id)
+        if not attempts:
+            raise RuntimeError("blocked P10 task has no canonical attempt")
+        latest = attempts[-1]
+        if latest.status is not WorkAttemptStatus.BLOCKED or not latest.metadata.get("block_reason"):
+            raise RuntimeError("latest canonical attempt is not safely P6-blocked")
+        reopen_blocked_attempt(
+            self.work,
+            latest.id,
+            actor="p10_owner_resume",
+            reason="Owner explicitly resumed a P6-blocked Project task",
+        )
+
     def _completion_evidence(self, p10_plan: dict[str, Any], p10_goal: dict[str, Any], task: dict[str, Any], claim: CanonicalTaskClaim) -> Evidence:
         external = bool(task.get("operation_plan_id") and task.get("result_ref"))
         source = str(task.get("result_ref") or f"p10:{p10_plan['id']}:{task['id']}:read-only")
@@ -224,6 +239,20 @@ class P10CanonicalWorkAuthority:
                 metadata={"p10_plan_id": claim.plan_id, "p10_task_id": claim.task_id},
             )
             self._emit("work.canonical_waiting_approval", work_order_id=claim.work_order_id, attempt_id=claim.attempt_id)
+            return
+        if status == "BLOCKED":
+            park_attempt(
+                self.work,
+                claim.attempt_id,
+                lease_token=claim.lease_token,
+                status=WorkAttemptStatus.BLOCKED,
+                metadata={
+                    "p10_plan_id": claim.plan_id,
+                    "p10_task_id": claim.task_id,
+                    "block_reason": str(task.get("block_reason") or "P6 policy gate blocked execution")[:300],
+                },
+            )
+            self._emit("work.canonical_blocked", work_order_id=claim.work_order_id, attempt_id=claim.attempt_id)
             return
         if status in {"WAITING_RESOURCE", "RUNNING"}:
             park_attempt(

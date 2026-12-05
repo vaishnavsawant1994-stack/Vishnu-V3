@@ -143,6 +143,13 @@ class WhisperCppProvider:
                 return resolved
         raise MediaUnavailable("whisper.cpp executable was not found locally")
 
+    def available(self) -> bool:
+        try:
+            self._executable()
+        except MediaUnavailable:
+            return False
+        return True
+
     @staticmethod
     def _parse_json(payload: dict) -> list[dict]:
         candidates = payload.get("transcription") or payload.get("segments") or payload.get("result") or []
@@ -232,12 +239,22 @@ class FasterWhisperProvider:
         compute_type: str = "default",
     ):
         self.model_path = Path(model_path).expanduser().resolve()
-        if not self.model_path.exists():
+        if not self.model_path.is_dir():
             raise MediaUnavailable("faster-whisper requires an existing local model directory")
         self.device = str(device)
         self.compute_type = str(compute_type)
         self.name = f"faster-whisper:{self.model_path.name}"
         self._model = None
+
+    def available(self) -> bool:
+        if not self.model_path.is_dir():
+            return False
+        try:
+            import faster_whisper  # noqa: F401
+        except (ImportError, OSError):
+            return False
+        required = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
+        return all((self.model_path / name).is_file() and (self.model_path / name).stat().st_size > 0 for name in required)
 
     def _runtime(self):
         if self._model is not None:
@@ -293,7 +310,7 @@ class FasterWhisperProvider:
 
 
 class LocalMediaDecoder:
-    """Bounded local FFmpeg/FFprobe adapter with a native WAV fast path."""
+    """Bounded local FFmpeg/PyAV adapter with a native WAV fast path."""
 
     name = "vishnu-local-media/1"
 
@@ -301,6 +318,20 @@ class LocalMediaDecoder:
         self.ffmpeg = ffmpeg
         self.ffprobe = ffprobe
         self.timeout_seconds = max(10, int(timeout_seconds))
+
+    @staticmethod
+    def _av_module():
+        try:
+            import av
+        except (ImportError, OSError):
+            return None
+        return av
+
+    @classmethod
+    def available(cls) -> bool:
+        if cls._av_module() is not None:
+            return True
+        return bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
 
     @staticmethod
     def _wav_probe(data: bytes) -> MediaProbe | None:
@@ -334,16 +365,55 @@ class LocalMediaDecoder:
             return resolved
         raise MediaUnavailable(f"Local {fallback} executable was not found")
 
+    @classmethod
+    def _probe_av(cls, data: bytes) -> MediaProbe:
+        av = cls._av_module()
+        if av is None:
+            raise MediaUnavailable("Local PyAV media decoder is not installed")
+        try:
+            with av.open(io.BytesIO(data), mode="r") as container:
+                audio = next(iter(container.streams.audio), None)
+                video = next(iter(container.streams.video), None)
+                duration = container.duration / av.time_base if container.duration is not None else None
+                if duration is None:
+                    durations = [
+                        float(stream.duration * stream.time_base)
+                        for stream in (audio, video)
+                        if stream is not None and stream.duration is not None and stream.time_base is not None
+                    ]
+                    duration = max(durations) if durations else None
+                audio_context = audio.codec_context if audio is not None else None
+                layout = getattr(audio_context, "layout", None) if audio_context is not None else None
+                channels = getattr(layout, "nb_channels", None) if layout is not None else None
+                return MediaProbe(
+                    duration=_seconds(duration) if duration is not None else None,
+                    has_audio=audio is not None,
+                    has_video=video is not None,
+                    format_name=str(getattr(container.format, "name", "") or "") or None,
+                    sample_rate=int(audio_context.sample_rate) if audio_context and audio_context.sample_rate else None,
+                    channels=int(channels) if channels else None,
+                    width=int(video.codec_context.width) if video and video.codec_context.width else None,
+                    height=int(video.codec_context.height) if video and video.codec_context.height else None,
+                )
+        except MediaUnavailable:
+            raise
+        except Exception as exc:
+            raise MediaUnavailable("Local PyAV media probe failed safely") from exc
+
     def probe(self, data: bytes, *, filename: str) -> MediaProbe:
         native = self._wav_probe(data)
         if native:
             return native
         suffix = Path(filename).suffix or ".bin"
+        try:
+            executable = self._binary(self.ffprobe, "ffprobe")
+        except MediaUnavailable:
+            return self._probe_av(data)
         with tempfile.TemporaryDirectory(prefix="vishnu-media-probe-") as temp_dir:
             source = Path(temp_dir) / f"source{suffix}"
             source.write_bytes(data)
             command = [
-                self._binary(self.ffprobe, "ffprobe"),
+                executable,
                 "-v", "error",
                 "-show_streams",
                 "-show_format",
@@ -386,6 +456,38 @@ class LocalMediaDecoder:
             height=int(video.get("height")) if video and str(video.get("height") or "").isdigit() else None,
         )
 
+    @classmethod
+    def _to_wav_av(cls, data: bytes) -> bytes:
+        av = cls._av_module()
+        if av is None:
+            raise MediaUnavailable("Local PyAV media decoder is not installed")
+        try:
+            audio_buffer = io.BytesIO()
+            with av.open(io.BytesIO(data), mode="r") as container:
+                stream = next(iter(container.streams.audio), None)
+                if stream is None:
+                    raise MediaUnavailable("Media has no audio track")
+                resampler = av.AudioResampler(format="s16", layout="mono", rate=16000)
+                samples = []
+                for source_frame in container.decode(audio=stream.index):
+                    converted = resampler.resample(source_frame)
+                    for frame in converted or []:
+                        samples.append(frame.to_ndarray().tobytes())
+                for frame in resampler.resample(None) or []:
+                    samples.append(frame.to_ndarray().tobytes())
+            if not samples:
+                raise MediaUnavailable("Local PyAV decoder produced no audio samples")
+            with wave.open(audio_buffer, "wb") as output:
+                output.setnchannels(1)
+                output.setsampwidth(2)
+                output.setframerate(16000)
+                output.writeframes(b"".join(samples))
+            return audio_buffer.getvalue()
+        except MediaUnavailable:
+            raise
+        except Exception as exc:
+            raise MediaUnavailable("Local PyAV audio normalization failed safely") from exc
+
     def to_wav(self, data: bytes, *, filename: str) -> bytes:
         native = self._wav_probe(data)
         if native and native.sample_rate == 16000 and native.channels == 1:
@@ -396,12 +498,19 @@ class LocalMediaDecoder:
             except wave.Error:
                 pass
         suffix = Path(filename).suffix or ".bin"
+        try:
+            return self._to_wav_av(data)
+        except MediaUnavailable as av_error:
+            try:
+                executable = self._binary(self.ffmpeg, "ffmpeg")
+            except MediaUnavailable:
+                raise av_error
         with tempfile.TemporaryDirectory(prefix="vishnu-media-audio-") as temp_dir:
             source = Path(temp_dir) / f"source{suffix}"
             output = Path(temp_dir) / "audio.wav"
             source.write_bytes(data)
             command = [
-                self._binary(self.ffmpeg, "ffmpeg"),
+                executable,
                 "-nostdin", "-v", "error", "-y",
                 "-i", str(source),
                 "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
@@ -415,6 +524,40 @@ class LocalMediaDecoder:
                 raise MediaUnavailable("Local audio normalization returned an error")
             return output.read_bytes()
 
+    @staticmethod
+    def _keyframes_av(data: bytes, timestamps: list[float]) -> list[tuple[float, bytes]]:
+        av = LocalMediaDecoder._av_module()
+        if av is None:
+            return []
+        frames = []
+        try:
+            from PIL import Image
+            for timestamp in timestamps:
+                with av.open(io.BytesIO(data), mode="r") as container:
+                    stream = next(iter(container.streams.video), None)
+                    if stream is None:
+                        break
+                    time_base = float(stream.time_base or 0)
+                    if time_base > 0:
+                        container.seek(max(0, int(timestamp / time_base)), stream=stream, backward=True, any_frame=False)
+                    selected = None
+                    for frame in container.decode(video=stream.index):
+                        selected = frame
+                        if frame.time is not None and float(frame.time) >= timestamp:
+                            break
+                    if selected is None:
+                        continue
+                    image = selected.to_image()
+                    if image.width > 1600:
+                        height = max(1, round(image.height * 1600 / image.width))
+                        image = image.resize((1600, height))
+                    output = io.BytesIO()
+                    image.save(output, format="PNG")
+                    frames.append((float(timestamp), output.getvalue()))
+        except Exception:
+            return frames
+        return frames
+
     def keyframes(self, data: bytes, *, filename: str, duration: float | None, max_frames: int = 12) -> list[tuple[float, bytes]]:
         if not duration or duration <= 0:
             return []
@@ -425,11 +568,14 @@ class LocalMediaDecoder:
             interval = max(5.0, duration / (count + 1))
             timestamps = [min(duration - 0.1, interval * index) for index in range(1, count + 1) if interval * index < duration]
         suffix = Path(filename).suffix or ".bin"
+        try:
+            executable = self._binary(self.ffmpeg, "ffmpeg")
+        except MediaUnavailable:
+            return self._keyframes_av(data, timestamps)
         frames: list[tuple[float, bytes]] = []
         with tempfile.TemporaryDirectory(prefix="vishnu-video-frames-") as temp_dir:
             source = Path(temp_dir) / f"source{suffix}"
             source.write_bytes(data)
-            executable = self._binary(self.ffmpeg, "ffmpeg")
             for index, timestamp in enumerate(timestamps, 1):
                 output = Path(temp_dir) / f"frame-{index:03d}.png"
                 command = [
@@ -456,7 +602,11 @@ def discover_local_speech_provider() -> SpeechToTextProvider | None:
         return None
     backend = str(os.getenv("VISHNU_WHISPER_BACKEND") or "whisper.cpp").strip().lower()
     if backend in {"faster-whisper", "faster_whisper"}:
-        return FasterWhisperProvider(model_path=path)
+        return FasterWhisperProvider(
+            model_path=path,
+            device=os.getenv("VISHNU_WHISPER_DEVICE") or "cpu",
+            compute_type=os.getenv("VISHNU_WHISPER_COMPUTE_TYPE") or "int8",
+        )
     return WhisperCppProvider(model_path=path, command=os.getenv("VISHNU_WHISPER_CPP") or None)
 
 

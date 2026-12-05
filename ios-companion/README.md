@@ -10,6 +10,10 @@ repository can build and test an unsigned iOS Simulator artifact without an
 Apple account. Installation on a physical iPhone and TestFlight still require
 an Apple Developer team and Apple-issued signing assets.
 
+## Debug-only local Direct Home
+
+To open the local PWA without the iOS create/join/restore ceremony during development, start Main Vishnu with the loopback-only `-DirectHome` launcher, then build the iOS companion in **Debug** with `VISHNU_DIRECT_HOME_URL=http://127.0.0.1:<port>/web/` (or `http://localhost:<port>/web/`). The build setting defaults to empty. The iOS debug app accepts only an explicit loopback URL on a non-privileged port and the exact `/web/` path, checks `/iphone/api/access/options`, and opens the browser only when the server confirms Direct Home and reports owner setup/restore unavailable. A failed check stays on a local-runtime retry screen. The bypass code is under `#if DEBUG`; Release builds keep the existing onboarding, sign-in, and recovery flows. This iOS debug path has not been built or device-verified on the Windows development host.
+
 ## Implemented foundation
 
 - SwiftUI iPhone app foundation (iOS 17+)
@@ -100,3 +104,12 @@ For a real iPhone, configure signing with an Apple Development team in Xcode.
 The physical-device GitHub workflow expects a self-hosted macOS runner with the
 iPhone attached plus `IOS_DEVICE_UDID` and `IOS_DEVELOPMENT_TEAM` repository
 secrets.
+# Native owner session setup
+
+The iOS Universal Capabilities and owner-session screens use a separate PKCE-bound native owner session. They stay disabled when `VISHNU_CAPABILITY_HOST` is empty. For a configured HTTPS runtime, set that Xcode build setting to the runtime hostname (without a scheme or path), and configure the server's `VISHNU_NATIVE_CLIENT_REDIRECTS` allowlist to include the exact pair:
+
+```json
+{"ai.personal.companion.ios":["https://YOUR_RUNTIME_HOST/iphone/native/callback/ios"]}
+```
+
+The owner must still sign in in the secure browser, explicitly authorize the app and its requested scopes, and have device administration enabled on that trusted device to manage sessions across devices. Remote sign-out requires fresh owner password verification. An unset host or redirect remains fail-closed; this does not disable or replace normal sign-in, pairing, passkeys, or recovery.

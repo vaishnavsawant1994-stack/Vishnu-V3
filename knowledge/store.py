@@ -38,7 +38,14 @@ class KnowledgeStore:
     MAX_ARCHIVE_MEMBER_BYTES = 32 * 1024 * 1024
     MAX_ARCHIVE_COMPRESSION_RATIO = 250
     MAX_PORTABLE_ARCHIVE_BYTES = 50 * 1024 * 1024
-    TEXT_EXTENSIONS = {'.txt', '.md', '.markdown', '.csv', '.json', '.pdf', '.docx', '.xlsx'}
+    TEXT_EXTENSIONS = {
+        '.txt', '.md', '.markdown', '.log', '.ini', '.toml', '.yaml', '.yml',
+        '.csv', '.json', '.jsonl', '.xml', '.html', '.htm', '.ics', '.vcf',
+        '.srt', '.vtt', '.eml', '.rtf', '.epub', '.pdf', '.docx', '.xlsx', '.pptx',
+        '.py', '.pyi', '.js', '.jsx', '.ts', '.tsx', '.java', '.kt', '.kts', '.swift',
+        '.go', '.rs', '.c', '.h', '.cc', '.cpp', '.hpp', '.cs', '.php', '.rb', '.sh',
+        '.bash', '.zsh', '.fish', '.ps1', '.sql', '.graphql', '.gql', '.vue', '.svelte',
+    }
     IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.tif', '.tiff'}
     ALLOWED_EXTENSIONS = TEXT_EXTENSIONS | IMAGE_EXTENSIONS
 
@@ -147,6 +154,21 @@ class KnowledgeStore:
                     text = '\n'.join(rows).strip()
                     if text:
                         segments.append({'text': text, 'page': None, 'location': {'sheet': sheet.title}})
+                return segments
+            if suffix not in {'.txt', '.md', '.markdown', '.csv', '.json'}:
+                from file_intelligence import FileIntelligenceEngine
+
+                document = FileIntelligenceEngine(max_file_bytes=cls.MAX_FILE_BYTES).extract(
+                    filename=filename,
+                    data=data,
+                )
+                segments = []
+                for block in document.blocks:
+                    location = block.source.compact()
+                    location['kind'] = block.kind
+                    if block.data is not None:
+                        location['structured'] = True
+                    segments.append({'text': block.text, 'page': block.source.page, 'location': location})
                 return segments
             text = data.decode('utf-8-sig')
             if suffix == '.json':
@@ -431,9 +453,10 @@ class KnowledgeStore:
                     break
         return {'outgoing': outgoing, 'backlinks': backlinks, 'unresolved': unresolved}
 
-    def list(self, query: str = '', limit: int = 100, *, access_classes: set[str] | None = None, include_history: bool = False):
+    def list(self, query: str = '', limit: int = 100, *, access_classes: set[str] | None = None, include_history: bool = False, trash_only: bool = False):
         term = f'%{query.strip()}%'
         current_clause = '' if include_history else ' AND d.is_current=1'
+        current_clause += ' AND d.trashed_at IS NOT NULL' if trash_only else ' AND d.trashed_at IS NULL'
         with self._con() as con:
             if query.strip():
                 rows = con.execute(f'''SELECT DISTINCT d.*, (SELECT COUNT(*) FROM knowledge_chunks kc WHERE kc.document_id=d.id) AS indexed_chunk_count FROM knowledge_documents d LEFT JOIN knowledge_chunks c ON c.document_id=d.id WHERE (d.title LIKE ? OR d.filename LIKE ? OR d.source LIKE ? OR c.content LIKE ?) {current_clause} ORDER BY d.updated_at DESC LIMIT ?''', (term, term, term, term, max(1, min(int(limit), 500)))).fetchall()
@@ -450,7 +473,7 @@ class KnowledgeStore:
         if not ids or (access_classes is not None and not access_classes):
             return []
         limit = max(1, min(int(limit), 100))
-        clauses = ["d.is_current=1", "json_extract(d.metadata_json,'$.project_id') IN (" + ','.join('?' for _ in ids) + ')']
+        clauses = ["d.is_current=1", 'd.trashed_at IS NULL', "json_extract(d.metadata_json,'$.project_id') IN (" + ','.join('?' for _ in ids) + ')']
         params = list(ids)
         if access_classes is not None:
             classes = sorted(str(value) for value in access_classes if str(value) in {'owner', 'trusted-devices', 'private'})
@@ -476,9 +499,16 @@ class KnowledgeStore:
     def collections(self):
         with self._con() as con:
             rows = con.execute('SELECT * FROM knowledge_collections ORDER BY title COLLATE NOCASE,id').fetchall()
+            documents = con.execute(
+                "SELECT metadata_json FROM knowledge_documents WHERE is_current=1 AND trashed_at IS NULL"
+            ).fetchall()
         counts = {}
-        for item in self.list(limit=500):
-            collection_id = str((item.get('metadata') or {}).get('collection_id') or '')
+        for row in documents:
+            try:
+                metadata = json.loads(row['metadata_json'] or '{}')
+            except (TypeError, ValueError):
+                continue
+            collection_id = str(metadata.get('collection_id') or '') if isinstance(metadata, dict) else ''
             if collection_id:
                 counts[collection_id] = counts.get(collection_id, 0) + 1
         return [{**dict(row), 'item_count': counts.get(row['id'], 0), 'access_label': 'Private · Only you'} for row in rows]
@@ -516,21 +546,33 @@ class KnowledgeStore:
         return result
 
     def delete_collection(self, collection_id: str):
-        if not self.collection(collection_id):
-            return False
-        for item in self.list(limit=500):
-            metadata = dict(item.get('metadata') or {})
-            if metadata.get('collection_id') == str(collection_id):
-                metadata.pop('collection_id', None)
-                self.update(item['id'], metadata=metadata)
+        target = str(collection_id)
         with self.lock, self._con() as con:
-            con.execute('DELETE FROM knowledge_collections WHERE id=?', (str(collection_id),))
+            if not con.execute('SELECT 1 FROM knowledge_collections WHERE id=?', (target,)).fetchone():
+                return False
+            rows = con.execute('SELECT id,metadata_json FROM knowledge_documents').fetchall()
+            stamp = now()
+            updates = []
+            for row in rows:
+                try:
+                    metadata = json.loads(row['metadata_json'] or '{}')
+                except (TypeError, ValueError):
+                    continue
+                if not isinstance(metadata, dict) or metadata.get('collection_id') != target:
+                    continue
+                metadata.pop('collection_id', None)
+                updates.append((json.dumps(metadata, default=str), stamp, row['id']))
+            if updates:
+                con.executemany(
+                    'UPDATE knowledge_documents SET metadata_json=?,updated_at=? WHERE id=?', updates,
+                )
+            con.execute('DELETE FROM knowledge_collections WHERE id=?', (target,))
         return True
 
-    def detail(self, document_id: str, *, include_history: bool = True):
+    def detail(self, document_id: str, *, include_history: bool = True, include_trashed: bool = False):
         with self._con() as con:
             row = con.execute('SELECT * FROM knowledge_documents WHERE id=?', (document_id,)).fetchone()
-            if not row:
+            if not row or (row['trashed_at'] is not None and not include_trashed):
                 return None
             chunks = con.execute('SELECT id,position,content,created_at,page_start,page_end,location_json FROM knowledge_chunks WHERE document_id=? ORDER BY position', (document_id,)).fetchall()
             links = con.execute('SELECT id,memory_id,relationship,rationale,created_at FROM knowledge_memory_links WHERE document_id=? ORDER BY created_at', (document_id,)).fetchall()
@@ -545,12 +587,53 @@ class KnowledgeStore:
             document['versions'] = [{'id': item['id'], 'lineage_id': item['lineage_id'], 'version': int(item['version_number'] or 1), 'current': bool(item['is_current']), 'checksum': item['checksum'], 'source': item['source'], 'access_class': item['access_class'], 'ingested_at': item['ingested_at'] or item['created_at'], 'superseded_by_id': item['superseded_by_id']} for item in history]
         return document
 
+    def has_current_checksum(self, checksum: str) -> bool:
+        """Return whether a non-note current document already owns this checksum."""
+        with self._con() as con:
+            return con.execute(
+                'SELECT 1 FROM knowledge_documents WHERE checksum=? AND is_current=1 LIMIT 1',
+                (str(checksum),),
+            ).fetchone() is not None
+
+    def original_content(self, document_id: str) -> bytes:
+        """Read a retained source object after validating its stored path."""
+        with self._con() as con:
+            row = con.execute('SELECT object_name FROM knowledge_documents WHERE id=? AND trashed_at IS NULL', (str(document_id),)).fetchone()
+        if not row or not row['object_name']:
+            raise KeyError('Knowledge source content was not found')
+        name = Path(str(row['object_name']))
+        root = self.object_dir.resolve()
+        path = (root / name).resolve()
+        if name.name != str(row['object_name']) or path.parent != root:
+            raise KnowledgeError('Stored Knowledge object path is invalid')
+        try:
+            return path.read_bytes()
+        except OSError as exc:
+            raise KnowledgeError('The retained source content is unavailable') from exc
+
+    def reingest(self, document_id: str, *, owner_id: str | None = None):
+        """Rebuild one current source as a new version from its retained bytes."""
+        item = self.detail(str(document_id))
+        if not item:
+            raise KeyError('Current Knowledge source was not found')
+        if not item.get('current'):
+            raise KnowledgeError('Only the current Knowledge version can be re-ingested')
+        metadata = item.get('metadata') if isinstance(item.get('metadata'), dict) else {}
+        from memory.policy import is_never_store
+        if is_never_store(sensitivity=metadata.get('sensitivity'), metadata=metadata):
+            raise KnowledgeError('NEVER_STORE sources cannot be re-ingested')
+        return self.ingest(
+            filename=item['filename'], title=item.get('title'), media_type=item.get('media_type') or 'application/octet-stream',
+            source=item.get('source') or 'owner-upload', access_class=item.get('access_class') or 'owner',
+            metadata=metadata, data=self.original_content(document_id), replace_document_id=str(document_id),
+        )
+
     def current_version(self, document_id: str, *, include_history: bool = False):
         """Resolve a version ID or lineage ID to its current canonical document."""
         with self._con() as con:
             row = con.execute(
                 '''SELECT id FROM knowledge_documents
-                   WHERE is_current=1 AND (id=? OR lineage_id=?)
+                   WHERE is_current=1 AND trashed_at IS NULL AND (id=? OR lineage_id=?)
                    ORDER BY version_number DESC LIMIT 1''',
                 (str(document_id), str(document_id)),
             ).fetchone()
@@ -562,7 +645,7 @@ class KnowledgeStore:
             return []
         tokens = [token.lower() for token in re.findall(r'[\w-]{2,}', query)[:12]]
         current_clause = '' if include_history else ' AND d.is_current=1'
-        current_clause += " AND COALESCE(json_extract(d.metadata_json,'$.available_to_vishnu'),1)=1"
+        current_clause += " AND d.trashed_at IS NULL AND COALESCE(json_extract(d.metadata_json,'$.available_to_vishnu'),1)=1"
         with self._con() as con:
             rows = con.execute(f'''SELECT c.id AS chunk_id,c.position,c.content,c.page_start,c.page_end,c.location_json,d.id AS document_id,d.lineage_id,d.version_number,d.title,d.filename,d.source,d.checksum,d.access_class,d.updated_at,d.ingested_at FROM knowledge_chunks c JOIN knowledge_documents d ON d.id=c.document_id WHERE (c.content LIKE ? OR d.title LIKE ?) {current_clause} ORDER BY d.updated_at DESC LIMIT 300''', (f'%{query}%', f'%{query}%')).fetchall()
             if not rows and tokens:
@@ -649,6 +732,31 @@ class KnowledgeStore:
 
     def delete(self, document_id: str):
         return self.delete_version(document_id)
+
+    def trash_lineage(self, document_id: str):
+        """Soft-delete a complete version lineage without removing files or history."""
+        with self.lock, self._con() as con:
+            row = con.execute('SELECT lineage_id,trashed_at FROM knowledge_documents WHERE id=?', (str(document_id),)).fetchone()
+            if not row:
+                return False
+            if row['trashed_at'] is not None:
+                return True
+            con.execute('UPDATE knowledge_documents SET trashed_at=? WHERE lineage_id=?', (now(), row['lineage_id']))
+        return True
+
+    def restore_lineage(self, document_id: str):
+        """Restore a trashed version lineage, preserving its existing current version."""
+        with self.lock, self._con() as con:
+            row = con.execute('SELECT lineage_id,trashed_at FROM knowledge_documents WHERE id=?', (str(document_id),)).fetchone()
+            if not row or row['trashed_at'] is None:
+                return False
+            con.execute('UPDATE knowledge_documents SET trashed_at=NULL WHERE lineage_id=?', (row['lineage_id'],))
+        return True
+
+    def trashed_lineage(self, document_id: str):
+        with self._con() as con:
+            row = con.execute('SELECT lineage_id,trashed_at FROM knowledge_documents WHERE id=?', (str(document_id),)).fetchone()
+            return bool(row and row['trashed_at'] is not None)
 
     @property
     def ocr_available(self):

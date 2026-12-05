@@ -131,11 +131,43 @@ def global_search_router(runtime: dict) -> APIRouter:
             return result, "partial" if page.get("has_more") else "available"
 
         if kind == "workspaces":
-            source_rows = store.list("owner", query=q, status="active", sort="recent")
+            source_rows = store.list("owner", query="", status="active", sort="recent")
+            can_read_knowledge = permitted(device, "knowledge:read")
             for it in source_rows[:SOURCE_LIMIT]:
-                result.append(row(kind, it["id"], it["name"], it.get("description"),
-                                  updated=it.get("updated_at"), status=it.get("status"),
-                                  workspace_id=it["id"], source="canonical_workspace"))
+                workspace_id_for_row = str(it["id"])
+                haystack = " ".join(str(it.get(key) or "") for key in ("name", "description"))
+                match_excerpt = it.get("description") or ""
+                match_source = "canonical_workspace"
+                if needle not in haystack.casefold():
+                    linked_projects = store.linked_resources("owner", workspace_id_for_row, "project")
+                    for link in linked_projects:
+                        project = s["projects"].get(link["resource_id"]) if s["projects"] else None
+                        if not project or project.get("status") == "archived":
+                            continue
+                        project_text = " ".join(str(project.get(key) or "") for key in ("name", "description", "goal"))
+                        if needle in project_text.casefold():
+                            match_excerpt = str(project.get("name") or "Linked Project")
+                            match_source = "linked_project"
+                            break
+                    if match_source == "canonical_workspace" and can_read_knowledge and s["knowledge"] is not None:
+                        access_classes = knowledge_classes(device)
+                        for link in store.linked_resources("owner", workspace_id_for_row, "knowledge"):
+                            current = getattr(s["knowledge"], "current_version", None)
+                            document = (current(link["resource_id"], include_history=False) if callable(current)
+                                        else s["knowledge"].detail(link["resource_id"], include_history=False))
+                            if (not document or not document.get("current", True)
+                                    or document.get("access_class") not in access_classes):
+                                continue
+                            document_text = " ".join(str(document.get(key) or "")
+                                                      for key in ("title", "filename"))
+                            if needle in document_text.casefold():
+                                match_excerpt = str(document.get("title") or "Linked Knowledge")
+                                match_source = "linked_knowledge"
+                                break
+                if needle in haystack.casefold() or match_source != "canonical_workspace":
+                    result.append(row(kind, workspace_id_for_row, it["name"], match_excerpt,
+                                      updated=it.get("updated_at"), status=it.get("status"),
+                                      workspace_id=workspace_id_for_row, source=match_source))
             return result, "partial" if len(source_rows) > SOURCE_LIMIT else "available"
 
         if kind == "projects":
