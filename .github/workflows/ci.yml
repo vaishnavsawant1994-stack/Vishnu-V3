@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install Qt runtime libraries for headless desktop tests
+        run: sudo apt-get update && sudo apt-get install --yes libegl1 libgl1 libopengl0 libxkbcommon0
       - run: python scripts/install_locked_requirements.py --check-all
       - name: Canonical UI truth inventory consistency gate
         run: python scripts/validate_ui_truth.py
