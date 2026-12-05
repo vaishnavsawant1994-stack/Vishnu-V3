@@ -246,7 +246,10 @@ try {
                 }
             }
             $outputText = [string]::Join("`n", $browserOutput)
-            if ($exitCode -eq 0) { $status = 'passed' }
+            if ($exitCode -eq 0) {
+                if ($outputText -match '(?m)^Skipped(?:\s|:)') { $status = 'skipped' }
+                else { $status = 'passed' }
+            }
         } catch {
             $outputText = (($_.ToString()) + "`n" + $outputText).Trim()
         } finally {
@@ -285,6 +288,8 @@ try {
     }
 }
 
-$failures = @($results | Where-Object { $_.status -ne 'passed' })
-Write-Host "Direct Home qualification: $($results.Count - $failures.Count)/$($results.Count) passed. Results: $resultsFile"
-if ($failures.Count -gt 0) { exit 1 }
+$failures = @($results | Where-Object { $_.status -eq 'failed' })
+$skipped = @($results | Where-Object { $_.status -eq 'skipped' })
+$passed = @($results | Where-Object { $_.status -eq 'passed' })
+Write-Host "Direct Home qualification: $($passed.Count)/$($results.Count) passed; $($skipped.Count) skipped; $($failures.Count) failed. Results: $resultsFile"
+if ($failures.Count -gt 0 -or $skipped.Count -gt 0) { exit 1 }

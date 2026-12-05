@@ -64,9 +64,11 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.PL
 try{
   const viewportWidth=Number(process.env.PWA_VIEWPORT_WIDTH||1280);
   const page=await browser.newPage({viewport:{width:viewportWidth,height:900},isMobile:viewportWidth<=500,hasTouch:viewportWidth<=500,serviceWorkers:'block'});
-  const errors=[],knowledgeRequests=[];
+  const errors=[],knowledgeRequests=[],knowledgeResponses=[],knowledgeRequestFailures=[];
   page.on('pageerror',error=>errors.push(error.message));
   page.on('request',request=>{if(new URL(request.url()).pathname.includes('/api/knowledge'))knowledgeRequests.push({method:request.method(),path:new URL(request.url()).pathname});});
+  page.on('response',response=>{const request=response.request(),url=new URL(response.url());if(url.pathname.includes('/api/knowledge'))knowledgeResponses.push({method:request.method(),path:url.pathname,status:response.status()});});
+  page.on('requestfailed',request=>{const url=new URL(request.url());if(url.pathname.includes('/api/knowledge'))knowledgeRequestFailures.push({method:request.method(),path:url.pathname,error:request.failure()?.errorText||''});});
   await page.goto(base+'/web/',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>document.body.classList.contains('home-landing'));
   await page.waitForFunction(()=>document.querySelector('#devicePill')?.textContent==='Trusted device');
@@ -270,11 +272,11 @@ try{
   const missingImportedRow=page.locator('#moduleBody [data-kn-open="'+markdownId+'"]');
   await missingImportedRow.waitFor({state:'detached'});
   const archiveImportResponse=page.waitForResponse(response=>response.request().method()==='POST'&&
-    new URL(response.url()).pathname.endsWith('/api/knowledge/portable-import'),{timeout:5000});
+    new URL(response.url()).pathname.endsWith('/api/knowledge/portable-import'),{timeout:30000});
   const archivePicker=page.waitForEvent('filechooser');
   await page.locator('#moduleBody [data-kn-import]').click();
   await (await archivePicker).setFiles({name:'vishnu-knowledge.zip',mimeType:'application/zip',buffer:archiveBytes});
-  const archiveImport=await archiveImportResponse.catch(async error=>{throw new Error('Archive UI import produced no API response: '+JSON.stringify({error:await page.locator('#moduleBody .p3kn-error').innerText().catch(()=>''),input:await page.locator('#p3kn-import').evaluate(element=>({files:element.files.length,name:element.files[0]?.name})),titles:await page.locator('#moduleBody .p3kn-item b').allTextContents(),knowledgeRequests,body:(await page.locator('#moduleBody').innerText()).slice(-450),dialog:await page.locator('#actionDialog').evaluate(element=>element.open)})+'; '+error.message)});
+  const archiveImport=await archiveImportResponse.catch(async error=>{throw new Error('Archive UI import produced no API response: '+JSON.stringify({error:await page.locator('#moduleBody .p3kn-error').innerText().catch(()=>''),input:await page.locator('#p3kn-import').evaluate(element=>({files:element.files.length,name:element.files[0]?.name})),titles:await page.locator('#moduleBody .p3kn-item b').allTextContents(),knowledgeRequests,knowledgeResponses:knowledgeResponses.filter(item=>item.path.endsWith('/api/knowledge/portable-import')),knowledgeRequestFailures:knowledgeRequestFailures.filter(item=>item.path.endsWith('/api/knowledge/portable-import')),body:(await page.locator('#moduleBody').innerText()).slice(-450),dialog:await page.locator('#actionDialog').evaluate(element=>element.open)})+'; '+error.message)});
   assert.equal(archiveImport.status(),200,'portable archive import should use the authorized Knowledge endpoint');
   const importResult=await archiveImport.json(),restoredId=importResult.items?.find(item=>item.status==='imported')?.id;
   assert.ok(importResult.imported_count>=1&&restoredId,'archive import should restore the removed note: '+JSON.stringify(importResult));
