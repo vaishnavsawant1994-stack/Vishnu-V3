@@ -4,7 +4,7 @@ This checklist separates tests that already exist from tests that still need a q
 
 ## Current test inventory
 
-- [x] Current Python inventory: **719** `tests/test_*.py` files and **4,485** collected pytest cases.
+- [x] Current Python inventory: **719** `tests/test_*.py` files and **4,486** collected pytest cases.
 - [x] Current browser journey inventory: **169** browser journey scripts.
 - [x] All **185** test `.mjs` files passed `node --check` recursively; the repository inventory convention counts 169 browser journey/qualification scripts and excludes one helper runner. This is parse-only evidence; it does not count as a runtime journey pass. Result: `artifacts/direct-home-qualification/test-mjs-syntax-2026-12-05.json`.
 - [x] CI workflow inventory: **45** GitHub workflow files, including the new Windows Direct Home qualification workflow.
@@ -101,8 +101,10 @@ This checklist separates tests that already exist from tests that still need a q
 
 ## What “100% complete” means here
 
-There is no defensible single percentage from test counts. Passing 4,485 collected Python cases does not mean all 169 browser scripts, 45 CI workflows, every native/mobile control, physical hardware, hosted providers, and release security have passed. Call the product complete only when every inventory row has an accepted requirement, implementation evidence, passing tests on the exact clean candidate, and no unresolved release-blocking gap. Mark unsupported or experimental capabilities explicitly rather than counting them as complete.
+There is no defensible single percentage from test counts. Passing 4,486 collected Python cases does not mean all 169 browser scripts, 45 CI workflows, every native/mobile control, physical hardware, hosted providers, and release security have passed. Call the product complete only when every inventory row has an accepted requirement, implementation evidence, passing tests on the exact clean candidate, and no unresolved release-blocking gap. Mark unsupported or experimental capabilities explicitly rather than counting them as complete.
 
 ## Latest source-exact full-suite result
 
 - [x] Commit 112af3af257a45dfc031cd8a11d42ecbfb1260f0: python -m pytest -q --disable-warnings completed with **4,477 passed, 8 skipped, 8 subtests passed, 78 warnings** in 18:13. Source files matched the commit; unrelated generated screenshots, qualification artifacts and scratch directories remained dirty. This verifies the Python suite only; browser, native, platform, provider and release gates remain open.
+
+- [x] GitHub Actions on exact code commit 01a407cf62a74863c6571dbb0857d95eca139ab: full Python suite **4,481 passed, 5 skipped, 8 subtests passed, 77 warnings** in 4:20; all **7/7** workflow checks succeeded. The run includes the Linux Qt runtime and cross-platform inventory fixes. This is whole-suite and CI evidence, not proof that all browser journeys, native/physical-device flows, external providers, or release gates are complete.
