@@ -4,7 +4,7 @@ This checklist separates tests that already exist from tests that still need a q
 
 ## Current test inventory
 
-- [x] Current Python inventory: **719** `tests/test_*.py` files and **4,486** collected pytest cases.
+- [x] Current Python inventory at commit `01301482`: **720** `tests/test_*.py` files and **4,491** collected pytest cases (collection-only confirmed).
 - [x] Current browser journey inventory: **169** browser journey scripts.
 - [x] All **185** test `.mjs` files passed `node --check` recursively; the repository inventory convention counts 169 browser journey/qualification scripts and excludes one helper runner. This is parse-only evidence; it does not count as a runtime journey pass. Result: `artifacts/direct-home-qualification/test-mjs-syntax-2026-12-05.json`.
 - [x] CI workflow inventory: **45** GitHub workflow files, including the new Windows Direct Home qualification workflow.
@@ -34,7 +34,7 @@ This checklist separates tests that already exist from tests that still need a q
 - [ ] Review authentication, authorization, CSRF/session, owner-boundary, capability, approval, secret, audit, migration, and data retention changes for regressions.
 - [ ] Verify no auth/security code was deleted, migrations/data were not reset, and no production deployment or secret was used.
 
-### 2. Python/backend regression — 4,483 collected cases
+### 2. Python/backend regression — 4,491 collected cases
 
 - [x] The full Python suite passed against source commit `1b75601b` on a worktree with generated screenshot artifacts dirty: **4,475 passed, 8 skipped, 8 subtests passed, 78 warnings** across **4,483 collected cases** (JUnit records 4,491 entries including subtests). Result: `artifacts/direct-home-qualification/python-full-2026-12-05-1b75601b.xml`. After that run, the Windows launcher root-order fix and regression assertion passed focused checks (**38 passed**) and PowerShell parsing. Re-run the full suite on the resulting clean candidate before release qualification.
 - [ ] Run database/store tests against supported SQLite/Postgres configurations and validate migration forward/rollback compatibility with representative existing data.
@@ -101,7 +101,7 @@ This checklist separates tests that already exist from tests that still need a q
 
 ## What “100% complete” means here
 
-There is no defensible single percentage from test counts. Passing 4,486 collected Python cases does not mean all 169 browser scripts, 45 CI workflows, every native/mobile control, physical hardware, hosted providers, and release security have passed. Call the product complete only when every inventory row has an accepted requirement, implementation evidence, passing tests on the exact clean candidate, and no unresolved release-blocking gap. Mark unsupported or experimental capabilities explicitly rather than counting them as complete.
+There is no defensible single percentage from test counts. Passing 4,491 collected Python cases does not mean all 169 browser scripts, 45 CI workflows, every native/mobile control, physical hardware, hosted providers, and release security have passed. Call the product complete only when every inventory row has an accepted requirement, implementation evidence, passing tests on the exact clean candidate, and no unresolved release-blocking gap. Mark unsupported or experimental capabilities explicitly rather than counting them as complete.
 
 ## Latest source-exact full-suite result
 
@@ -115,3 +115,7 @@ There is no defensible single percentage from test counts. Passing 4,486 collect
 - [x] The malformed-placeholder regression also passed against the local model in the browser harness (**1/1**). The model produced invalid input placeholders on its first response; the repair prompt returned a validated data-only draft on retry. No real action executed.
 - [x] Fresh local-media fixtures were used to rerun the previously fixture-blocked live voice and media browser journeys; both passed. Across the prior 95-case browser batch and these targeted reruns, all 3 initial failures passed after code or fixture corrections; one scheduled reminder journey remains time-gated/skipped. This is not one clean 95/95 batch and does not close the full 169-script gate.
 - [x] Full Python suite on source committed as `3c7c04232b38ebc99ca839da0170293229e42eee`: **4,480 passed, 7 skipped, 8 subtests passed, 77 warnings** in **18:32**. The run completed immediately before commit with the same tracked source contents; generated artifacts remained outside the commit. This does not replace the clean-checkout/release qualification, full browser matrix, native/mobile/device, provider, migration, or release gates above.
+
+- [x] Exact pushed code commit `01301482da2cf0e61ae755bb1d9b9798278c4e77` on 2026-12-06: GitHub CI full Python suite passed **4,486**, skipped **5**, passed **8 subtests**, with **77 warnings**, from **4,491 collected cases**. UI inventory consistency passed; six of seven workflow checks succeeded. Direct Home Windows run `47607469315` was still executing its qualification step at the time of this update, so the 78-journey result is not yet known.
+- [x] Local exact-source focused verification: Direct Home session/config regression tests passed **36/36**; `direct_home_normal_auth_browser` and `direct_home_access_bypass_browser` passed **2/2** on two isolated runs (4 observed runs). The normal run returned 401, kept Home gated, and issued no trusted cookie; explicit loopback opt-in opened Home while owner setup, recovery, profile, sign-in, and device approval remained unavailable.
+- [x] Inventory consistency checks on the pushed source: `validate_ui_truth.py` covers 64 required screen IDs with **58 partial, 6 experimental, 0 missing** statuses; `validate_product_truth.py` validates 39 capability rows (**1 complete, 28 partial, 6 experimental, 4 blocked**). These validators confirm inventory consistency, not full runtime behavior. This checklist currently has **77 gates: 27 checked, 50 open**; a checked inventory line does not close a product capability or release gate.
