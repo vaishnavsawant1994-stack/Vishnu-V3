@@ -198,8 +198,12 @@ try {
         $browserStdout = Join-Path $resultsDirectory "$($case.Name).browser.stdout.log"
         $browserStderr = Join-Path $resultsDirectory "$($case.Name).browser.stderr.log"
         $launcher = Join-Path $repoRoot 'scripts/start_web_dev.ps1'
+        $venvPython = Join-Path $repoRoot '.venv\Scripts\python.exe'
+        if (-not (Test-Path -LiteralPath $venvPython -PathType Leaf)) {
+            throw "Direct Home qualification requires the repository virtual environment at $venvPython."
+        }
         Remove-Item -LiteralPath $stdout, $stderr, $browserStdout, $browserStderr -Force -ErrorAction SilentlyContinue
-        $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$launcher`" -DataDirectory `"$caseData`" -Port $port"
+        $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$launcher`" -DataDirectory `"$caseData`" -Port $port -PythonExecutable `"$venvPython`""
         if ($case.DirectHome) { $arguments += ' -DirectHome' }
         if ($case.DisableLab) { $arguments += ' -DisableIntelligenceLab' }
         if ($case.GovernedSkills) { $arguments += ' -EnableGovernedSkills' }

@@ -1,6 +1,7 @@
 param(
     [string]$DataDirectory = (Join-Path $env:TEMP 'vishnu-owner-fresh-20261023'),
     [int]$Port = 8771,
+    [string]$PythonExecutable = '',
     [switch]$DirectHome,
     [switch]$EnableIntelligenceLab,
     [switch]$EnableGovernedSkills,
@@ -26,7 +27,11 @@ if ($EnableIntelligenceLab -and $DisableIntelligenceLab) {
 }
 $intelligenceLabEnabled = [bool]($EnableIntelligenceLab -or $EnableGovernedSkills -or ($DirectHome -and -not $DisableIntelligenceLab))
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$python = Join-Path $repoRoot '.venv\Scripts\python.exe'
+$python = if ([string]::IsNullOrWhiteSpace($PythonExecutable)) {
+    Join-Path $repoRoot '.venv\Scripts\python.exe'
+} else {
+    [System.IO.Path]::GetFullPath($PythonExecutable)
+}
 if (-not (Test-Path -LiteralPath $python)) {
     throw "Vishnu virtual environment not found at $python"
 }
