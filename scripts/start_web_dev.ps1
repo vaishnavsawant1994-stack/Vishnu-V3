@@ -35,6 +35,11 @@ $python = if ([string]::IsNullOrWhiteSpace($PythonExecutable)) {
 if (-not (Test-Path -LiteralPath $python)) {
     throw "Vishnu virtual environment not found at $python"
 }
+$runtimeCheck = @(& $python -c 'import sys, uvicorn; print(f"uvicorn {uvicorn.__version__} ready in {sys.executable}")' 2>&1)
+if ($LASTEXITCODE -ne 0) {
+    throw "The selected Vishnu Python runtime cannot import the required web server package. Interpreter: $python. $($runtimeCheck -join ' ')"
+}
+Write-Host ($runtimeCheck -join ' ')
 $dataRoot = [System.IO.Path]::GetFullPath($DataDirectory)
 $null = New-Item -ItemType Directory -Force -Path $dataRoot
 
