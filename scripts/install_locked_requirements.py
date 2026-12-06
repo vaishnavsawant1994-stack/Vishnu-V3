@@ -32,6 +32,18 @@ def _run(*args: str) -> None:
     subprocess.run(args, cwd=ROOT, check=True)
 
 
+def _normalize_platform_release_markers(text: str) -> str:
+    """Guard macOS version comparisons so Windows release strings are never parsed as versions."""
+    normalized: list[str] = []
+    for line in text.splitlines(keepends=True):
+        head, separator, marker = line.partition(' ; ')
+        if separator and marker.startswith('platform_release ') and " and sys_platform == 'darwin'" in marker:
+            marker = marker.replace(" and sys_platform == 'darwin'", '', 1)
+            line = f"{head}{separator}sys_platform == 'darwin' and {marker}"
+        normalized.append(line)
+    return ''.join(normalized)
+
+
 def _verify(source: Path, lock: Path) -> None:
     """Verify that the committed lock is still a valid resolution of source.
 
@@ -50,7 +62,7 @@ def _verify(source: Path, lock: Path) -> None:
             str(source),
         )
         expected_text = lock.read_text()
-        generated_text = generated.read_text()
+        generated_text = _normalize_platform_release_markers(generated.read_text())
         if generated_text != expected_text:
             diff = list(difflib.unified_diff(
                 expected_text.splitlines(),
