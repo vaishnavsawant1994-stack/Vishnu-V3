@@ -11,6 +11,7 @@ on:
       - 'scripts/qualify_direct_home.ps1'
       - 'tests/direct_home_*.mjs'
       - 'requirements.lock'
+      - 'requirements-bootstrap.lock'
       - 'package-lock.json'
       - '.github/workflows/direct-home-qualification.yml'
   pull_request:
@@ -23,6 +24,7 @@ on:
       - 'scripts/qualify_direct_home.ps1'
       - 'tests/direct_home_*.mjs'
       - 'requirements.lock'
+      - 'requirements-bootstrap.lock'
       - 'package-lock.json'
       - '.github/workflows/direct-home-qualification.yml'
   workflow_dispatch:
@@ -50,12 +52,22 @@ jobs:
       - name: Install locked runtime and browser dependencies
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           python -m venv .venv
+          if ($LASTEXITCODE -ne 0) { throw 'Python virtual environment creation failed.' }
           $venvPython = (Resolve-Path .\.venv\Scripts\python.exe).Path
-          & $venvPython -m pip install --require-hashes -r requirements.lock
+          & $venvPython -m pip install --require-hashes -r requirements-bootstrap.lock
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Python installer setup failed.' }
+          $uv = Join-Path (Split-Path $venvPython) 'uv.exe'
+          if (-not (Test-Path -LiteralPath $uv)) { throw "Pinned uv installer was not found at $uv" }
+          & $uv pip install --python $venvPython --require-hashes -r requirements.lock
+          if ($LASTEXITCODE -ne 0) { throw 'Hash-locked runtime installation failed.' }
           & $venvPython -c 'import sys, uvicorn; print(f"uvicorn {uvicorn.__version__} ready in {sys.executable}")'
+          if ($LASTEXITCODE -ne 0) { throw 'The selected runtime cannot import uvicorn.' }
           npm ci
+          if ($LASTEXITCODE -ne 0) { throw 'Locked JavaScript dependency installation failed.' }
           npx playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright Chromium installation failed.' }
       - name: Qualify Direct Home loopback mode and opt-out
         shell: pwsh
         run: .\scripts\qualify_direct_home.ps1
