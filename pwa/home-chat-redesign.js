@@ -194,7 +194,7 @@
     if(window.__vishnuCanonicalProjectWork){loadProjectAutonomy();return}
     if(script){script.addEventListener('load',loadProjectAutonomy,{once:true});return}
     script=document.createElement('script');
-    script.src='/iphone/projects-work-runtime.js?v=93';
+    script.src='/iphone/projects-work-runtime.js?v=94';
     script.async=false;
     script.dataset.canonicalProjectWork='true';
     script.onload=loadProjectAutonomy;

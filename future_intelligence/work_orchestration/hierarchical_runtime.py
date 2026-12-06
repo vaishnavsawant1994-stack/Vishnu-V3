@@ -271,6 +271,8 @@ def install(cls) -> None:
         project_id=None,
         query=None,
         playbook_id=None,
+        replan_from_plan_id=None,
+        replan_reason=None,
     ):
         bridge = getattr(self, "_work_bridge", None)
         if bridge is None:
@@ -388,8 +390,20 @@ def install(cls) -> None:
             # The installed P10 runtime performs a canonical WorkOrder
             # projection inside create_plan. Catch dependency/identifier
             # validation from that projection at this planning boundary.
-            p10_plan = self.create_plan(goal_id, p10_tasks, owner_id=owner_id)
-            projected = bridge.work_plan_for_p10(p10_plan["id"])
+            if replan_from_plan_id is not None:
+                p10_plan = self.replan(
+                    str(replan_from_plan_id),
+                    p10_tasks,
+                    owner_id=owner_id,
+                    reason=str(replan_reason or query or "owner requested a WorkPlan update")[:1000],
+                    trigger="owner_instruction",
+                )
+                if p10_plan.get("work_projection", {}).get("state") == "failed":
+                    raise RuntimeError("P10 was replanned but the canonical WorkPlan projection failed")
+                projected = bridge.work_plan_for_p10(str(replan_from_plan_id))
+            else:
+                p10_plan = self.create_plan(goal_id, p10_tasks, owner_id=owner_id)
+                projected = bridge.work_plan_for_p10(p10_plan["id"])
         except ValueError as exc:
             # A model proposal can pass strategic review but still expose an
             # invalid dependency when lowered into the canonical WorkOrder IDs.

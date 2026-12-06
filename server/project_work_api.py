@@ -14,6 +14,12 @@ class ProjectWorkPlanBody(BaseModel):
     force_new_goal: bool = False
 
 
+class ProjectWorkPlanReplanBody(BaseModel):
+    query: str | None = Field(default=None, max_length=4000)
+    reason: str = Field(default="owner requested a WorkPlan update", max_length=1000)
+    playbook_id: str | None = Field(default=None, max_length=120, pattern=r"^[a-z0-9_-]+$")
+
+
 class ProjectWorkCancelBody(BaseModel):
     reason: str = Field(default="owner cancelled project work", max_length=500)
 
@@ -146,6 +152,36 @@ class ProjectWorkService:
         if result.get("created"):
             self.store.update(project["id"], {"status": "active"})
         return {"project_id": project["id"], "goal_id": goal["id"], **result}
+
+    def replan_plan(
+        self,
+        project_id: str,
+        p10_plan_id: str,
+        *,
+        query: str | None = None,
+        reason: str = "owner requested a WorkPlan update",
+        playbook_id: str | None = None,
+    ) -> dict:
+        project = self._project(project_id)
+        record = self._plan_record(project_id)
+        if record is None or str(record.get("source_p10_plan_id") or "") != str(p10_plan_id):
+            raise KeyError("only the latest project work plan can be replanned")
+        autonomy = self._autonomy()
+        goal_id = str(record["plan"].goal_id)
+        goal = autonomy.goal(goal_id, owner_id="owner")
+        desired = self._project_goal_text(project)
+        if not self._goal_matches_project(goal, project, desired):
+            raise ValueError("project goal or constraints changed; generate a fresh WorkPlan instead")
+        result = autonomy.propose_hierarchical_plan(
+            goal_id,
+            owner_id="owner",
+            project_id=project["id"],
+            query=str(query or reason or desired)[:4000],
+            playbook_id=playbook_id,
+            replan_from_plan_id=str(p10_plan_id),
+            replan_reason=str(reason or "owner requested a WorkPlan update")[:1000],
+        )
+        return {"project_id": project["id"], "goal_id": goal_id, **result}
 
     def _plan_record(self, project_id: str, p10_plan_id: str | None = None) -> dict | None:
         records = self._autonomy()._work_bridge.work.project_plan_records(project_id)
@@ -377,6 +413,20 @@ def project_work_router(runtime: dict, store) -> APIRouter:
                 playbook_id=body.playbook_id,
                 force_new_goal=body.force_new_goal,
                 session_id=context.session_id,
+            )
+        except Exception as exc:
+            return translate_error(exc)
+
+    @router.post("/{project_id}/work/{plan_id}/replan")
+    def replan_work_plan(project_id: str, plan_id: str, body: ProjectWorkPlanReplanBody, pa_device: str | None = Cookie(default=None), pa_token: str | None = Cookie(default=None)):
+        authenticate(pa_device, pa_token, require_trusted_session=True)
+        try:
+            return service.replan_plan(
+                project_id,
+                plan_id,
+                query=body.query,
+                reason=body.reason,
+                playbook_id=body.playbook_id,
             )
         except Exception as exc:
             return translate_error(exc)

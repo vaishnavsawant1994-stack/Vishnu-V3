@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from future_intelligence.autonomy import AdvancedAutonomy
 from future_intelligence.autonomy_runtime import install as install_p10_runtime
@@ -8,7 +10,8 @@ from future_intelligence.work_orchestration.hierarchical_runtime import install 
 from future_intelligence.work_orchestration.p10_runtime import install as install_work_runtime
 from future_intelligence.work_orchestration.versioned_replanning import install as install_versioned_replanning
 from projects.store import ProjectStore
-from server.project_work_api import ProjectWorkService
+from security.request_context import TrustedRequestContext, reset_trusted_request, set_trusted_request
+from server.project_work_api import ProjectWorkService, project_work_router
 from server.work_order_detail_api import WorkOrderDetailService
 
 
@@ -44,6 +47,13 @@ class _Models:
                 }
             ],
         }
+
+
+class _DeviceRegistry:
+    def authenticate(self, device_id, token):
+        if (device_id, token) != ("device-1", "token-1"):
+            raise PermissionError("invalid owner device")
+        return {"id": device_id}
 
 
 install_p10_runtime(AdvancedAutonomy)
@@ -315,3 +325,83 @@ def test_project_work_history_exposes_one_grouped_source_with_versioned_work(tmp
     assert source["work_plan"]["version"] == 2
     assert [version["version"] for version in source["versions"]] == [1, 2]
     assert source["deltas"][0]["reason"] == "owner requested review"
+
+
+def test_project_replan_creates_reviewed_version_and_records_owner_direction(tmp_path):
+    service, store, autonomy = _service(tmp_path)
+    project = _project(store)
+    created = service.create_plan(project["id"])
+    plan_id = created["p10_plan"]["id"]
+
+    result = service.replan_plan(
+        project["id"],
+        plan_id,
+        query="Add an independent review step",
+        reason="Owner requested an independent review",
+    )
+
+    snapshot = service.snapshot(project["id"])
+    history = service.history(project["id"])["plans"][0]
+    assert result["created"] is True
+    assert snapshot["work_plan"]["version"] == 2
+    assert snapshot["p10_plan"]["replan_count"] == 1
+    assert history["deltas"][0]["reason"] == "Owner requested an independent review"
+    assert [item["version"] for item in history["versions"]] == [1, 2]
+    assert autonomy.plan(plan_id, owner_id="owner")["state"] == "READY"
+
+
+def test_project_replan_rejects_approval_pending_work(tmp_path):
+    service, store, autonomy = _service(tmp_path)
+    project = _project(store)
+    created = service.create_plan(project["id"])
+    plan_id = created["p10_plan"]["id"]
+    plan = autonomy.plan(plan_id, owner_id="owner")
+    plan["tasks"][0]["status"] = "WAITING_APPROVAL"
+    autonomy._save_plan(plan)
+
+    with pytest.raises(RuntimeError, match="active, approval-pending"):
+        service.replan_plan(project["id"], plan_id, reason="Change the task order")
+
+    assert service.snapshot(project["id"])["work_plan"]["version"] == 1
+
+
+def test_project_replan_requires_latest_plan_and_unchanged_goal(tmp_path):
+    service, store, _autonomy = _service(tmp_path)
+    project = _project(store)
+    first = service.create_plan(project["id"])
+    store.update(project["id"], {"instructions": "Use only local references."})
+    second = service.create_plan(project["id"])
+
+    with pytest.raises(KeyError, match="latest project work plan"):
+        service.replan_plan(project["id"], first["p10_plan"]["id"])
+    store.update(project["id"], {"instructions": "Use only local references and cite every claim."})
+    with pytest.raises(ValueError, match="generate a fresh WorkPlan"):
+        service.replan_plan(project["id"], second["p10_plan"]["id"])
+
+
+def test_project_replan_route_requires_trusted_session_and_uses_existing_planner(tmp_path):
+    service, store, autonomy = _service(tmp_path)
+    project = _project(store)
+    created = service.create_plan(project["id"])
+    app = FastAPI()
+    app.include_router(project_work_router(
+        {"advanced_autonomy": autonomy, "device_registry": _DeviceRegistry()}, store
+    ))
+    client = TestClient(app)
+    client.cookies.set("pa_device", "device-1")
+    client.cookies.set("pa_token", "token-1")
+    path = f"/iphone/api/projects/{project['id']}/work/{created['p10_plan']['id']}/replan"
+
+    denied = client.post(path, json={"reason": "Refresh the review plan"})
+    assert denied.status_code == 401
+    assert service.snapshot(project["id"])["work_plan"]["version"] == 1
+
+    token = set_trusted_request(TrustedRequestContext("device-1", "session-1"))
+    try:
+        response = client.post(path, json={"query": "Add another review", "reason": "Owner requested review"})
+    finally:
+        reset_trusted_request(token)
+
+    assert response.status_code == 200
+    assert response.json()["created"] is True
+    assert service.snapshot(project["id"])["work_plan"]["version"] == 2
