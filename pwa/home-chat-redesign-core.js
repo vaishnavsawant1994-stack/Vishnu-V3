@@ -352,7 +352,7 @@
 (()=>{
   if(document.querySelector('script[data-canonical-project-work]'))return;
   const script=document.createElement('script');
-  script.src='/iphone/projects-work-runtime.js?v=94';
+  script.src='/iphone/projects-work-runtime.js?v=95';
   script.async=false;
   script.dataset.canonicalProjectWork='true';
   script.onerror=()=>console.warn('Canonical Projects Work UI could not be loaded.');

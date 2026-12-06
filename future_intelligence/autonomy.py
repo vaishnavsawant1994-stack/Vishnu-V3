@@ -28,6 +28,7 @@ class Goal:
     constraints:list[str]=field(default_factory=list); priority:int=50; deadline:str|None=None; privacy:str='internal'; risk:str='low'
     allowed_capabilities:list[str]=field(default_factory=list); prohibited_actions:list[str]=field(default_factory=list)
     success_criteria:list[str]=field(default_factory=list); failure_criteria:list[str]=field(default_factory=list); dependencies:list[str]=field(default_factory=list)
+    resource_scope:dict=field(default_factory=dict)
     state:str=GoalState.CREATED.value; created_at:float=field(default_factory=time.time); updated_at:float=field(default_factory=time.time)
 
 
@@ -121,9 +122,9 @@ class AdvancedAutonomy:
             goals=self._db.execute('SELECT COUNT(*) FROM p10_goals').fetchone()[0]; plans=self._db.execute('SELECT COUNT(*) FROM p10_plans').fetchone()[0]
         return {'emergency_stop':self._canonical_stop_active(),'agents':list(self._agents.values()),'goals':goals,'plans':plans,'authority':'orchestration_only'}
 
-    def create_goal(self,description:str,*,owner_id='owner',desired_outcome='',request_id=None,session_id=None,constraints=None,priority=50,deadline=None,privacy='internal',risk='low',allowed_capabilities=None,prohibited_actions=None,success_criteria=None,failure_criteria=None,dependencies=None):
+    def create_goal(self,description:str,*,owner_id='owner',desired_outcome='',request_id=None,session_id=None,constraints=None,priority=50,deadline=None,privacy='internal',risk='low',allowed_capabilities=None,prohibited_actions=None,success_criteria=None,failure_criteria=None,dependencies=None,resource_scope=None):
         if not str(description).strip(): raise ValueError('goal description required')
-        g=Goal(id=str(uuid.uuid4()),owner_id=str(owner_id),description=str(description)[:4000],desired_outcome=str(desired_outcome)[:2000],request_id=request_id,session_id=session_id,constraints=list(constraints or [])[:30],priority=max(0,min(int(priority),100)),deadline=deadline,privacy=str(privacy),risk=str(risk),allowed_capabilities=list(dict.fromkeys(allowed_capabilities or []))[:50],prohibited_actions=list(dict.fromkeys(prohibited_actions or []))[:50],success_criteria=list(success_criteria or [])[:30],failure_criteria=list(failure_criteria or [])[:30],dependencies=list(dict.fromkeys(dependencies or []))[:50])
+        g=Goal(id=str(uuid.uuid4()),owner_id=str(owner_id),description=str(description)[:4000],desired_outcome=str(desired_outcome)[:2000],request_id=request_id,session_id=session_id,constraints=list(constraints or [])[:30],priority=max(0,min(int(priority),100)),deadline=deadline,privacy=str(privacy),risk=str(risk),allowed_capabilities=list(dict.fromkeys(allowed_capabilities or []))[:50],prohibited_actions=list(dict.fromkeys(prohibited_actions or []))[:50],success_criteria=list(success_criteria or [])[:30],failure_criteria=list(failure_criteria or [])[:30],dependencies=list(dict.fromkeys(dependencies or []))[:50],resource_scope=dict(resource_scope or {}))
         out=asdict(g)
         with self._lock:
             try:

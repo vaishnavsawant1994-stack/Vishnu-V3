@@ -161,6 +161,67 @@ def test_project_input_change_creates_new_session_bound_goal(tmp_path):
     assert second_goal["constraints"] == ["Require an explicit review before completion."]
 
 
+def test_engineering_scope_is_local_v3_only_and_binds_exact_paths(tmp_path, monkeypatch):
+    service, store, autonomy = _service(tmp_path)
+    project = _project(store)
+    paths = ["src/example_feature.py", "pwa/example_feature.js"]
+
+    with pytest.raises(PermissionError, match="only in the local Main Vishnu self-development run"):
+        service.create_plan(project["id"], engineering_paths=paths)
+
+    monkeypatch.setenv("VISHNU_DIRECT_HOME_DEV", "1")
+    monkeypatch.setenv("VISHNU_LOCAL_CODE_VERIFICATION_ENABLED", "true")
+    monkeypatch.setenv("CONTROL_SERVER_HOST", "127.0.0.1")
+    monkeypatch.setenv("VISHNU_SOFTWARE_REPOSITORY", "vaishnavsawant1994-stack/Vishnu-V3")
+    monkeypatch.setenv("VISHNU_REPOSITORY_ROOT", str(tmp_path))
+    monkeypatch.setattr(
+        "server.project_work_api.subprocess.run",
+        lambda *_args, **_kwargs: type("Result", (), {"stdout": "https://github.com/vaishnavsawant1994-stack/Vishnu-V3.git"})(),
+    )
+
+    created = service.create_plan(project["id"], engineering_paths=paths)
+    goal = autonomy.goal(created["goal_id"], owner_id="owner")
+    snapshot = service.snapshot(project["id"])
+    projected_goal = autonomy._work_bridge.work.get_goal(created["goal_id"])
+
+    assert goal["resource_scope"] == {
+        "allowed_repositories": ["vaishnavsawant1994-stack/Vishnu-V3"],
+        "allowed_paths": paths,
+    }
+    assert list(projected_goal.resource_scope.allowed_repositories) == ["vaishnavsawant1994-stack/Vishnu-V3"]
+    assert list(projected_goal.resource_scope.allowed_paths) == paths
+    assert snapshot["work_plan"]["work_orders"][0]["resource_scope"]["allowed_repositories"] == ["vaishnavsawant1994-stack/Vishnu-V3"]
+    assert snapshot["work_plan"]["work_orders"][0]["resource_scope"]["allowed_paths"] == paths
+
+    revised = service.replan_plan(project["id"], created["p10_plan"]["id"], query="Refine the scoped implementation plan")
+    revised_snapshot = service.snapshot(project["id"])
+    assert revised["created"] is True
+    assert revised_snapshot["work_plan"]["work_orders"][0]["resource_scope"]["allowed_repositories"] == ["vaishnavsawant1994-stack/Vishnu-V3"]
+    assert revised_snapshot["work_plan"]["work_orders"][0]["resource_scope"]["allowed_paths"] == paths
+
+
+def test_engineering_scope_rejects_hosted_runs_and_protected_or_broad_paths(tmp_path, monkeypatch):
+    service, store, _autonomy = _service(tmp_path)
+    project = _project(store)
+    monkeypatch.setenv("VISHNU_DIRECT_HOME_DEV", "1")
+    monkeypatch.setenv("VISHNU_LOCAL_CODE_VERIFICATION_ENABLED", "true")
+    monkeypatch.setenv("CONTROL_SERVER_HOST", "127.0.0.1")
+    monkeypatch.setenv("VISHNU_SOFTWARE_REPOSITORY", "vaishnavsawant1994-stack/Vishnu-V3")
+    monkeypatch.setenv("VISHNU_REPOSITORY_ROOT", str(tmp_path))
+    monkeypatch.setenv("VERCEL", "1")
+    with pytest.raises(PermissionError, match="hosted runtimes"):
+        service.create_plan(project["id"], engineering_paths=["src/example.py"])
+    monkeypatch.delenv("VERCEL")
+
+    monkeypatch.setattr(
+        "server.project_work_api.subprocess.run",
+        lambda *_args, **_kwargs: type("Result", (), {"stdout": "https://github.com/vaishnavsawant1994-stack/Vishnu-V3.git"})(),
+    )
+    for path in (".env", "../outside.py", "src/**", r"src\..\outside.py", r"C:\outside.py"):
+        with pytest.raises((PermissionError, ValueError)):
+            service.create_plan(project["id"], engineering_paths=[path])
+
+
 def test_live_work_execute_uses_existing_p10_path_and_updates_snapshot(tmp_path):
     service, store, _autonomy = _service(tmp_path)
     project = _project(store)

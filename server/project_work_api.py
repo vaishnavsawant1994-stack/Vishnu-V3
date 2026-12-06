@@ -1,17 +1,23 @@
 from __future__ import annotations
 
 from collections import Counter
+import os
+from pathlib import Path
+import re
+import subprocess
 
 from fastapi import APIRouter, Cookie, HTTPException
 from pydantic import BaseModel, Field
 
 from security.request_context import current_trusted_request
+from future_intelligence.engineering.policy import evaluate_engineering_path, normalize_repository_path
 
 
 class ProjectWorkPlanBody(BaseModel):
     query: str | None = Field(default=None, max_length=4000)
     playbook_id: str | None = Field(default=None, max_length=120, pattern=r"^[a-z0-9_-]+$")
     force_new_goal: bool = False
+    engineering_paths: list[str] = Field(default_factory=list, max_length=25)
 
 
 class ProjectWorkPlanReplanBody(BaseModel):
@@ -87,28 +93,88 @@ class ProjectWorkService:
             result.extend(str(item) for item in getattr(profile, "supported_capabilities", ()) if str(item).strip())
         return list(dict.fromkeys(result))[:50]
 
-    def _goal_matches_project(self, existing: dict, project: dict, desired: str) -> bool:
+    @staticmethod
+    def _engineering_resource_scope(paths: list[str]) -> dict:
+        """Accept explicit file scopes only in the launcher’s local V3 self-dev run.
+
+        This records a WorkOrder boundary; it does not grant Engineering Autonomy,
+        owner verification, execution, push, merge, or deployment authority.
+        """
+        if not paths:
+            return {}
+        if (
+            os.environ.get("VISHNU_DIRECT_HOME_DEV") != "1"
+            or os.environ.get("VISHNU_LOCAL_CODE_VERIFICATION_ENABLED", "").lower() != "true"
+            or os.environ.get("CONTROL_SERVER_HOST", "").strip() not in {"127.0.0.1", "localhost", "::1"}
+            or os.environ.get("VISHNU_SOFTWARE_REPOSITORY", "").lower() != "vaishnavsawant1994-stack/vishnu-v3"
+        ):
+            raise PermissionError("engineering path scopes are available only in the local Main Vishnu self-development run")
+        for marker in (
+            "RAILWAY_ENVIRONMENT_ID", "RAILWAY_PROJECT_ID", "RENDER_SERVICE_ID", "RENDER_INSTANCE_ID",
+            "RENDER", "VERCEL", "VERCEL_ENV", "NETLIFY", "FLY_APP_NAME", "DYNO", "K_SERVICE",
+            "WEBSITE_INSTANCE_ID", "AWS_LAMBDA_FUNCTION_NAME", "CLOUD_RUNTIME_ENABLED",
+        ):
+            value = os.environ.get(marker, "").strip().lower()
+            if value and value not in {"0", "false", "no", "off"}:
+                raise PermissionError("engineering path scopes are disabled in hosted runtimes")
+        root = Path(os.environ.get("VISHNU_REPOSITORY_ROOT", "")).resolve()
+        if not root.is_dir():
+            raise PermissionError("the local Main Vishnu repository is unavailable")
+        try:
+            remote = subprocess.run(
+                ["git", "-C", str(root), "remote", "get-url", "vishnu-v3"],
+                check=True, capture_output=True, text=True, timeout=5,
+            ).stdout.strip()
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise PermissionError("the local V3 repository could not be verified") from exc
+        if not re.fullmatch(
+            r"(?:https://github\.com/vaishnavsawant1994-stack/Vishnu-V3(?:\.git)?|git@github\.com:vaishnavsawant1994-stack/Vishnu-V3(?:\.git)?)",
+            remote,
+            flags=re.IGNORECASE,
+        ):
+            raise PermissionError("engineering path scopes require the original Main Vishnu V3 checkout")
+        normalized = []
+        for raw in paths:
+            supplied = str(raw or "").strip()
+            if "\\" in supplied or ":" in supplied:
+                raise ValueError("engineering scope paths must use safe repository-relative POSIX paths")
+            value = normalize_repository_path(supplied)
+            if any(char in value for char in "*?[]") or value.endswith("/"):
+                raise ValueError("engineering scope must list exact relative file paths")
+            decision = evaluate_engineering_path(value, allowed_paths=(value,))
+            if not decision.allowed:
+                raise PermissionError(f"engineering path is not allowed: {decision.reason}")
+            normalized.append(value)
+        if not normalized:
+            raise ValueError("add at least one exact repository file path")
+        return {"allowed_repositories": ["vaishnavsawant1994-stack/Vishnu-V3"], "allowed_paths": list(dict.fromkeys(normalized))}
+
+    def _goal_matches_project(self, existing: dict, project: dict, desired: str, resource_scope: dict | None = None) -> bool:
+        existing_scope = existing.get("resource_scope") or {}
         return (
             str(existing.get("description") or "").strip() == desired
             and str(existing.get("desired_outcome") or "").strip() == self._desired_outcome(project, desired)
             and list(existing.get("constraints") or []) == self._constraints(project)
             and list(existing.get("success_criteria") or []) == self._success_criteria(project)
             and (existing.get("deadline") or None) == (project.get("target_date") or None)
+            and list(existing_scope.get("allowed_repositories") or []) == list((resource_scope or {}).get("allowed_repositories") or [])
+            and list(existing_scope.get("allowed_paths") or []) == list((resource_scope or {}).get("allowed_paths") or [])
             and existing.get("state") != "CANCELLED"
         )
 
-    def _ensure_goal(self, project: dict, *, force_new: bool = False, session_id: str | None = None) -> dict:
+    def _ensure_goal(self, project: dict, *, force_new: bool = False, session_id: str | None = None, engineering_paths: list[str] | None = None) -> dict:
         autonomy = self._autonomy()
         bridge = autonomy._work_bridge
         desired = self._project_goal_text(project)
         if not desired:
             raise ValueError("project needs a goal or description before Vishnu can plan work")
+        resource_scope = self._engineering_resource_scope(engineering_paths or [])
         if not force_new:
             record = bridge.work.latest_project_goal_record(project["id"])
             if record and record.get("source_p10_goal_id"):
                 try:
                     existing = autonomy.goal(record["source_p10_goal_id"], owner_id="owner")
-                    if self._goal_matches_project(existing, project, desired):
+                    if self._goal_matches_project(existing, project, desired, resource_scope):
                         return existing
                 except KeyError:
                     pass
@@ -124,6 +190,7 @@ class ProjectWorkService:
             risk="low",
             allowed_capabilities=self._allowed_capabilities(autonomy),
             success_criteria=self._success_criteria(project),
+            resource_scope=resource_scope,
         )
         # Bind the observe-only Work projection to the Project. The authoritative
         # P10 goal remains unchanged.
@@ -138,10 +205,11 @@ class ProjectWorkService:
         playbook_id: str | None = None,
         force_new_goal: bool = False,
         session_id: str | None = None,
+        engineering_paths: list[str] | None = None,
     ) -> dict:
         project = self._project(project_id)
         autonomy = self._autonomy()
-        goal = self._ensure_goal(project, force_new=force_new_goal, session_id=session_id)
+        goal = self._ensure_goal(project, force_new=force_new_goal, session_id=session_id, engineering_paths=engineering_paths)
         result = autonomy.propose_hierarchical_plan(
             goal["id"],
             owner_id="owner",
@@ -170,7 +238,7 @@ class ProjectWorkService:
         goal_id = str(record["plan"].goal_id)
         goal = autonomy.goal(goal_id, owner_id="owner")
         desired = self._project_goal_text(project)
-        if not self._goal_matches_project(goal, project, desired):
+        if not self._goal_matches_project(goal, project, desired, goal.get("resource_scope") or {}):
             raise ValueError("project goal or constraints changed; generate a fresh WorkPlan instead")
         result = autonomy.propose_hierarchical_plan(
             goal_id,
@@ -412,6 +480,7 @@ def project_work_router(runtime: dict, store) -> APIRouter:
                 query=body.query,
                 playbook_id=body.playbook_id,
                 force_new_goal=body.force_new_goal,
+                engineering_paths=body.engineering_paths,
                 session_id=context.session_id,
             )
         except Exception as exc:

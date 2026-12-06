@@ -96,6 +96,11 @@ try{
       assert.ok(geometry.scroll<=geometry.viewport+2,`mobile canonical work UI overflows: ${JSON.stringify(geometry)}`);
       assert.ok(!geometry.columns.includes(' '),`mobile layout should collapse to one column: ${geometry.columns}`);
     }
+    await page.evaluate(()=>{window.__snapshot={project_id:'project-1',available:true,authority:'existing_p10_p6_runtime',state:'not_planned',goal:{id:'goal-1',objective:'Ship a verified launch'},p10_plan:null,work_plan:null,live_work:{state:'NOT_PLANNED',task_counts:{},ready_task_ids:[],active_task_ids:[],waiting_approval_task_ids:[],blocked_task_ids:[]},evidence:{total:0,by_task:{}}};window.__vishnuCanonicalProjectWork.snapshotCache.delete('project-1');window.renderProjectPlan(document.querySelector('#host'),window.projectCurrent)});
+    await page.locator('[data-cw-engineering-paths]').fill('src/new_feature.py\npwa/new_feature.js');
+    await page.locator('[data-cw-generate]').click();
+    await page.waitForFunction(()=>window.__calls.some(call=>call.path==='/projects/project-1/work/plan'&&call.body?.engineering_paths?.length===2));
+    assert.deepEqual(await page.evaluate(()=>window.__calls.find(call=>call.path==='/projects/project-1/work/plan').body.engineering_paths),['src/new_feature.py','pwa/new_feature.js']);
     assert.deepEqual(errors,[],`canonical Work UI page errors at ${viewport.width}px: ${errors.join(' | ')}`);
     await page.close();
   }

@@ -153,6 +153,9 @@ class P10WorkBridge:
             raise ValueError("P10 goal description required for projection")
         desired = str(p10_goal.get("desired_outcome") or "").strip() or description
         title = description.splitlines()[0][:160] or "P10 goal"
+        p10_scope = p10_goal.get("resource_scope") or {}
+        if not isinstance(p10_scope, dict):
+            p10_scope = {}
         spec = GoalSpec(
             id=str(p10_goal["id"]),
             project_id=p10_goal.get("project_id"),
@@ -163,6 +166,8 @@ class P10WorkBridge:
             success_criteria=tuple(str(x) for x in p10_goal.get("success_criteria", [])[:30]),
             constraints=tuple(str(x) for x in p10_goal.get("constraints", [])[:30]),
             resource_scope=ResourceScope(
+                allowed_repositories=tuple(str(x) for x in p10_scope.get("allowed_repositories", [])[:20]),
+                allowed_paths=tuple(str(x) for x in p10_scope.get("allowed_paths", [])[:25]),
                 metadata={
                     "allowed_capabilities": list(p10_goal.get("allowed_capabilities") or []),
                     "prohibited_actions": list(p10_goal.get("prohibited_actions") or []),
@@ -245,6 +250,8 @@ class P10WorkBridge:
                         dependencies=tuple(order_ids[str(dep)] for dep in task.get("dependencies", []) if str(dep) in order_ids),
                         allowed_capabilities=tuple(str(x) for x in task.get("required_capabilities", [])),
                         resource_scope=ResourceScope(
+                            allowed_repositories=goal.resource_scope.allowed_repositories,
+                            allowed_paths=goal.resource_scope.allowed_paths,
                             metadata={
                                 "p10_task_id": task_id,
                                 "requested_tool": requested_tool or None,

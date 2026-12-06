@@ -41,6 +41,9 @@ def test_projects_work_ui_consumes_canonical_work_contract_only():
         "/work`",
         "/work/history`",
         "/work/plan`",
+        "data-cw-engineering-paths",
+        "engineering_paths",
+        "does not enable code execution",
         "/tasks/${encodeURIComponent(taskId)}/execute",
         "/pause",
         "/resume",
@@ -91,6 +94,9 @@ def test_project_work_server_routes_match_frontend_contract():
         assert route in source, route
 
     assert 'require_trusted_session=True' in source
+    assert "VISHNU_LOCAL_CODE_VERIFICATION_ENABLED" in source
+    assert "VISHNU_SOFTWARE_REPOSITORY" in source
+    assert "hosted runtimes" in source
     assert '"authority": "existing_p10_p6_runtime"' in source
     assert '"legacy_project_task_runner_preserved": True' in source
 
