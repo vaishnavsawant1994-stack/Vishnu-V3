@@ -73,6 +73,11 @@ class PlanReviewer:
             order_caps = set(order.allowed_capabilities)
             if parent_caps and not order_caps.issubset(parent_caps):
                 blockers.append(f"{order.id} expands allowed capabilities beyond the goal")
+            if order.worker_type in {"coding", "engineering"}:
+                if not parent_repositories or not parent_paths:
+                    blockers.append(f"{order.id} coding work requires an explicit repository and path scope on the goal")
+                if not order.resource_scope.allowed_repositories or not order.resource_scope.allowed_paths:
+                    blockers.append(f"{order.id} coding work requires an explicit repository and path scope")
             for label, child, parent in (
                 ("destinations", set(order.resource_scope.allowed_destinations), parent_destinations),
                 ("connectors", set(order.resource_scope.allowed_connectors), parent_connectors),

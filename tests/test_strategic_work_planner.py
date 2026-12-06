@@ -16,6 +16,8 @@ def _goal():
         desired_outcome="Verified release",
         success_criteria=("deployment verified",),
         resource_scope=ResourceScope(
+            allowed_repositories=("vaishnavsawant1994-stack/Vishnu-V3",),
+            allowed_paths=("src/release.py",),
             allowed_destinations=("production",),
             metadata={"allowed_capabilities": ["build", "deploy"], "risk": "medium"},
         ),

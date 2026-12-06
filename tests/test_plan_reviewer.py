@@ -88,3 +88,35 @@ def test_reviewer_marks_clean_plan_ready():
     assert review.status.value == "ready"
     assert review.blockers == ()
     assert review.warnings == ()
+
+
+def test_reviewer_holds_coding_work_without_explicit_repository_and_path_scope():
+    goal = GoalSpec(
+        id="g1",
+        title="Code goal",
+        objective="Implement a feature",
+        desired_outcome="Reviewed code candidate",
+    )
+    plan = WorkPlan(
+        id="p1",
+        goal_id="g1",
+        version=1,
+        summary="Unscoped coding plan",
+        work_orders=(
+            WorkOrder(
+                id="code-1",
+                plan_id="p1",
+                title="Implement feature",
+                objective="Implement the requested feature",
+                worker_type="coding",
+                expected_output="Scoped candidate",
+                success_criteria=("Candidate passes review",),
+            ),
+        ),
+    )
+
+    review = PlanReviewer.review(plan, goal)
+
+    assert review.status.value == "hold"
+    assert any("coding work requires an explicit repository and path scope on the goal" in item for item in review.blockers)
+    assert any("coding work requires an explicit repository and path scope" in item for item in review.blockers)
