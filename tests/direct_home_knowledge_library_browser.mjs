@@ -113,7 +113,7 @@ try{
   for(const sample of uploadSamples){
     const uploadResponse=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/api/knowledge'),{timeout:sample.requiresOcr?180000:30000});
     await page.locator('#p3kn-upload').setInputFiles({name:sample.filename,mimeType:sample.mimeType,buffer:sample.buffer});
-    const response=await uploadResponse;assert.equal(response.status(),200,`${sample.filename} should upload through the visible Knowledge source control`);
+    const response=await uploadResponse;const responseBody=await response.text();assert.equal(response.status(),200,`${sample.filename} should upload through the visible Knowledge source control: ${responseBody}`);
     const document=await response.json();assert.ok(document.id,`${sample.filename} should receive a canonical Knowledge ID`);
     const indexed=await page.evaluate(async query=>window.api('/knowledge?q='+encodeURIComponent(query)),sample.needle);
     assert.ok(indexed.documents.some(item=>item.id===document.id),`${sample.filename} content should be searchable immediately after upload`);

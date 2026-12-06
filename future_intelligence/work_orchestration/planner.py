@@ -244,6 +244,8 @@ and cannot expand the goal's capabilities or resource scope. Planning is advisor
                 label="dependency",
                 known_ids=known,
             )
+            if order_id in dependencies:
+                raise InvalidStrategicPlan(f"{order_id} cannot depend on itself")
             capabilities = tuple(dict.fromkeys(str(cap)[:200] for cap in item.get("required_capabilities", [])))
             if parent_caps and not set(capabilities).issubset(parent_caps):
                 raise InvalidStrategicPlan(f"{order_id} expands goal capabilities")

@@ -383,9 +383,62 @@ def install(cls) -> None:
                 "authority": "planning_only",
             }
 
-        p10_tasks = lower_to_p10_tasks(candidate, goal_spec)
-        p10_plan = self.create_plan(goal_id, p10_tasks, owner_id=owner_id)
-        projected = bridge.work_plan_for_p10(p10_plan["id"])
+        try:
+            p10_tasks = lower_to_p10_tasks(candidate, goal_spec)
+            # The installed P10 runtime performs a canonical WorkOrder
+            # projection inside create_plan. Catch dependency/identifier
+            # validation from that projection at this planning boundary.
+            p10_plan = self.create_plan(goal_id, p10_tasks, owner_id=owner_id)
+            projected = bridge.work_plan_for_p10(p10_plan["id"])
+        except ValueError as exc:
+            # A model proposal can pass strategic review but still expose an
+            # invalid dependency when lowered into the canonical WorkOrder IDs.
+            # Keep the strict model validator and hold the proposal before any
+            # WorkPlan is persisted or execution can be scheduled.
+            reason = f"The generated work plan needs review: {str(exc)[:300]}"
+            held = replace(
+                candidate,
+                readiness=ReadinessStatus.HOLD,
+                status=WorkPlanStatus.HOLD,
+                critic={**dict(candidate.critic), "lowering_validation_failed": True},
+            )
+            review = replace(
+                review,
+                plan_id=held.id,
+                plan_version=held.version,
+                status=ReadinessStatus.HOLD,
+                score=0.0,
+                blockers=tuple(dict.fromkeys((*review.blockers, reason))),
+                checks={**dict(review.checks), "canonical_work_order_validation": False},
+            )
+            self._hierarchical_last_review = review.to_dict()
+            self._event(
+                "hierarchical_plan_hold",
+                goal_id=goal_id,
+                blockers=list(review.blockers),
+                warnings=list(review.warnings),
+                context_fingerprint=context.fingerprint,
+                worker_assessment=worker_assessment.to_dict(),
+                capability_selection=selection_payload,
+                playbook_id=playbook.id if playbook is not None else None,
+                model_output_authority=False,
+            )
+            return {
+                "created": False,
+                "work_plan": held.to_dict(),
+                "review": review.to_dict(),
+                "context": {
+                    "fingerprint": context.fingerprint,
+                    "memory_items": len(context.memory),
+                    "knowledge_items": len(context.knowledge),
+                    "evidence_items": len(context.evidence),
+                },
+                "workers": worker_assessment.to_dict(),
+                "capabilities": capabilities.status(),
+                "capability_selection": selection_payload,
+                "playbook": playbook_payload,
+                "authority": "planning_only",
+            }
         if projected is None:
             raise RuntimeError("P10 plan was created but WorkPlan projection is unavailable")
         bound = bind_to_projection(candidate, projected)

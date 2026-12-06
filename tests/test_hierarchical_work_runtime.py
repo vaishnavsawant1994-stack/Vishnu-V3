@@ -72,6 +72,25 @@ class _BlockedToolModels:
         }
 
 
+class _SelfDependentModels:
+    def json(self, _prompt, **_kwargs):
+        return {
+            "summary": "Invalid self-dependent plan",
+            "work_orders": [
+                {
+                    "id": "self-task",
+                    "title": "Self-dependent task",
+                    "objective": "This proposal is structurally invalid",
+                    "worker_type": "project",
+                    "dependencies": ["self-task"],
+                    "required_capabilities": [],
+                    "expected_output": "A reviewed result",
+                    "success_criteria": ["the proposal is held"],
+                }
+            ],
+        }
+
+
 class _Tool:
     def __init__(self, name, prohibited=False):
         self.name = name
@@ -135,6 +154,54 @@ def test_hierarchical_plan_lowers_into_existing_p10_and_preserves_enrichment(tmp
     assert after["critic"]["hierarchical_planning"] is True
     assert after["milestones"][0]["title"] == "Research complete"
     assert after["work_orders"][0]["status"] == "completed"
+
+
+def test_invalid_canonical_workorder_projection_is_held_without_persisting_plan(tmp_path, monkeypatch):
+    autonomy = AdvancedAutonomy(
+        gate=_Gate(),
+        path=tmp_path / "invalid-projection.sqlite3",
+        models=_Models(),
+    )
+    goal = autonomy.create_goal(
+        "Research a topic",
+        desired_outcome="Evidence-based summary",
+        allowed_capabilities=["research"],
+    )
+
+    def reject_invalid_projection(*_args, **_kwargs):
+        raise ValueError("work order cannot depend on itself")
+
+    monkeypatch.setattr(autonomy, "create_plan", reject_invalid_projection)
+    result = autonomy.propose_hierarchical_plan(goal["id"])
+
+    assert result["created"] is False
+    assert result["work_plan"]["status"] == "hold"
+    assert result["review"]["status"] == "hold"
+    assert any("work order cannot depend on itself" in blocker for blocker in result["review"]["blockers"])
+    assert "p10_plan" not in result
+    assert result["authority"] == "planning_only"
+
+
+def test_repeated_model_self_dependency_is_repaired_once_then_held(tmp_path):
+    autonomy = AdvancedAutonomy(
+        gate=_Gate(),
+        path=tmp_path / "self-dependent-proposal.sqlite3",
+        models=_SelfDependentModels(),
+    )
+    goal = autonomy.create_goal(
+        "Research a topic",
+        desired_outcome="Evidence-based summary",
+        allowed_capabilities=["research"],
+    )
+
+    result = autonomy.propose_hierarchical_plan(goal["id"])
+
+    assert result["created"] is False
+    assert result["review"]["status"] == "hold"
+    assert "cannot depend on itself" in result["review"]["blockers"][0]
+    assert result["work_plan"]["work_orders"] == []
+    assert "p10_plan" not in result
+    assert result["authority"] == "planning_only"
 
 
 def test_hierarchical_status_exposes_planning_only_authority(tmp_path):
