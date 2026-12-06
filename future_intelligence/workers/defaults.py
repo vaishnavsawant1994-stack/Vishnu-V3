@@ -17,7 +17,7 @@ DEFAULT_WORKERS: tuple[WorkerProfile, ...] = (
     WorkerProfile(
         id="coding",
         description="Plan and perform governed software work through existing repository/tool authorities.",
-        supported_capabilities=("code", "coding", "git", "github", "repository", "test", "build", "deploy", "read", "write"),
+        supported_capabilities=("code", "coding", "engineering", "git", "github", "repository", "test", "build", "deploy", "read", "write"),
         output_kinds=("patch", "commit", "tests", "build"),
         routing_policy="coding",
         required_model_capabilities=("chat",),

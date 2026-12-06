@@ -198,7 +198,7 @@ Return JSON only with:
 Use the minimum necessary work orders. Do not invent permissions, approvals, destinations,
 repositories, connectors, or capabilities. Choose exactly one worker_type for each work order
 from the listed allowed worker role IDs; do not combine role names. When requesting a tool, choose
-only one listed in compatible_tools for that role. Roles marked requires_tool must select one of
+only one listed in compatible_tools for that role. Use compatible_tool_details to distinguish read-only tools from repository mutation tools. For coding work that implements, writes, edits, modifies, refactors, or fixes source, select a repository mutation tool; a read-only tool cannot implement a code change. Roles marked requires_tool must select one of
 their compatible tools. Dependencies must form a DAG. Tool names, when used, must come from scoped
 context available_tools and the tool's required capabilities must be within the goal's allowed_capabilities. Leave requested_tool null and required_capabilities empty
 for ordinary reading, reasoning, summarizing, and drafting tasks that do not need an explicit tool.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Iterable
 
 from future_intelligence.work_orchestration.capabilities import (
@@ -17,6 +18,15 @@ from .models import WorkerAssessment, WorkerAssignment, WorkerProfile
 
 class WorkerRegistry:
     """Deterministic role registry. Workers never execute tools directly."""
+
+    _REPOSITORY_MUTATION_TOOLS = {
+        "repository_create_file",
+        "repository_modify_file",
+        "repository_apply_patch",
+        "repository_delete_file",
+        "repository_rename_file",
+        "repository_restore_file",
+    }
 
     def __init__(self, profiles: Iterable[WorkerProfile] = DEFAULT_WORKERS) -> None:
         items = tuple(profiles)
@@ -62,20 +72,46 @@ class WorkerRegistry:
     ) -> tuple[dict[str, object], ...]:
         """Expose role constraints to planning without granting tool authority."""
         allowed = None if allowed_tools is None else set(str(item) for item in allowed_tools)
-        return tuple(
-            {
+        result = []
+        for profile in self._profiles.values():
+            compatible = [
+                tool
+                for tool in self._candidate_tools(profile, capabilities)
+                if allowed is None or tool in allowed
+            ][:100]
+            result.append({
                 "id": profile.id,
                 "description": profile.description[:500],
                 "supported_capabilities": list(profile.supported_capabilities[:30]),
                 "requires_tool": profile.requires_tool,
-                "compatible_tools": [
-                    tool
-                    for tool in self._candidate_tools(profile, capabilities)
-                    if allowed is None or tool in allowed
-                ][:100],
-            }
-            for profile in self._profiles.values()
-        )
+                "compatible_tools": compatible,
+                "compatible_tool_details": [
+                    {
+                        "name": record.tool_name,
+                        "description": record.description[:180],
+                        "risk": int(record.risk),
+                        "verification_required": record.verification_required,
+                        "requires_reauth": record.requires_reauth,
+                    }
+                    for tool in compatible
+                    if (record := capabilities.get_tool(tool)) is not None
+                ],
+            })
+        return tuple(result)
+
+    @staticmethod
+    def _requires_repository_mutation(order: WorkOrder, worker_id: str) -> bool:
+        if worker_id != "coding":
+            return False
+        text = " ".join((order.title, order.objective, order.expected_output)).lower()
+        return bool(re.search(
+            r"\b(?:implement\w*|write\s+code|edit\s+code|modify\s+(?:the\s+)?(?:code|source)|refactor\w*|fix\s+(?:the\s+)?(?:bug|issue|code)|add\s+(?:a\s+)?(?:feature|page|module)|change\s+(?:the\s+)?(?:code|source))\b",
+            text,
+        ))
+
+    @staticmethod
+    def _is_repository_mutation(record: CapabilityRecord) -> bool:
+        return record.risk > 0 and record.tool_name in WorkerRegistry._REPOSITORY_MUTATION_TOOLS
 
     def assess_order(self, order: WorkOrder, capabilities: CapabilityRegistry) -> tuple[WorkerAssignment | None, list[str], list[str]]:
         blockers: list[str] = []
@@ -107,6 +143,14 @@ class WorkerRegistry:
                     blockers.append(f"{order.id} tool {requested_tool} is incompatible with worker role {profile.id}")
                 elif selected.state is CapabilityState.EXPERIMENTAL:
                     warnings.append(f"{order.id} selects experimental tool {requested_tool}")
+
+        if self._requires_repository_mutation(order, profile.id):
+            if selected is None:
+                blockers.append(f"{order.id} implementation work requires a governed repository-mutation tool")
+            elif selected.risk == 0 or not self._is_repository_mutation(selected):
+                blockers.append(
+                    f"{order.id} implementation work cannot be assigned read-only or non-repository tool {selected.tool_name}"
+                )
 
         profile_tokens = self._profile_tokens(profile)
         selected_tokens = set(selected.tags) if selected is not None else set()

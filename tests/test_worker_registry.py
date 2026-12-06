@@ -8,13 +8,13 @@ from tools.system import register as register_system_tools
 
 
 class _Tool:
-    def __init__(self, name, capability, *, prohibited=False):
+    def __init__(self, name, capability, *, prohibited=False, risk=Risk.EXTERNAL_SIDE_EFFECT):
         self.name = name
         self.description = name
         self.capability = capability
         self.connector_id = None
         self.prohibited = prohibited
-        self.risk = 2
+        self.risk = risk
         self.verification_required = True
         self.requires_reauth = False
         self.allowed_destinations = ()
@@ -27,6 +27,16 @@ class _Tools:
             _Tool("github_read", "github.read"),
             _Tool("web_search", "web.search"),
             _Tool("blocked_admin", "admin", prohibited=True),
+        ]
+
+
+class _CodingTools:
+    def all(self):
+        return [
+            _Tool("desktop_file_read", "desktop.file.read", risk=Risk.READ_ONLY),
+            _Tool("repository_read", "repository.read", risk=Risk.READ_ONLY),
+            _Tool("repository_modify_file", "repository.modify.file", risk=Risk.REVERSIBLE),
+            _Tool("github_push", "github.repository.write", risk=Risk.EXTERNAL_SIDE_EFFECT),
         ]
 
 
@@ -61,6 +71,8 @@ def test_planner_options_only_expose_selected_compatible_tools():
     assert by_role["research"]["compatible_tools"] == ["web_search"]
     assert by_role["communications"]["compatible_tools"] == []
     assert by_role["tool"]["compatible_tools"] == ["web_search"]
+    assert by_role["tool"]["compatible_tool_details"][0]["name"] == "web_search"
+    assert by_role["tool"]["compatible_tool_details"][0]["verification_required"] is True
     assert all(
         tool in {"web_search"}
         for item in options
@@ -199,3 +211,79 @@ def test_project_read_scope_can_select_only_the_read_only_system_info_tool():
     assert capabilities.get_tool("system_info").matches("read")
     assert assessment.status.value == "ready"
     assert assessment.assignments[0].selected_tool == "system_info"
+
+
+def test_coding_implementation_cannot_be_planned_with_read_only_desktop_tool():
+    order = WorkOrder(
+        id="w1",
+        plan_id="p1",
+        title="Implementation",
+        objective="Implement the smallest coherent tranche against repository contracts",
+        worker_type="coding",
+        expected_output="coherent source-code tranche",
+        resource_scope=ResourceScope(metadata={"requested_tool": "desktop_file_read"}),
+    )
+
+    assessment = WorkerRegistry.default().assess_plan(
+        _plan(order), CapabilityRegistry.from_tool_registry(_CodingTools())
+    )
+
+    assert assessment.status.value == "hold"
+    assert any("cannot be assigned read-only" in blocker for blocker in assessment.blockers)
+
+
+def test_coding_implementation_accepts_governed_repository_mutation_tool():
+    order = WorkOrder(
+        id="w1",
+        plan_id="p1",
+        title="Implementation",
+        objective="Implement the smallest coherent tranche against repository contracts",
+        worker_type="coding",
+        expected_output="coherent source-code tranche",
+        resource_scope=ResourceScope(metadata={"requested_tool": "repository_modify_file"}),
+    )
+
+    assessment = WorkerRegistry.default().assess_plan(
+        _plan(order), CapabilityRegistry.from_tool_registry(_CodingTools())
+    )
+
+    assert assessment.status.value == "ready"
+    assert assessment.assignments[0].selected_tool == "repository_modify_file"
+
+
+def test_coding_implementation_cannot_be_assigned_remote_repository_write():
+    order = WorkOrder(
+        id="w1",
+        plan_id="p1",
+        title="Implementation",
+        objective="Implement the smallest coherent tranche against repository contracts",
+        worker_type="coding",
+        expected_output="coherent source-code tranche",
+        resource_scope=ResourceScope(metadata={"requested_tool": "github_push"}),
+    )
+
+    assessment = WorkerRegistry.default().assess_plan(
+        _plan(order), CapabilityRegistry.from_tool_registry(_CodingTools())
+    )
+
+    assert assessment.status.value == "hold"
+    assert any("cannot be assigned read-only or non-repository tool github_push" in blocker for blocker in assessment.blockers)
+
+
+def test_coding_repository_inspection_can_still_use_read_only_tool():
+    order = WorkOrder(
+        id="w1",
+        plan_id="p1",
+        title="Architecture inspection",
+        objective="Inspect repository architecture and report the relevant contracts",
+        worker_type="coding",
+        expected_output="source references and findings",
+        resource_scope=ResourceScope(metadata={"requested_tool": "repository_read"}),
+    )
+
+    assessment = WorkerRegistry.default().assess_plan(
+        _plan(order), CapabilityRegistry.from_tool_registry(_CodingTools())
+    )
+
+    assert assessment.status.value == "ready"
+    assert assessment.assignments[0].selected_tool == "repository_read"
