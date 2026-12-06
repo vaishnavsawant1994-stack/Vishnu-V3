@@ -240,7 +240,12 @@ try {
             $testPath = Join-Path $repoRoot "tests/$($case.Name).mjs"
             $node = Get-Command 'node.exe' -ErrorAction Stop
             $nodeArguments = "`"$testPath`""
-            $browserProcess = Start-Process -FilePath $node.Source -ArgumentList $nodeArguments -WorkingDirectory $repoRoot -PassThru -WindowStyle Hidden -RedirectStandardOutput $browserStdout -RedirectStandardError $browserStderr -Wait
+            Write-Host "[$($index + 1)/$($cases.Count)] running $($case.Name)"
+            $browserProcess = Start-Process -FilePath $node.Source -ArgumentList $nodeArguments -WorkingDirectory $repoRoot -PassThru -WindowStyle Hidden -RedirectStandardOutput $browserStdout -RedirectStandardError $browserStderr
+            if (-not $browserProcess.WaitForExit(300000)) {
+                Stop-QualificationServer $browserProcess
+                throw "Browser journey exceeded the 300 second case timeout. Logs: $browserStdout; $browserStderr"
+            }
             $exitCode = $browserProcess.ExitCode
             $browserOutput = [System.Collections.Generic.List[string]]::new()
             foreach ($browserLog in @($browserStdout, $browserStderr)) {
