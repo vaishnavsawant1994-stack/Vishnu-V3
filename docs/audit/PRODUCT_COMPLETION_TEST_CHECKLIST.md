@@ -28,8 +28,8 @@ This checklist separates tests that already exist from tests that still need a q
 ### 1. Build identity, configuration, and security
 
 - [ ] Capture clean commit SHA, clean worktree, dependency lock state, and build provenance.
-- [ ] Prove `VISHNU_DIRECT_HOME_DEV` defaults off and accepts only the explicit local-development opt-in.
-- [ ] Prove Direct Home refuses non-loopback/public binding and production mode; sign-in, signup/owner creation, passkey, device approval, recovery, and session security remain enforced outside local opt-in.
+- [x] Prove `VISHNU_DIRECT_HOME_DEV` defaults off and accepts only the explicit local-development opt-in. Config tests verify unset means false, explicit true opts in, malformed local values remain off, and malformed hosted opt-in fails.
+- [x] Prove Direct Home refuses non-loopback/public binding and hosted/production runtime; first-run owner creation, password setup, recovery-code regeneration, passkey registration, and protected session routes remain governed. Normal owner setup and authentication paths still pass their independent tests.
 - [ ] Prove web, Windows, Android, and iOS release configurations compile with Direct Home disabled; verify release artifacts contain no local bypass endpoint or trusted local session.
 - [ ] Review authentication, authorization, CSRF/session, owner-boundary, capability, approval, secret, audit, migration, and data retention changes for regressions.
 - [ ] Verify no auth/security code was deleted, migrations/data were not reset, and no production deployment or secret was used.
@@ -169,3 +169,9 @@ There is no defensible single percentage from test counts. Passing 4,491 collect
 - [x] Existing strategic planner fixtures now include a bounded V3 code path; a regression test proves an unscoped coding WorkOrder is held with explicit blockers. No tool, autonomy mode, owner verification, or engineering execution authority was added.
 - [x] Focused Python regression across reviewer, strategic planning, Projects API/UI contract, project autonomy, Forge execution bridges, worker registry and engineering governance — **79 passed**. The responsive browser scope-submission run and JS syntax checks remain passing from the immediately preceding source state; no browser code changed in this follow-up.
 - [ ] The app still has not produced or executed a real repository code WorkOrder. Fresh owner verification and a write-capable Engineering Autonomy mode remain mandatory; the full product and release checklist remain open.
+
+### 2026-12-06 Direct Home security gate recheck
+
+- [x] Against exact source commit `0da3f1d4cffc455eb12fbc0a09dd1a09780621d0`, ran `tests/test_config_strict.py`, `tests/test_pwa_session_middleware.py`, `tests/test_first_run_onboarding.py`, `tests/test_p3_iphone_pwa.py`, `tests/test_owner_access.py`, `tests/test_owner_access_atomicity.py`, `tests/test_owner_engineering_controls.py`, `tests/test_owner_engineering_api.py`, `tests/test_web_path_compat.py`, `tests/test_ios_direct_home_boundary.py`, and `tests/test_direct_home_native_notice.py` — **138 passed**.
+- [x] The run covered default-off and explicit opt-in, malformed/hosted settings, public bind and proxy rejection, disabled owner setup/recovery/passkey routes in Direct Home, server session issuance/revocation, owner/password/recovery/passkey behavior, Engineering fresh-owner checks, loopback-only Windows launch configuration, and iOS debug-only Direct Home wiring.
+- [ ] Release builds for web, Windows, Android, and iOS and packaged-artifact inspection remain open; this test result is not release qualification or proof that no production artifact can expose the bypass.
