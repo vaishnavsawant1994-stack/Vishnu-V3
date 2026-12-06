@@ -273,6 +273,57 @@ def test_governed_skill_synthesis_qualification_and_simulated_run(tmp_path):
     assert manifest["stable_core_mutated"] is False
 
 
+def test_governed_skill_synthesis_repairs_malformed_input_placeholder(tmp_path):
+    class Models:
+        def __init__(self):
+            self.prompts = []
+            self.outputs = [
+                {
+                    "name": "Read status",
+                    "description": "Read current status without inputs.",
+                    "input_schema": {},
+                    "steps": [{
+                        "action": "read_status",
+                        "parameters": {"target": "${input.target} status"},
+                        "rationale": "Read the selected status.",
+                        "risk": "read_only",
+                    }],
+                },
+                {
+                    "name": "Read status",
+                    "description": "Read current status without inputs.",
+                    "input_schema": {},
+                    "steps": [{
+                        "action": "read_status",
+                        "parameters": {},
+                        "rationale": "Read the selected status.",
+                        "risk": "read_only",
+                    }],
+                },
+            ]
+
+        def json(self, prompt, **_kwargs):
+            self.prompts.append(prompt)
+            return self.outputs.pop(0)
+
+    models = Models()
+    lab = build_intelligence_lab(
+        core_runtime={"models": models},
+        settings=lab_settings(tmp_path, CapabilityLevel.THINK),
+        register_core_compute=False,
+    )
+
+    blueprint = lab.synthesize_skill(
+        "Read current Vishnu system status.",
+        allowed_actions=["read_status"],
+    )
+
+    assert blueprint.input_schema == {}
+    assert blueprint.steps[0].parameters == {}
+    assert "placeholder format was invalid" in models.prompts[1]
+    assert "parameters={} and input_schema={}" in models.prompts[1]
+
+
 def test_skill_boundary_rejects_raw_code_and_non_allowlisted_actions(tmp_path):
     lab = build_intelligence_lab(settings=lab_settings(tmp_path, CapabilityLevel.PROPOSE), use_core_model=False)
     raw_code = SkillBlueprint(

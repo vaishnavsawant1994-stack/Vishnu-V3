@@ -111,8 +111,11 @@ class GovernedSkillLab:
             "input_schema (object of input-name to type string; use {} when the skill needs no inputs; every type "
             "must be exactly one of string, number, integer, boolean, object, array, or any), and steps (array). "
             "Do not invent type names such as text, simple, or file. Each step must contain action, "
-            "parameters, rationale, risk. Actions MUST come from ALLOWED_ACTIONS. Parameter values may use only exact "
-            "placeholders like ${input.name}. Do not emit code, shell commands, credentials, approval tokens, security "
+            "parameters, rationale, risk. Actions MUST come from ALLOWED_ACTIONS. Prefer literal parameter values. "
+            "Use an input placeholder only when that exact input name and a valid type are declared in input_schema; "
+            "the entire parameter string must be exactly ${input.name}. For actions needing no inputs, use "
+            "input_schema={} and parameters={}; never emit placeholder text in that case. Do not emit code, shell "
+            "commands, credentials, approval tokens, security "
             "bypasses, or self-modification. The skill is advisory until Vishnu Core governs every real action.\n"
             f"GOAL={goal[:8000]}\nALLOWED_ACTIONS={json.dumps(actions)}\nEXAMPLES={json.dumps(list(examples)[:10], default=str)}"
         )
@@ -133,17 +136,24 @@ class GovernedSkillLab:
                 self.validate(candidate, allowed_actions=actions)
                 blueprint = candidate
                 break
-            except (ValueError, PermissionError):
+            except (ValueError, PermissionError) as exc:
                 if attempt:
                     raise
                 # Do not echo rejected model text into the repair prompt. The
                 # second proposal is still untrusted and passes the exact same
                 # parser and validator before it can be stored.
-                prompt += (
+                repair = (
                     "\nREPAIR: the previous proposal failed local validation and was not saved. Return a new JSON "
                     "object that follows every schema rule and uses only ALLOWED_ACTIONS. Use an empty input_schema "
                     "and no input placeholders unless an input is essential. Do not include code."
                 )
+                if str(exc) == "skill parameter contains an invalid input placeholder":
+                    repair += (
+                        " The placeholder format was invalid: each placeholder must be the entire parameter string "
+                        "and its name must exist in input_schema. For a zero-input action, use parameters={} and "
+                        "input_schema={} with no ${...} text anywhere."
+                    )
+                prompt += repair
         if blueprint is None:
             raise RuntimeError("skill synthesis did not produce a validated draft")
         self.memory.put(blueprint.id, "skill_blueprint", blueprint.public_dict())
