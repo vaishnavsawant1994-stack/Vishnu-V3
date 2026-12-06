@@ -262,7 +262,10 @@ def test_living_projection_and_notification_persistence_are_bounded(tmp_path):
         "notifications.insert_100",
         insert_batch,
         iterations=3,
-        warmup=0,
+        # Exclude the one-time SQLite file/page initialization from the
+        # steady-state write-throughput bound. CI runners can spend >2s on
+        # that cold first write even when subsequent 100-row batches are fast.
+        warmup=1,
         max_allowed_ms=2000,
     )
     assert_measurement(inserted)
