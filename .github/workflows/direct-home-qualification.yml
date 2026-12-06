@@ -51,7 +51,9 @@ jobs:
         shell: pwsh
         run: |
           python -m venv .venv
-          .\.venv\Scripts\python.exe -m pip install --require-hashes -r requirements.lock
+          $venvPython = (Resolve-Path .\.venv\Scripts\python.exe).Path
+          & $venvPython -m pip install --require-hashes -r requirements.lock
+          & $venvPython -c 'import sys, uvicorn; print(f"uvicorn {uvicorn.__version__} ready in {sys.executable}")'
           npm ci
           npx playwright install chromium
       - name: Qualify Direct Home loopback mode and opt-out
